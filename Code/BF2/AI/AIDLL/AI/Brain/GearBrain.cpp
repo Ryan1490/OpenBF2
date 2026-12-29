@@ -64,6 +64,8 @@ struct Job
     bool stays = false;                     // his squad keeps that place; else it is about to leave it
     int body = BodyTank;
     bool fired = false;
+    bool nest = false;                      // a sniper's, before his nest: what his squad is about does not matter
+    double kept = -1.0;                     // since when something keeps him from it
 };
 
 struct Mind
@@ -152,7 +154,20 @@ bool theirPlace(int side, const Vec3& to, Vec3& from)
         if (best < 1e9f)
             return true;
     }
-    return false;
+    // No flag tells it, for every one is ours: from where they were seen last, a vehicle before a man.
+    std::vector<Contact> known;
+    teamContacts(side, 120.0, known);
+    float best = 1e9f;
+    for (std::size_t i = 0; i < known.size(); ++i)
+    {
+        const float away = flat(known[i].place, to), cost = away + (known[i].soldier ? 400.0f : 0.0f);
+        if (away > 60.0f && !known[i].fell && cost < best)
+        {
+            best = cost;
+            from = known[i].place;
+        }
+    }
+    return best < 1e9f;
 }
 
 bool snap(int body, const Vec3& near, Vec3& at)
@@ -422,7 +437,8 @@ bool keepsOne(BotMain* bot, Information* own, const SquadPlan& plan, const Task&
     if (given.kind != TaskTravel && given.kind != TaskBound && given.kind != TaskCover && given.kind != TaskHold)
         return false;
     const std::vector<Objective>& all = objectives();
-    float best = 32.0f;
+    const float near = 45.0f;
+    float best = near;
     for (std::size_t i = 0; i < all.size(); ++i)
         if (all[i].action == ObjectiveTake && isOpen(all[i]) && isOurs(all[i], bot->getSide()) && flat(all[i].place, at) < best)
         {
@@ -431,7 +447,7 @@ bool keepsOne(BotMain* bot, Information* own, const SquadPlan& plan, const Task&
             pole = all[i].place;
             flag = true;
         }
-    return best < 32.0f;
+    return best < near;
 }
 
 bool begins(BotMain* bot, Information* own, Mind& mind, Chore chore, int weapon, double time)
@@ -453,8 +469,8 @@ bool chooses(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, 
     const unsigned int id = bot->getBotId();
     if (given.nest)
         return false;                       // docs/bot-snipers.md
-    if (time < mind.next || pressureOn(bot) > 0.05f || enemyInSight(bot) >= 0.0f
-        || (!plan.threats.empty() && flat(plan.threats[0].place, standsAt(own)) < 70.0f))
+    if (time < mind.next || pressureOn(bot) > 0.12f || (enemyInSight(bot) >= 0.0f && enemyInSight(bot) < 90.0f)
+        || (!plan.threats.empty() && flat(plan.threats[0].place, standsAt(own)) < 50.0f))
         return false;
     Vec3 keep = plan.objective, pole = plan.pole;
     bool flag = false, stays = false;
@@ -553,11 +569,29 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
     const Vec3 at = standsAt(own);
     const unsigned int id = bot->getBotId();
     const bool waits = job.step == StepWaits;
-    const bool disturbed = job.chore != ChoreSpring
-                           && (enemyInSight(bot) >= 0.0f || pressureOn(bot) > (waits ? 0.35f : 0.15f)
-                               || (!plan.threats.empty() && flat(plan.threats[0].place, at) < 55.0f && !waits)
-                               || (given.kind != TaskHold && given.kind != TaskCover
-                                   && (job.chore == ChoreWatch || (given.kind != TaskTravel && given.kind != TaskBound))));
+    const bool lays = job.chore == ChoreMineAT || job.chore == ChoreMineAP || job.chore == ChoreCharge;
+    const float knows = plan.threats.empty() ? 1000.0f : flat(plan.threats[0].place, at);
+    const bool called = !job.nest && given.kind != TaskHold && given.kind != TaskCover
+                        && (job.chore == ChoreWatch || (given.kind != TaskTravel && given.kind != TaskBound && given.kind != TaskCapture));
+    if (lays && !waits)
+    {
+        // Something keeps him from it: he sees to that first, then goes on where he was. Given up only after ten seconds.
+        if (called || keptFrom(job.step == StepUses, enemyInSight(bot), knows, pressureOn(bot)))
+        {
+            job.kept = job.kept < 0.0 ? time : job.kept;
+            if (called || time - job.kept > 10.0)
+                drop(bot, mind, called ? "his squad calls him" : "they keep him from it", time, 8.0);
+            return false;
+        }
+        if (job.kept >= 0.0)
+        {
+            job.kept = -1.0;
+            if (job.on < job.at.size() && (job.step == StepGoes || job.step == StepUses))
+                goesTo(job, time);
+        }
+    }
+    const bool disturbed = job.chore != ChoreSpring && (!lays || waits)
+                           && (enemyInSight(bot) >= 0.0f || pressureOn(bot) > (waits ? 0.35f : 0.15f) || (knows < 55.0f && !waits) || called);
     // Through his glasses he looks for them: one far off is what he wants to see.
     if (disturbed && !(job.chore == ChoreWatch && enemyInSight(bot) > 70.0f && pressureOn(bot) < 0.1f))
     {
@@ -799,7 +833,7 @@ bool minesTheWayUp(BotMain* bot, const Vec3& stand, const Vec3& aim)
     const Where where = {stand, aim};
     mind.job.at.assign(1, where);
     mind.job.keep = aim;
-    mind.job.stays = true;
+    mind.job.stays = mind.job.nest = true;
     mind.askedAt = -1.0;
     goesTo(mind.job, time);
     return true;

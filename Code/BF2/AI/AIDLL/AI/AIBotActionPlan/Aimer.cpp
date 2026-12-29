@@ -222,6 +222,17 @@ void Aimer::getPredictedImpactPosition(Vec3 velocity, float time, Vec3& out) con
     if (speed == 0.0f)
         return;
     float dt = timeStep();
+    // [CHOSEN, not recovered] Without a time step the loop below never ends: where it would be without drag. From BF2CE b12038def.
+    if (!(dt > 0.0f))
+    {
+        if (time > 0.0f)
+        {
+            out.x = velocity.x * time;
+            out.y = (velocity.y + m_gravity * time * 0.5f) * time;
+            out.z = velocity.z * time;
+        }
+        return;
+    }
     for (; time > 0.0f; time -= dt)
     {
         if (time < dt)

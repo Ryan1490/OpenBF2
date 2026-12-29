@@ -4233,3 +4233,11 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **OpenBF2:** The axis along the link stays, and a link is as long as the piece of the rope that it stands for.
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Game/Objects/Game/RopeLink.cpp` (`setTransformation`)
+
+## A ninth seat does not stop the game
+
+- **Retail:** The key with which a bot changes to a seat is known for the first eight seats of a vehicle. For any other the AI raises the fatal error "No valid PcoId found at position", so that a co-op server ends as soon as it meets such a
+  vehicle (`AITemplateUnit.cpp`, line 66 of the original).
+- **OpenBF2:** The key of the first seat, as in the server of Project Reality.
+- **Applies to:** Whoever runs the AI; all platforms.
+- **Source:** `Code/BF2/AI/AIInterface/BFKnowledge/AITemplateUnit.cpp` (`pcoIdToPositionSelect`), from emilekm/OpenBF2 e8252e047
