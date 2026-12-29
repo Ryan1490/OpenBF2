@@ -18,6 +18,8 @@ const double kTooLong = 8.0;        // a bot that has not thrown after this long
 const double kPause = 30.0;         // and does not try again for this long
 const double kClaimHeld = 4.0;      // a bot about to throw keeps the others from it
 const float kSamePlace = 15.0f;     // metres
+// Smoke to get forward. `held`: his squad is under fire; metres to what it is after, and to the one who shoots.
+inline bool smokesForward(bool held, float toGo, float toFoe) { return held && toGo > 18.0f && toFoe >= 25.0f && toFoe < 120.0f; }
 const double kCloudTime = 35.0;     // how long a smoke grenade counts as a cloud
 const int kCloudsPerTeam = 2;
 

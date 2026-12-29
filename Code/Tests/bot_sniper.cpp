@@ -102,6 +102,17 @@ int main()
     GroundFacts order, theirs, ours;
     order.order = true;
     ours.ours = true;
+    // The higher the better, up to a tower's height; and a roof over a flag of ours only from a height that is worth the climb.
+    NestFacts low;
+    low.seen = 0.6f;
+    low.away = 110.0f;
+    low.open = 0.3f;
+    low.low = true;
+    NestFacts tall = low;
+    low.high = 6.0f;
+    tall.high = 15.0f;
+    CHECK(nestWorth(tall, 60, 200) > nestWorth(low, 60, 200) + 0.02f);
+    CHECK(towerWorth(3.0f) == 0.0f && towerWorth(8.0f) > 0.3f && towerWorth(20.0f) > towerWorth(8.0f));
     CHECK(groundWorth(order) > groundWorth(theirs) && groundWorth(theirs) > groundWorth(ours));
     ours.enemies = 3;
     CHECK(groundWorth(ours) > groundWorth(theirs));
@@ -181,6 +192,38 @@ int main()
         std::printf("turns %.3f a frame: at most %.2f thousandths off, takes it for %.3f\n", parts[k], worst * 1000.0f, turning.rate);
         CHECK(worst < 0.0012f);
     }
+
+    // The rifle follows what he asks for one to three frames late, and turns by a part of it that he has to find out: no shaking for all that.
+    int most = 0;
+    float furthest = 0.0f;
+    for (int late = 1; late <= 3; ++late)
+        for (int k = 0; k < 5; ++k)
+            for (int guess = 0; guess < 2; ++guess)
+            {
+                const float part[] = {0.03f, 0.06f, 0.1f, 0.17f, 0.25f};
+                Turning turning;
+                turning.begin(guess ? 0.2f : 0.1f);
+                float off = 0.5f, asked[4] = {0.0f, 0.0f, 0.0f, 0.0f}, before = 0.0f;
+                int back = 0;
+                for (int frame = 0; frame < 180; ++frame)
+                {
+                    for (int i = 3; i > 0; --i)
+                        asked[i] = asked[i - 1];
+                    asked[0] = turning.asks(off, 0.0f, 1.0f);
+                    const float turned = asked[late - 1] * part[k];
+                    off -= turned;
+                    if (std::fabs(turned) > 0.0015f)
+                    {
+                        back += turned * before < 0.0f ? 1 : 0;
+                        before = turned;
+                    }
+                    if (frame > 90)
+                        furthest = std::max(furthest, std::fabs(off));
+                }
+                most = std::max(most, back);
+            }
+    std::printf("late: to and fro %d times at most, %.2f thousandths off after three seconds\n", most, furthest * 1000.0f);
+    CHECK(most <= 2 && furthest < 0.002f);
 
     // The rifles of the original game, of AIX, and what is none.
     CHECK(isHisRifle(false, true, 125.0f, 5) && isHisRifle(false, true, 125.0f, 10) && isHisRifle(true, false, 60.0f, 30) && isHisRifle(false, false, 200.0f, 5));

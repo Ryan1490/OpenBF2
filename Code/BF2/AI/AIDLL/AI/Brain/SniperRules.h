@@ -64,26 +64,31 @@ inline float corrects(int shots) { return shots <= 0 ? 1.0f : shots == 1 ? 0.6f 
 struct Turning
 {
     float rate = 0.1f;                      // the part he has turned of what he asked for, per frame
-    float lastOff = 0.0f, lastAsked = 0.0f;
+    float lastOff = 0.0f, lastAsked = 0.0f, turned = 0.0f, wanted = 0.0f;       // all that he turned, and asked for, in the last ten frames or so
     bool has = false;
 
     void begin(float guess)
     {
         rate = guess;
+        wanted = 0.05f;
+        turned = guess * wanted;
         has = false;
     }
     // Radians to ask for: `off` is missing, and `moves` more by the next frame. `quick` 0..1.
     float asks(float off, float moves, float quick)
     {
-        if (has && std::fabs(lastAsked) > 0.004f && std::fabs(lastAsked) < 0.45f)
+        // Over some frames, not from one to the next: the rifle turns a frame or two after he asked for it. Held against the wrong frame he took
+        // it for stiffer than it is, asked for more, and it went to and fro across his man.
+        if (has)
         {
-            const float seen = (lastOff + moves - off) / lastAsked;
-            if (seen > 0.004f && seen < 0.8f)
-                rate += (std::max(0.01f, std::min(seen, 0.5f)) - rate) * 0.12f;
+            turned = 0.9f * turned + std::fabs(lastOff + moves - off);
+            wanted = 0.9f * wanted + std::fabs(lastAsked);
+            if (wanted > 0.02f)
+                rate = std::max(0.01f, std::min(turned / wanted, 0.6f));
         }
         has = true;
         lastOff = off;
-        lastAsked = std::max(-0.5f, std::min((off * (0.18f + 0.2f * quick) + moves) / rate, 0.5f));
+        lastAsked = std::max(-0.5f, std::min((off * (0.13f + 0.09f * quick) + moves) / rate, 0.5f));
         return lastAsked;
     }
 };
@@ -134,7 +139,7 @@ inline float nestWorth(const NestFacts& in, float nearest, float furthest)
     if (in.seen < kNestSees || in.away < nearest || in.away > furthest || (in.lair && !in.low && !in.roof))
         return 0.0f;
     const float middle = nearest + (furthest - nearest) * 0.35f;
-    const float s[] = {0.3f + 0.7f * curve(in.seen, kNestSees, 0.8f), 0.45f + 0.55f * curve(in.high, 1.5f, 6.0f),
+    const float s[] = {0.3f + 0.7f * curve(in.seen, kNestSees, 0.8f), 0.35f + 0.4f * curve(in.high, 1.5f, 6.0f) + 0.25f * curve(in.high, 6.0f, 15.0f),
                        in.away < middle ? 0.6f + 0.4f * curve(in.away, nearest, middle) : 0.55f + 0.45f * curve(in.away, furthest, middle),
                        (0.55f + 0.45f * curve(in.open, 0.9f, 0.25f)) * (in.roof ? 1.0f : 0.8f) * (in.low || in.roof ? 1.0f : 0.8f)};
     return together(s);
@@ -145,6 +150,9 @@ inline bool aimsOnTheWay(float nearest, float pressure) { return pressure < 0.1f
 
 // `open`: metres of the way there in sight of somebody his side knows of.
 inline float routeWorth(float open) { return 0.25f + 0.75f * curve(open, 55.0f, 8.0f); }
+
+// A roof right above a flag of ours, `high` metres up: too near for a nest that looks at it, but he sees who comes to it.
+inline float towerWorth(float high) { return high < 5.0f ? 0.0f : 0.5f + 0.5f * curve(high, 5.0f, 15.0f); }
 
 // What it is worth to this one: `way` metres to it, `side` 1 when it lies on the side his squad comes from, -1 behind the enemy.
 inline float nestFor(float worth, float way, float side)

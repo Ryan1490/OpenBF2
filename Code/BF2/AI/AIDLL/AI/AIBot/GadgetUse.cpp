@@ -16,6 +16,7 @@
 #include "WaypointList.h"
 #include "../Brain/HuntBrain.h"
 #include "../Brain/SoldierBrain.h"
+#include "../Brain/SquadBrain.h"
 #include "../Brain/ThrowBrain.h"
 #include "../AIBotActionPlan/BAPAAimAtPoint.h"
 #include "../AIBotActionPlan/BAPAChangeWeapon.h"
@@ -350,6 +351,14 @@ SmokeWish smokeNeeded(Bot* bot, Information* own, WeaponInfo* weapon)
                   use.smoke.waitTime);
         if (danger >= 10.0f && health < 0.35f)
             wants(position, foe, nearest > 7.0f ? nearest : 7.0f, "to get away", use.smoke.retreat, 0.0f);
+    }
+    // [CHOSEN, not recovered] docs/bot-brain.md: under botSystem Advanced his way goes by bounds, never as long as the 30 m above.
+    const brain::SquadPlan* const plan = brain::knownPlan(static_cast<BotMain*>(bot));
+    if (foe && plan && plan->hasObjective && !plan->owned && (plan->mode == brain::SquadBounds || plan->mode == brain::SquadCapture || plan->mode == brain::SquadTravel))
+    {
+        const float danger = flatDistance(foe->m_lastSeenPosition, position);
+        if (smokesForward(plan->pressed || brain::coversOthers(static_cast<BotMain*>(bot)), flatDistance(plan->objective, position), danger))
+            wants(position, foe, std::min(farthest, std::max(danger * 0.55f, 14.0f)), "for his squad to get forward", use.smoke.cross, 1.0f);
     }
     Vec3 flag = {0.0f, 0.0f, 0.0f};
     if (member && member->isCloseToNonOwnedTarget(1600.0f, 1600.0f) && objective(bot, flag)
