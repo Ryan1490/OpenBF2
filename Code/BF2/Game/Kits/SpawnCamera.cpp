@@ -103,6 +103,8 @@ struct State
     float aside = 1000.0f, toward = 0.0f;   // from which side: spawnviews::facing
     float narrow = 0.0f;                    // 0 to 1, how much of the way to the narrower picture
     int   leaves = 0;                       // pictures in which he is shown for the last time, for what comes to fade in over them
+    Mat4  before;                           // the camera of the last picture, with all that it leant, and how high that was
+    float wide = 0.0f;
 } s;
 
 const float kNarrow = 42.0f / kDegree;      // the height of the picture while he is looked at
@@ -680,12 +682,15 @@ float field(float now)
 {
     if (s.ship.on)
         return s.ship.field;
+    if (s.leaps && s.wide > 0.0f)
+        return s.wide;                      // before a cut the picture is still the one of before
+    s.wide = s.narrow > 0.0f && kNarrow < now ? now + (kNarrow - now) * spawnviews::eased(s.narrow) : now;
     if (mate() >= 0)
     {
         const float wide = s.helmet || (s.rides && !s.clipped) ? kWorn : static_cast<float>(pages::contents().number("camera.mate.field")) / kDegree;
-        return now + (wide - now) * (s.part < 1.0f ? spawnviews::eased(s.part) : 1.0f);
+        s.wide = now + (wide - now) * (s.part < 1.0f ? spawnviews::eased(s.part) : 1.0f);
     }
-    return s.narrow > 0.0f && kNarrow < now ? now + (kNarrow - now) * spawnviews::eased(s.narrow) : now;
+    return s.wide;
 }
 
 // The one who has killed him, or a moment ago still did: then the view goes back to himself.
@@ -1041,8 +1046,14 @@ void aim(Mat4& camera, double seconds)
     }
     if (s.mate >= 0 && s.clipped && s.part >= 1.0f && !s.leaps)            // it is turned over with him, which a View cannot say
         std::copy(s.clip.m, s.clip.m + 16, camera.m);
-    if (s.mate >= 0 && s.rides)
+    if (s.mate >= 0 && s.rides && !s.leaps)
         lean(camera, s.right, s.part < 1.0f ? spawnviews::eased(s.part) : 1.0f);
+    // A picture before a cut is kept and laid over the next: it is the one of before, as that leant, and not as the vehicle of the next mate does.
+    const float* const b = s.before.m;
+    if (!s.leaps)
+        s.before = camera;
+    else if (std::fabs(b[12] - s.now.at.x) + std::fabs(b[13] - s.now.at.y) + std::fabs(b[14] - s.now.at.z) < 0.01f)
+        camera = s.before;
     kits::weaponshow::stand(camera);
 }
 
