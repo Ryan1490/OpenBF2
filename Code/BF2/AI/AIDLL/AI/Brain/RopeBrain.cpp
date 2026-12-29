@@ -646,7 +646,9 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
     const bool early = job.step <= StepComes || job.step == StepAims;       // his hands are free, or nearly
     if (early && !hangs && !(job.nest && job.line))
     {
-        if (fights(bot) || given.kind == TaskBoard || given.kind == TaskDismount || given.kind == TaskRide)
+        // On his way to a nest he shoots at whom he sees and goes on; only what is close, or a lot of fire, stops him.
+        const bool busy = job.nest && job.step == StepGoes ? pressureOn(bot) > 0.45f || (enemyInSight(bot) >= 0.0f && enemyInSight(bot) < 30.0f) : fights(bot);
+        if (busy || given.kind == TaskBoard || given.kind == TaskDismount || given.kind == TaskRide)
         {
             drop(bot, mind, "something else to do", time, 10.0);
             return false;
@@ -656,7 +658,7 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
     switch (job.step)
     {
     case StepGoes:
-        if (moved && !job.line)
+        if (moved && !job.line && !job.nest)    // a sniper knows himself whether he still wants that roof
         {
             drop(bot, mind, "his squad goes elsewhere", time, 5.0);
             return false;
@@ -891,7 +893,7 @@ bool ropeUpTo(BotMain* bot, const SquadPlan& plan, const Vec3& nest)
     return true;
 }
 
-bool canThrowNow(BotMain* bot) { return !fights(bot); }
+bool canThrowNow(BotMain* bot) { return pressureOn(bot) < 0.45f && !(enemyInSight(bot) >= 0.0f && enemyInSight(bot) < 30.0f); }
 
 int ropeMisses(Bot* bot)
 {
