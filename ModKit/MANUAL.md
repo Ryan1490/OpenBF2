@@ -206,6 +206,15 @@ The old smoke effect of the round plays on: take it out yourself (`rem ObjectTem
 
 **Explosions hide as well.** `openbf2.effects.hide 1` in `openbf2.con`: the dust of an explosion hides who is behind it from bots, and his name from players, as much and as long as its particles do. For one effect, under its `EffectBundle`: `ObjectTemplate.fx.hides 0` (never), `1.5` (half as much again) or `12/3/4` (a ball of 12 m, three seconds, gone after four more).
 
+**Dust that fills a room.** With `openbf2.smoke.volume 1` and `openbf2.effects.lines 1` an explosion can throw up dust that behaves as smoke does: it stops at walls and comes out of the windows. Under its `EffectBundle`:
+
+```
+ObjectTemplate.fx.cloud 420 0.7/1.2/6 0.1
+ObjectTemplate.fx.cloudColor 0.62/0.52/0.40 0.6
+```
+
+420 m³ (a grenade 60, a bomb 1200) that grows for 0.7 s, stays 1.2 s and is gone six seconds later; 0.1: hardly warmer than the air. The second line is its colour, and how much it takes of the colour of the ground. Take out the cards of dust that it replaces, and keep the clods, the sparks and the flash.
+
 ## The menus
 
 Our pages take the place of the menus of the mod if `openbf2.con` says so. All of them can be changed in `Menu\Pages\*.con` (in `OpenBF2\Menu_server.zip` the file `Pages\Mod.con` has examples):

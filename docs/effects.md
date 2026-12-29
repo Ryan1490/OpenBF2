@@ -202,6 +202,21 @@ It is the explosion of a round, its own effect and that of the ground, or the on
 that lasts included. Not yet: the smoke of a damaged engine, the dust of wheels and tracks. Dust does not go through walls, and the wind takes along
 what it takes along of the particles. `Code/BF2/Game/Effects/EffectVeils.cpp`; what is left to see is one sum with smoke: `smoke::sight` ([smoke](smoke-volume.md)).
 
+## Dust that fills a place
+
+Sprites know nothing of the room they are in. With `openbf2.smoke.volume 1` an explosion throws up dust of another kind, that is [smoke](smoke-volume.md) in everything: it fills the room that the shell bursts
+in, stops at its walls, leaves by the door, throws a shadow, hides the same from everybody in both renderers, and a second shell tears a hole in it.
+
+| Line, on an `EffectBundle` | Meaning |
+|---|---|
+| `fx.cloud 420` | So many cubic metres of it, up to 1500 |
+| `fx.cloud 420 0.7/1.2/6 0.1` | It grows for 0.7 s, stays for 1.2 s and is gone after six more; how warm it is: -1 creeps along the ground, 1 climbs |
+| `fx.cloudColor 0.62/0.52/0.40 0.6` | Its colour, and how much it takes of the colour of the ground there (the hue; the lightness stays) |
+
+Clods, sparks and the flash stay with the particles; the cards of dust that it takes the place of are the modder's to take out. `fx.scale` makes it larger with the rest. An effect that is made of others has the
+dust of the first of them that says so. What its particles hide by `openbf2.effects.hide` does not count on top of it, unless `fx.hides` says how much. No more than twelve of them hang in a level at a time, and nobody
+is shown one farther than 400 m away. The server and each player work it out for themselves, from the same place and the same numbers.
+
 ## Room
 
 The original has room for 1000 sprites, trails apart; a fight asks for more and smoke is missing. The engine has eight times that. `openbf2.effects.room <1 to 16>` changes it from the next level on, 0

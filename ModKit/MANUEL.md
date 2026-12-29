@@ -206,6 +206,15 @@ L'ancien effet de fumée du projectile continue à se jouer : retire-le toi-mêm
 
 **Les explosions cachent aussi.** `openbf2.effects.hide 1` dans `openbf2.con` : la poussière d'une explosion cache aux bots celui qui est derrière, et son nom aux joueurs, autant et aussi longtemps que ses particules. Pour un effet précis, sous son `EffectBundle` : `ObjectTemplate.fx.hides 0` (jamais), `1.5` (une fois et demie plus) ou `12/3/4` (une boule de 12 m, trois secondes, puis quatre pour disparaître).
 
+**De la poussière qui remplit la pièce.** Avec `openbf2.smoke.volume 1` et `openbf2.effects.lines 1`, une explosion peut soulever une poussière qui se comporte comme la fumée : les murs l'arrêtent, elle sort par les fenêtres. Sous son `EffectBundle` :
+
+```
+ObjectTemplate.fx.cloud 420 0.7/1.2/6 0.1
+ObjectTemplate.fx.cloudColor 0.62/0.52/0.40 0.6
+```
+
+420 m³ (60 pour une grenade, 1200 pour une bombe) : elle grandit en 0,7 s, reste 1,2 s, puis disparaît en 6 s ; 0.1 : à peine plus chaude que l'air. La seconde ligne donne sa couleur, et la part prise à la couleur du sol. Retirez les anciens nuages de poussière qu'elle remplace ; gardez les mottes, les étincelles et le flash.
+
 ## Les menus
 
 Nos pages remplacent les menus du mod si `openbf2.con` le dit. Tout se change dans `Menu\Pages\*.con` (dans `OpenBF2\Menu_server.zip`, le fichier `Pages\Mod.con` a des exemples) :
