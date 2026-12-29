@@ -146,10 +146,22 @@ int main()
             c.m_lastUpdateTime = 0.0;
             participant.Player::getActionBuffer()->m_entries.clear();
             clock.now = 2147483.75;
+            c.m_lastPacketTime = clock.now;          // no pause in it
             require(finishWindow(c), "unsigned packet duration above signed int range succeeds");
             require(network.getInterpolationTime() == static_cast<int>(2147483750u) &&
                     network.getExtrapolationTime() == static_cast<int>(2147483750u),
                     "duration conversion and both stores retain all 32 bits");
+            network.setInterpolationTime(86);
+            network.setExtrapolationTime(86);
+
+            // A map that loads for a minute is no part of the time between packets.
+            c.m_dword114 = 7;
+            c.m_nbProcessedPackets = 10;
+            c.m_lastPacketTime = 100.0;
+            c.m_lastUpdateTime = 99.5;
+            clock.now = 160.0;
+            require(finishWindow(c) && network.getInterpolationTime() == 50, "a pause is left out where the time is used");
+            require(c.m_lastUpdateTime == 160.0 && c.m_lastPacketTime == 160.0, "and is not left out twice");
             network.setInterpolationTime(86);
             network.setExtrapolationTime(86);
 
@@ -163,6 +175,7 @@ int main()
             c.m_nbProcessedPackets = 4;
             c.m_pingValue = -0.1;
             c.m_lastUpdateTime = 10.25;
+            c.m_lastPacketTime = 10.25;
             clock.now = 10.5;
             require(!finishWindow(c), "negative smoothed ping refuses adjustment");
             require(c.m_nbProcessedPackets == 0 && c.m_float168 == 0.0f && c.m_dword16C == 0 &&
