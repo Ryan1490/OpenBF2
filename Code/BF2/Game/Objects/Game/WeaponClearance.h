@@ -28,8 +28,8 @@ struct Marker
 
 struct Offset
 {
-    float side = 0.f, lift = 0.f, tuck = 0.f, pull = 0.f;
-    bool rest() const { return !side && !lift && !tuck && !pull; }
+    float side = 0.f, lift = 0.f, tuck = 0.f, pull = 0.f, pitch = 0.f;
+    bool rest() const { return !side && !lift && !tuck && !pull && !pitch; }
 };
 
 struct Motion
@@ -82,6 +82,18 @@ inline void resolve(Motion& motion, Probe& probe, float seconds)
             // The trigger remains blocked until it comes forward again.
             next.lift=high;
             next.pull=.225f;
+        } else if (probe(0.f,high,.15f,.72f)==0.f) {
+            // A downward-facing rifle can still strike a tall sill after
+            // retraction. Pivot about the grip instead of driving it lower.
+            float low=0.f, clear=.72f;
+            for (int i=0;i<3;++i) {
+                const float mid=(low+clear)*.5f;
+                if (probe(0.f,high,.15f,mid)>0.f) low=mid;
+                else clear=mid;
+            }
+            next.lift=high;
+            next.pull=.15f;
+            next.pitch=clear;
         } else {
             const float side = motion.target.side < 0.f ? -.105f : .105f;
             if (probe(side, 0.f) == 0.f) next.side = side;
@@ -100,6 +112,7 @@ inline void resolve(Motion& motion, Probe& probe, float seconds)
     approach(motion.pose.side,motion.velocity.side,next.side,seconds,rate,decay);
     approach(motion.pose.tuck,motion.velocity.tuck,next.tuck,seconds,rate,decay);
     approach(motion.pose.pull,motion.velocity.pull,next.pull,seconds,rate,decay);
+    approach(motion.pose.pitch,motion.velocity.pitch,next.pitch,seconds,rate,decay);
 }
 
 // Running the rules of the next simulation step can temporarily expose
@@ -134,7 +147,8 @@ struct History
         return {previous.side+(p.side-previous.side)*part,
                 previous.lift+(p.lift-previous.lift)*part,
                 previous.tuck+(p.tuck-previous.tuck)*part,
-                previous.pull+(p.pull-previous.pull)*part};
+                previous.pull+(p.pull-previous.pull)*part,
+                previous.pitch+(p.pitch-previous.pitch)*part};
     }
 
     template<class Probe>
@@ -154,7 +168,8 @@ struct History
 
 inline bool mayFire(const Offset& shown, bool barrelBlocked, bool pathBlocked)
 {
-    return !barrelBlocked && !pathBlocked && shown.tuck < .035f && shown.pull < .01f;
+    return !barrelBlocked && !pathBlocked && shown.tuck < .035f && shown.pull < .01f &&
+           shown.pitch < .01f;
 }
 
 } // namespace clearance

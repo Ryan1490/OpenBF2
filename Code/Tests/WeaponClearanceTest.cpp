@@ -11,10 +11,11 @@ struct Edge
     float top, left, right, depth;
     int calls = 0;
     float down = 0.f;
-    float operator()(float side, float lift, float pull = 0.f)
+    float pivot = 0.f;
+    float operator()(float side, float lift, float pull = 0.f, float pitch = 0.f)
     {
         ++calls;
-        return side >= left && side <= right && lift + down*pull <= top ? depth : 0.f;
+        return side >= left && side <= right && lift + down*pull + pivot*std::sin(pitch) <= top ? depth : 0.f;
     }
 };
 
@@ -79,6 +80,24 @@ int main()
     for (int i=0;i<18;++i) wc::resolve(low,steep,1.f/30.f);
     assert(low.pose.pull>.16f && low.pose.lift>.12f && !low.pose.tuck);
     assert(!wc::mayFire(low.pose,false,false));
+    // At full depression the rifle in the Dalian trace still cut the
+    // sill after a pull. Raising the muzzle must not authorise a shot.
+    wc::Motion depression;
+    Edge edge{.437f,-1.f,1.f,.55f};
+    edge.down=.5f;
+    edge.pivot=.55f;
+    for (int i=0;i<20;++i) {
+        edge.calls=0;
+        wc::resolve(depression,edge,1.f/30.f);
+        assert(edge.calls<=7);
+    }
+    const auto& kept=depression.pose;
+    assert(!kept.tuck && kept.pitch>.1f && kept.pitch<.75f);
+    assert(!edge(kept.side,kept.lift,kept.pull,kept.pitch));
+    assert(!wc::mayFire(kept,false,false));
+    assert(!wc::mayFire({0,0,0,0,.2f},false,false));
+    for (int i=0;i<40;++i) wc::resolve(depression,open,1.f/30.f);
+    assert(kept.rest() && wc::mayFire(kept,false,false));
     // Failed transition from the 705 video. Limit the largest change
     // from a ledge to an impenetrable wall, not just its end points.
     for (int i=0;i<24;++i) {
