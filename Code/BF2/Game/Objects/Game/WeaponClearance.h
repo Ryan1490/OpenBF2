@@ -28,20 +28,28 @@ struct Marker
 
 struct Offset
 {
-    float side = 0.f, lift = 0.f, tuck = 0.f;
-    bool rest() const { return !side && !lift && !tuck; }
+    float side = 0.f, lift = 0.f, tuck = 0.f, pull = 0.f;
+    bool rest() const { return !side && !lift && !tuck && !pull; }
 };
 
 struct Motion
 {
-    Offset pose{}, target{};
+    Offset pose{}, target{}, velocity{};
     float release = 0.f;
 };
 
-inline float approach(float start, float target, float part)
+// Closed form critically damped response. A ledge becoming a solid
+// wall changes acceleration, never the pose or its velocity in one go.
+inline void approach(float& position, float& speed, float target, float dt, float rate, float decay)
 {
-    const float next = start + (target - start) * part;
-    return std::fabs(next - target) < .00025f ? target : next;
+    const float delta=position-target;
+    const float slope=speed+rate*delta;
+    position=target+(delta+slope*dt)*decay;
+    speed=(speed-rate*slope*dt)*decay;
+    if (std::fabs(position-target)<.00025f && std::fabs(speed)<.004f) {
+        position=target;
+        speed=0.f;
+    }
 }
 
 // Probe the unmodified pose. Return penetration along the bore, zero for
@@ -69,6 +77,11 @@ inline void resolve(Motion& motion, Probe& probe, float seconds)
             next.lift = clear;
             if (clear < high && probe(0.f, clear + .012f) == 0.f)
                 next.lift += .012f;
+        } else if (probe(0.f,high,.225f)==0.f) {
+            // Pull a downward pointing rifle back above the sill.
+            // The trigger remains blocked until it comes forward again.
+            next.lift=high;
+            next.pull=.225f;
         } else {
             const float side = motion.target.side < 0.f ? -.105f : .105f;
             if (probe(side, 0.f) == 0.f) next.side = side;
@@ -80,11 +93,13 @@ inline void resolve(Motion& motion, Probe& probe, float seconds)
         if (motion.release > 0.f) next = motion.target;
     }
     motion.target = next;
-    if (next.rest() && motion.pose.rest()) return;
-    const float part = 1.f - std::exp(-(next.rest() ? 11.f : 17.f) * seconds);
-    motion.pose.lift = approach(motion.pose.lift, next.lift, part);
-    motion.pose.side = approach(motion.pose.side, next.side, part);
-    motion.pose.tuck = approach(motion.pose.tuck, next.tuck, part);
+    if (next.rest() && motion.pose.rest() && motion.velocity.rest()) return;
+    const float rate=16.f;
+    const float decay=std::exp(-rate*seconds);
+    approach(motion.pose.lift,motion.velocity.lift,next.lift,seconds,rate,decay);
+    approach(motion.pose.side,motion.velocity.side,next.side,seconds,rate,decay);
+    approach(motion.pose.tuck,motion.velocity.tuck,next.tuck,seconds,rate,decay);
+    approach(motion.pose.pull,motion.velocity.pull,next.pull,seconds,rate,decay);
 }
 
 // Running the rules of the next simulation step can temporarily expose
@@ -112,6 +127,16 @@ struct History
         return sampled && now!=stamp && now==prior ? previous : motion.pose;
     }
 
+    Offset picture(unsigned now, float part) const
+    {
+        if (stamp!=now || stamp-prior!=1u || !(part>=0.f && part<1.f)) return at(now);
+        const auto& p=motion.pose;
+        return {previous.side+(p.side-previous.side)*part,
+                previous.lift+(p.lift-previous.lift)*part,
+                previous.tuck+(p.tuck-previous.tuck)*part,
+                previous.pull+(p.pull-previous.pull)*part};
+    }
+
     template<class Probe>
     bool advance(unsigned now, float interval, Probe& probe)
     {
@@ -129,7 +154,7 @@ struct History
 
 inline bool mayFire(const Offset& shown, bool barrelBlocked, bool pathBlocked)
 {
-    return !barrelBlocked && !pathBlocked && shown.tuck < .035f;
+    return !barrelBlocked && !pathBlocked && shown.tuck < .035f && shown.pull < .01f;
 }
 
 } // namespace clearance

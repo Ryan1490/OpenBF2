@@ -10,10 +10,11 @@ struct Edge
 {
     float top, left, right, depth;
     int calls = 0;
-    float operator()(float side, float lift)
+    float down = 0.f;
+    float operator()(float side, float lift, float pull = 0.f)
     {
         ++calls;
-        return side >= left && side <= right && lift <= top ? depth : 0.f;
+        return side >= left && side <= right && lift + down*pull <= top ? depth : 0.f;
     }
 };
 
@@ -70,6 +71,23 @@ int main()
     assert(!wc::mayFire({}, true, false));
     assert(!wc::mayFire({}, false, true));
     assert(wc::mayFire(held, false, false));
+    // Dalian, aiming down past a sill. A steep angle can be brought
+    // back along the barrel without snapping into a low-ready pose.
+    wc::Motion low;
+    Edge steep{.26f,-1.f,1.f,.4f};
+    steep.down=.7f;
+    for (int i=0;i<18;++i) wc::resolve(low,steep,1.f/30.f);
+    assert(low.pose.pull>.16f && low.pose.lift>.12f && !low.pose.tuck);
+    assert(!wc::mayFire(low.pose,false,false));
+    // Failed transition from the 705 video. Limit the largest change
+    // from a ledge to an impenetrable wall, not just its end points.
+    for (int i=0;i<24;++i) {
+        const auto previous=low.pose;
+        wc::resolve(low,wall,1.f/30.f);
+        assert(low.pose.tuck<=1.f && low.pose.tuck-previous.tuck<.21f);
+        assert(std::fabs(low.pose.lift-previous.lift)<.032f);
+    }
+    assert(low.pose.tuck>.99f && !low.pose.pull);
     wc::Motion slow, fast;
     for (int i = 0; i < 6; ++i) wc::resolve(slow, sill, 1.f / 30.f);
     for (int i = 0; i < 24; ++i) wc::resolve(fast, sill, 1.f / 120.f);
@@ -82,6 +100,9 @@ int main()
     const auto at963=history.at(963).tuck;
     history.advance(964,1.f/30.f,wall);
     const auto at964=history.at(964).tuck;
+    const auto middle=history.picture(964,.5f);
+    assert(middle.tuck>=at963 && middle.tuck<=at964);
+    assert(history.picture(963,.5f).tuck==at963);
     open.calls=0;
     assert(!history.advance(963,1.f/30.f,open) && history.at(963).tuck==at963);
     assert(!history.advance(964,1.f/30.f,open) && history.at(964).tuck==at964);
