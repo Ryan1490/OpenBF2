@@ -72,6 +72,7 @@
 #include "../Game/Soldier.h"                             // hasRagdollLanded
 #include "../IPlayer.h"                                  // getWeakPtr / setHealRepairedAtTick / getId
 #include "../../Main/Game.h"                             // isDedicated() - playEffectAllowed (BF2.exe 0x440510)
+#include "../../Effects/EffectVeils.h"                    // [CHOSEN, not recovered] docs/effects.md, "What hides"
 #include "../Fx/EffectBundle.h"                          // overRideTimeToLive - playEffect (BF2.exe 0x642660)
 
 #include "FunctionalRuntime.inl"
@@ -2163,6 +2164,28 @@ DamageEffects* ArmorGLComp::getWreckEffect(int state)
 // [PLATFORM] Dedicated builds reject effects at the gate; client calculations are authoritative.
 void ArmorGLComp::playEffect()
 {
+    // [CHOSEN, not recovered] docs/effects.md, "What hides": what blows up hides who is behind it, and a dedicated server plays none of its effects.
+    if (effects::throwsUp() && m_object && m_effects && effects::blowsUp(m_object->getObjectId(), m_hitPoints <= 0.0f))
+    {
+        const std::map<int, DamageEffects*>::const_iterator gone = m_effects->find(0);
+        if (gone != m_effects->end() && gone->second)
+        {
+            const Mat4& owner = m_object->getAbsoluteTransformation();
+            const std::list<const IObjectTemplate*>& templates = gone->second->getEffects(m_byte238);
+            const std::list<Vec3>&                   positions = gone->second->getPositions(m_byte238);
+            std::list<Vec3>::const_iterator          place = positions.begin();
+            for (std::list<const IObjectTemplate*>::const_iterator it = templates.begin(); it != templates.end() && place != positions.end(); ++it, ++place)
+            {
+                Vec3 at = { owner.m[12], owner.m[13], owner.m[14] };
+                addScaledRow(at, &owner.m[0], place->x);
+                addScaledRow(at, &owner.m[4], place->y);
+                addScaledRow(at, &owner.m[8], place->z);
+                const Vec3              up = { 0.0f, 1.0f, 0.0f };
+                const effects::Explodes one = { *it, at, up, false, 0, 0, at, up };
+                effects::explodes(one);
+            }
+        }
+    }
     if (!playEffectAllowed(m_object)) {
         ARMOR_TRACE(Blocked,101,0,nullptr);
         return;

@@ -5,6 +5,7 @@
 #include "../IGameLogic.h"
 #include "../ModInfo.h"
 #include "../GameLogic/ScoreSystem/ScoreManager.h"
+#include "../../Scene/Object/WindManager.h"
 #include "../../Core/ClassManager.h"
 #include "../../Core/Ids.h"
 #include "../../Core/SettingsRepostitory.h"
@@ -15,7 +16,6 @@
 #include "../../Physics/HeightmapCluster.h"
 #include "WeatherGround.h"
 #if !DEDICATED
-#include "../../Scene/Object/WindManager.h"
 #include "WeatherEffects.h"
 #include "WeatherSound.h"
 #include "WeatherSplashes.h"
@@ -54,7 +54,7 @@ namespace dice {
 namespace hfe {
 
 extern ClassManager* classManager;
-namespace world { extern IBase* scoreManager; }
+namespace world { extern IBase* scoreManager; extern IBase* windManager; }
 
 namespace weather {
 
@@ -847,6 +847,26 @@ void calm() {}
 #endif
 
 } // namespace
+
+Vec3 windNow()
+{
+    Vec3 wind = { 0.0f, 0.0f, 0.0f };
+#if !DEDICATED
+    if (s_wind.ours)
+        wind = Vec3{ s_wind.direction.x * s_wind.speed, 0.0f, s_wind.direction.z * s_wind.speed };
+    else
+#endif
+    if (world::windManager)
+        wind = static_cast<world::WindManager*>(world::windManager)->getGlobalWind();
+    if (s_weather.active())
+    {
+        const Levels here = s_weather.levels();
+        const float  angle = here.from * 3.14159265f / 180.0f;
+        wind.x -= here.wind * std::sin(angle);
+        wind.z -= here.wind * std::cos(angle);
+    }
+    return wind;
+}
 
 Settings::Settings()
     : mode("original"), kind("clear"), seed(0), changeTime(0.0f), light(LightForStrangers), restarts(false), maps(true), from(-1.0f), log(0.0f)

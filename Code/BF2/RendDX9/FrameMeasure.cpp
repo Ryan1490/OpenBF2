@@ -341,6 +341,7 @@ void start()
     if (!g_enabled)
         return;
     s_rows.reserve(1 << 16);
+    std::atexit([] { finish(); });          // the game was closed before `seconds` or `stop`: what there is so far
     registerDeviceLostResetListener(&s_deviceListener, 3);
 }
 

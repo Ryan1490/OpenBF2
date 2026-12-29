@@ -2822,6 +2822,7 @@ HRESULT Query::Issue(DWORD flags)
     if (flags & D3DISSUE_BEGIN) { device->active().commands().beginQuery(query); device->active().noteQuery(true); }
     if (flags & D3DISSUE_END) { device->active().commands().endQuery(query); device->active().noteQuery(false); }
     flushed = false;
+    issued = true;
     endedIn = device->sentLists();
     asked = 0;
     if (type == D3DQUERYTYPE_EVENT && (flags & D3DISSUE_END)) device->active().sendEvent();
@@ -2830,6 +2831,12 @@ HRESULT Query::Issue(DWORD flags)
 
 HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
 {
+    // [CHOSEN, not recovered] As on Direct3D 9, one that was never issued is answered: nothing. After a reset the renderer still asks the fence of the last
+    // frame, and its queries are new ones by then: the first frame waited for the whole second that queryWaitDone allows.
+    if (!issued && query) {
+        if (out && size) std::memset(out, 0, std::min<DWORD>(size, GetDataSize()));
+        return S_OK;
+    }
     // [CHOSEN, not recovered] As on Direct3D 9, only D3DGETDATA_FLUSH sends what has been drawn so far ahead of its time. SkyDome asks without it whether the
     // sun is hidden, right after the draw that tells: the scene was cut in two there, every frame. It gets the answer in the next frame. Whoever does
     // nothing but ask is not left waiting for good.

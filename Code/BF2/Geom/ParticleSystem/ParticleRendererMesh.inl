@@ -287,7 +287,8 @@ static void psmUpdateMeshParticleDrawState(unsigned char* renderer, unsigned cha
     const float size = static_cast<float>(
         static_cast<double>(psmParticleClamp(sizeRate, 0.0f, 1.0f)) * psmDescriptor1<float>(descriptor, 0x1E8)
         + psmDrawField<float>(particle, 0x68));
-    const Vec3 uniform = { size, size, size };
+    const float whole = size * psmPieceScale(particle);     // [CHOSEN, not recovered] docs/effects.md, fx.scale
+    const Vec3 uniform = { whole, whole, whole };
     psmMeshScaleColumns(matrix, uniform);
     const float alphaRate = static_cast<float>(tailAge * tailAge * psmDescriptor1<float>(descriptor, 0x140)
         + tailAge * psmDescriptor1<float>(descriptor, 0x144)
@@ -493,6 +494,7 @@ static bool psmDrawMeshParticleGroup(unsigned char* renderer, dx9rend::IRenderVi
                     &psmDrawField<Mat4>(particle, 4), static_cast<int>(slot));
                 meshParticleMeshSetAgeAndAlpha(psmDescriptor1<unsigned char*>(descriptor, 0x8C),
                     psmDrawField<float>(particle, 0x5C), psmDrawField<float>(particle, 0x6C)
+                        * dx9rend::smokevolumes::through(*reinterpret_cast<const Vec3*>(&psmDrawField<Mat4>(particle, 4).m[12]))
                         * weatherfx::throughMist(*reinterpret_cast<const Vec3*>(&psmDrawField<Mat4>(particle, 4).m[12])), slot);
                 if (!slot)
                 {

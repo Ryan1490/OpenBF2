@@ -19,6 +19,7 @@
 #include "../../RendDX9Abi/Frontier.h"
 #include <string>
 #include "../../RendDX9Abi/D3dx9Sdk.h"
+#include "ParticleSystem/GroundColour.h"          // [CHOSEN, not recovered]
 #include "QuadPatch.h"
 #include "RaQuadPatchAdapter.h"
 #include "MeshTemplate.h"
@@ -585,6 +586,7 @@ void QuadPatch::load(TerrainRawReader& reader)
             std::string colormapName(t->m_colormapBaseName.c_str());
             colormapName += name;
             colormap = dx9rend::textureManagerGetTexture(colormapName);
+            groundcolour::patch(colormapName, worldXf, worldZf, static_cast<float>(scaledXEnd - scaledX), static_cast<float>(scaledZEnd - scaledZ));   // [CHOSEN, not recovered] docs/effects.md
         }
         if (!t->m_lowQuality)
             loadDetailMaps();

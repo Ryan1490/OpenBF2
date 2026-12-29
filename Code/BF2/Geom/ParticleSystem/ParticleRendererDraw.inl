@@ -58,6 +58,9 @@ static Vec3 psmParticleBoundsCenter(const float* bounds)
     return center;
 }
 
+// [CHOSEN, not recovered] openbf2.effects.fast
+static bool psmFastParticles() { return particles::fast().load(std::memory_order_relaxed) > 0; }
+
 #include "ParticleRendererActive.inl"
 #include "ParticleRendererGpu.inl"
 #include "ParticleRendererNsa.inl"
@@ -109,8 +112,7 @@ static void psmPrepareParticleRenderer(unsigned char* renderer, dx9rend::IRender
         if (!rendmath::frustumInside(*view->getFrustumPtr(), center, radius)) continue;
         void* owner = psmInstanceA<void*>(instance, 0x10);
         if (owner && psmOwnerRootDisabled(owner)) continue;             // IObject m_flags bit 0 (RW-266)
-        psmInstanceA<unsigned int>(instance, 0x124) =
-            static_cast<dx9rend::IRenderer*>(dx9rend::g_rendererBase)->getFrameOrdinal();
+        psmInstanceA<unsigned int>(instance, 0x124) = psmSightNow();       // [CHOSEN, not recovered] ParticleSight.inl
         instance[0x128] = 1;
         if (psmInstanceA<unsigned int>(instance, 0x28))
         {
@@ -172,8 +174,7 @@ static void psmPrepareNsaParticleRenderer(unsigned char* renderer, dx9rend::IRen
         if (!rendmath::frustumInside(*view->getFrustumPtr(), center, radius)) continue;
         void* owner = psmInstanceA<void*>(instance, 0x10);
         if (owner && psmOwnerRootDisabled(owner)) continue;             // IObject m_flags bit 0 (RW-266)
-        psmInstanceA<unsigned int>(instance, 0x124) =
-            static_cast<dx9rend::IRenderer*>(dx9rend::g_rendererBase)->getFrameOrdinal();
+        psmInstanceA<unsigned int>(instance, 0x124) = psmSightNow();       // [CHOSEN, not recovered] ParticleSight.inl
         instance[0x128] = 1;
         if (psmInstanceA<unsigned int>(instance, 0x28))
         {
@@ -235,8 +236,7 @@ static void psmPrepareMeshParticleRenderer(unsigned char* renderer, dx9rend::IRe
         if (!rendmath::frustumInside(*view->getFrustumPtr(), center, radius)) continue;
         void* owner = psmInstanceB<void*>(instance, 0x10);
         if (owner && psmOwnerRootDisabled(owner)) continue;             // IObject m_flags bit 0 (RW-266)
-        psmInstanceB<unsigned int>(instance, 0x124) =
-            static_cast<dx9rend::IRenderer*>(dx9rend::g_rendererBase)->getFrameOrdinal();
+        psmInstanceB<unsigned int>(instance, 0x124) = psmSightNow();       // [CHOSEN, not recovered] ParticleSight.inl
         instance[0x21E] = 1;
         if (!psmInstanceB<unsigned int>(instance, 0x28)) continue;
         // 10174F2F: 255 admitted groups (both draw orders together) end the whole walk; the

@@ -89,7 +89,12 @@
 					</div>
 				</div>
 			</div>
-			<div class="button wide" id="squadCreate" data-if="squadless" data-class-off="!squadMayCreate" data-event-click="squadCreate()">{{ 'spawn.newSquad' | t }}</div>
+			<div id="squadMake" data-if="squadless">
+				<div class="button wide" id="squadCreate" data-if="!spawnNaming" data-class-off="!squadMayCreate" data-event-click="squadCreate()">{{ 'spawn.newSquad' | t }}</div>
+				<div class="button" id="squadNames" data-if="!spawnNaming &amp;&amp; squadMayCreate" data-event-click="spawnNames()">{{ 'spawn.nameIt' | t }}</div>
+				<input type="text" id="spawnNewName" maxlength="10" data-if="spawnNaming" data-value="spawnNewName" data-attr-placeholder="'spawn.nameHint' | t"/>
+				<div class="button strong" id="squadMakes" data-if="spawnNaming" data-event-click="spawnMakes()">{{ 'spawn.makeIt' | t }}</div>
+			</div>
 		</div>
 	</div>
 
@@ -117,7 +122,7 @@
 			</div>
 			<div id="squadSheet"><template src="record"></template></div>
 		</div>
-		<div class="squadHint" data-if="squadHint != ''">{{squadHint}}</div>
+		<div class="squadHint" data-if="squadHint != '' &amp;&amp; !chiefThere">{{squadHint}}</div>
 	</div>
 
 	<!-- of a leader: the order of his commander, what he can ask him for, and what has been said. docs/squads.md -->

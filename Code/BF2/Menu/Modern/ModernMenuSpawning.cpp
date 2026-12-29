@@ -848,6 +848,7 @@ void fillEmpty(const Help& help)
         one.turns = true;
         one.name = modernmenu::vehicleName(hud->getHudSid(), help.text);
         one.icon = pictureOf(help, hud->getMiniMapIcon());
+        one.role = hud->getVehicleType() >= 0 && hud->getVehicleType() < 7 ? "ride" + std::to_string(hud->getVehicleType()) : std::string();
         if (armor && armor->getMaxHitPoints() > 0.0f)
             one.health = armor->getHitPoints() / armor->getMaxHitPoints();
         one.facts.push_back(std::make_pair(std::string("who.empty"), std::string()));
@@ -933,6 +934,7 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
             if (ride.squad && ride.squad == player->getSquadId())
                 ride.colour = contents().word("map.own");
             ride.icon = hud ? pictureOf(help, hud->getMiniMapIcon()) : std::string();
+            ride.role = hud && hud->getVehicleType() >= 0 && hud->getVehicleType() < 7 ? "ride" + std::to_string(hud->getVehicleType()) : std::string();
             ride.facts.push_back(std::make_pair(std::string("who.aboard"), man.name));
             if (world::IArmorGLComp* const armor = static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(vehicle)))
                 if (armor->getMaxHitPoints() > 0.0f)
@@ -957,6 +959,7 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
             soldier.facts.push_back(std::make_pair(std::string("who.commander"), std::string()));
         }
         soldier.state = man.kind;
+        soldier.role = man.icon;
         soldier.health = man.health;
         soldier.facts.push_back(std::make_pair(std::string("who.squad"), info ? std::to_string(squad) + "  " + info->getSquadName() : std::string("-")));
         if (man.leader)
@@ -1527,6 +1530,14 @@ modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
         line.from = s.heard[i].from;
         now.lines.push_back(line);
     }
+    for (std::size_t i = s.heard.size(); i-- > 0 && now.written.size() < lines;)
+        if (s.heard[i].from != modernmenu::SpawnLine::Match && clock - s.heard[i].at <= contents().number("chat.seconds"))
+        {
+            modernmenu::SpawnLine line;
+            line.text = s.heard[i].text;
+            line.from = s.heard[i].from;
+            now.written.insert(now.written.begin(), line);
+        }
     if (hudManager && hudManager->getQuestionManager() && hudManager->getQuestionManager()->selectQuestion())
         now.question = s.question.text;
     if (world::playerManager)
@@ -1822,6 +1833,20 @@ void squad(int id)
         hudManager->getSquad()->joinSquad(id);
     else if (squadManager && self()->getSquadId() && self()->getSquadId() != id)        // the HUD wants him to leave his own first; the server does that for him
         static_cast<ISquadManager*>(squadManager)->addToSquad(self()->getTeam(), id, self()->getId());
+}
+
+// The original lets him type ten letters. Every client of the side writes them with the letters of its own HUD, so only those that all of them have are sent.
+void squadNamed(const std::string& name)
+{
+    if (!hudManager || !self() || self()->getIsCommander())
+        return;
+    std::string plain;
+    for (const char one : name)
+        if (one >= ' ' && one < 0x7F && one != '"' && plain.size() < 10 && (one != ' ' || !plain.empty()))
+            plain += one;
+    while (!plain.empty() && plain.back() == ' ')
+        plain.pop_back();
+    hudManager->createSquad(plain);
 }
 
 void lock(bool locks)

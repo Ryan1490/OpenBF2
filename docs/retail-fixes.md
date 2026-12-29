@@ -3958,6 +3958,65 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIInterface/Main/AIEventListener.cpp`
 
+### The trail of what comes from behind
+
+- **Retail:** A source of smoke stops when its smoke has been out of the picture for 60 pictures: `add ecx, 3Ch`, `cmp`, `jae` in `RendDX9.dll`, at `0x101807B7`
+  (sprites), `0x1018510A` (meshes), `0x1017BB94` (trails), `0x10182AEA` (sources of sources) and `0x1017E4E7` (flat sprites). What is asked is the box of the
+  smoke that is there already, not the place of the source. A missile that comes from behind the camera leaves its first smoke behind, so it flies on without a
+  trail until that smoke has gone, two to four seconds later. 60 pictures are 2 s at 30 a second and 0.4 s at 144.
+- **OpenBF2:** The place of the source counts as well. The time is one second at any frame rate. What travels faster than 20 m/s and is within the reach of
+  effects makes its smoke all the way, so that it hangs where the missile has been.
+- **Applies to:** Client, all renderers.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`, and `psmType0Emit` to `psmType4Emit`
+
+### A fire that one turns back to
+
+- **Retail:** What a source has missed while it was out of sight is made in one go when it is seen again: each particle is born and moved on in steps of a
+  hundredth of a second, also those that have died in the meantime. A column of smoke that one had turned away from for a minute cost milliseconds in that picture.
+- **OpenBF2:** What would have died already is left out. The picture is the same.
+- **Applies to:** Client, all renderers.
+- **Source:** `psmLongestLife` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`
+
+### What an effect throws goes through the ground
+
+- **Retail:** A source of particles keeps ten planes to bounce on, one for each third of a second, and a particle collides with the one that there was when it was born
+  (`RendDX9.dll` `0x1017F86B` to `0x1017F8DD`). The constructor fills them with the plane at height 0 (`0x1017FDDD` on), and the plane that the game gives goes only into an
+  eleventh, which counts for the first third of a second. Sparks, clods and debris of an explosion that are still in the air by then fall through the ground.
+- **OpenBF2:** The first plane that a source is given is the one from its start on. An effect that throws something and is given no plane by the game, which is every one but
+  impacts and those of wheels, looks for the ground below it, up to 60 m, when it begins.
+- **Applies to:** Client, all renderers.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `psmFloorFromTheStart` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`; `effects::floorUnder` in `Code/BF2/Game/Effects/EffectRounds.cpp`
+
+### Sparks that move in every picture
+
+- **Retail:** Sprites and models of effects are moved on in whole steps of a hundredth of a second (`RendDX9.dll` `0x10180E4A` to `0x10180EA2`, sprites), and drawn
+  where the last step has left them. At 165 pictures a second two of five show sparks and debris where they were in the picture before, and they go on in jerks.
+- **OpenBF2:** They are drawn where they are by the time of the picture: the way of what is left of the time after the last step is added, in the picture alone.
+- **Applies to:** Client, all renderers.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `psmBetweenSteps` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`
+
+### An animation that plays once
+
+- **Retail:** `animationPlayOnce 1` spreads the pictures of a sprite over `timeToLive` (`RendDX9.dll` `0x10176013` to `0x1017602F`). A particle lives longer than that, by up to
+  `randomTimeToLive`, and its animation begins again in what is left: smoke that has nearly gone is a fresh cloud once more.
+- **OpenBF2:** The pictures are spread over the life of each particle, and the last one stays.
+- **Applies to:** Client, all renderers.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `psmPicturesASecond` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`
+
+### Smoke that is missing in a fight
+
+- **Retail:** The whole level shares 1000 sprites of smoke, dust and fire, 700 meshes and 600 pieces of trails with effects on High, 500 of each on Medium and
+  300 on Low (the table at `0x10237DB8` in `RendDX9.dll`). When 85 % are in use every effect makes less, and when none is left a particle is not made at all: an
+  explosion takes the smoke of another. Four large bombs of AIX are enough for that. Who plays with effects on Low sees through a smoke grenade first.
+- **OpenBF2:** Eight times the room on High, four times below. Up to where the original had room the picture is the same. `openbf2.effects.room 1` gives back the
+  original, before a level loads. The work for each particle is less at the same time (`openbf2.effects.fast`, from BF2CE).
+- **Applies to:** Client, all renderers.
+- **Source:** `psmTakeRoom` in `Code/BF2/Geom/ParticleSystem/ParticleSystemManager.cpp`, `ParticleRendererFast.inl`
+
 ### A client puts the last map away before it loads the next one
 
 - **Retail:** A server ends a map with a `MapInfo` block that has no name, for which the client unloads

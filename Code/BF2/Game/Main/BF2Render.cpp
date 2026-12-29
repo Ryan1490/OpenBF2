@@ -5,6 +5,7 @@
 #include "../Kits/WeaponRays.h"             // [CHOSEN, not recovered] docs/accessories.md
 #include "../MapPictures.h"
 #include "../Weather/WeatherEngine.h"      // [CHOSEN, not recovered]
+#include "../Objects/Projectiles/SmokeClouds.h"        // [CHOSEN, not recovered] docs/smoke-volume.md
 #include "../../Core/BuildConfig.h"
 
 #if !DEDICATED
@@ -49,6 +50,7 @@
 #include "../Combat/CombatEngine.h"              // [CHOSEN, not recovered] docs/combat.md
 #include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
 #include "../Vision/VisionEngine.h"         // [CHOSEN, not recovered] docs/visions.md
+#include "../Effects/EffectBench.h"
 #include "../Feel/ShakeEngine.h"            // [CHOSEN, not recovered] docs/camera-shake.md
 #include "ViewNow.h"
 #endif
@@ -563,6 +565,8 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
 #if !DEDICATED
             viewnow::set(transform, m_renderer->getRenderView()->getProjectionMatrixPtr());     // [CHOSEN, not recovered] docs/combat.md
             combat::frame();
+            effects::frame(static_cast<float>(frameTime));          // [CHOSEN, not recovered] docs/effects.md
+            world::smoke::frame();                                  // [CHOSEN, not recovered] docs/smoke-volume.md
             cameras::frame();                                       // [CHOSEN, not recovered] docs/screens.md
             vision::frame();                                        // [CHOSEN, not recovered] docs/visions.md
 #endif

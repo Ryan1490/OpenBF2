@@ -166,6 +166,9 @@ PixelOut BarkPixel(Bark input)
 	#if OPENBF2_LOG_DEPTH && !defined(OVERGROWTH) || !OPENBF2_LOG_DEPTH && defined(OVERGROWTH)
 		light = saturate(light);
 	#endif
+	#if OPENBF2_LAMPS
+		light += bf2_lamps(world, normal, 0.0, 1.0, 0.0, 1.0, LAMPS_OF_MAPPED);
+	#endif
 	if (WeatherShows())
 	{
 		// Wind blows the snow against one side of a tree.

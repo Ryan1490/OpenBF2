@@ -149,6 +149,27 @@ void Card::bind(Rml::DataModelConstructor& model)
         choice.RegisterMember("always", &ShownChoice::always);
     }
     model.RegisterArray<std::vector<ShownChoice>>();
+    if (auto role = model.RegisterStruct<ShownRole>())
+    {
+        role.RegisterMember("icon", &ShownRole::icon);
+        role.RegisterMember("count", &ShownRole::count);
+        role.RegisterMember("on", &ShownRole::on);
+    }
+    model.RegisterArray<std::vector<ShownRole>>();
+    model.Bind("cardClasses", &m_classes);
+    model.Bind("cardRides", &m_rides);
+    model.Bind("cardOnly", &m_onlyTold);
+    // Which of them, or none; a second press lets it go.
+    model.BindEventCallback("cardRole", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
+        event.StopPropagation();
+        const int at = told.empty() ? -1 : told[0].Get<int>() + (told.size() > 1 && told[1].Get<bool>() ? static_cast<int>(m_classes.size()) : 0);
+        m_game.say("press");
+        if (at < 0)
+            m_only.clear();
+        else if (at < static_cast<int>(m_roles.size()) && !m_only.erase(m_roles[at].id))
+            m_only.insert(m_roles[at].id);
+        tellRoles();
+    });
 
     if (auto photo = model.RegisterStruct<ShownPhoto>())
     {
@@ -1278,6 +1299,7 @@ void ShownPerson::dress()
     static const char* const kinds[] = { "", " hurt", " chosen", " himself", " order", " ally", " own", " ride", " troop", " troopChosen", " wish", " enemy", " enemyRide", " duty", " fall", " empty", " landmark" };
     static_assert(sizeof(kinds) / sizeof(kinds[0]) == CardPerson::Landmark + 1, "one for each CardPerson::Kind");
     classes = std::string("cardPerson") + (kind >= 0 && kind <= CardPerson::Landmark ? kinds[kind] : "") + (beyond ? " beyond" : "") + (picked ? " picked" : "") + (lit ? " lit" : "")
+            + (role ? " role" : "") + (pale ? " pale" : "")
             + (chief ? " chief" : "") + (turns ? " turns" : "") + (tone == 4 ? " idle" : tone == 3 ? " fails" : "");
 }
 
@@ -1388,6 +1410,21 @@ void Card::people(const std::vector<CardPerson>& all)
             }
             if (person.turns && person.icon.empty() && (person.kind == CardPerson::Ally || person.kind == CardPerson::Own || person.kind == CardPerson::Enemy))
                 one.icon = image("images/man.png", "contain");
+            const bool vehicle = person.kind == CardPerson::Ride || person.kind == CardPerson::Empty;
+            if (m_chief && !m_only.empty() && (vehicle || person.kind == CardPerson::Ally || person.kind == CardPerson::Own || person.kind == CardPerson::Troop || person.kind == CardPerson::TroopChosen))
+            {
+                one.role = seeks(person.role);
+                one.pale = !one.role;
+                if (one.role && !vehicle)           // the picture of his class, and beside it the squad that he leads
+                {
+                    if (one.kind == CardPerson::Troop || one.kind == CardPerson::TroopChosen)
+                        one.told = one.label;
+                    one.kind = CardPerson::Ally;
+                    one.label.clear();
+                    one.chief = false;
+                    one.icon = image(person.role, "contain");
+                }
+            }
             one.dress();
             now.push_back(one);
             Glide place;
@@ -1649,7 +1686,9 @@ void Card::moveAll()
         if (person < m_glides.size() && person < m_people.size() && one->IsClassSet("cardPerson"))
         {
             Glide& place = m_glides[person];
-            const int kind = m_people[person++].kind;
+            const bool upright = m_people[person].role && m_people[person].kind == CardPerson::Ally;            // the picture of a class: only what points goes round it
+            const int kind = upright ? static_cast<int>(CardPerson::Mate) : m_people[person].kind;
+            ++person;
             stand(*one, place, place.now[0] + place.aside[0] / size, place.now[1] + place.aside[1] / size,
                   kind != CardPerson::Ally && kind != CardPerson::Own && kind != CardPerson::Ride && kind != CardPerson::Enemy && kind != CardPerson::EnemyRide && kind != CardPerson::Empty && kind != CardPerson::Landmark);
         }
@@ -1964,8 +2003,57 @@ void Card::placing(bool on)
     m_model.DirtyVariable("cardPlacing");
 }
 
+void Card::roles(const std::vector<CardRole>& all)
+{
+    m_roles = all;
+    if (all.empty())
+        m_only.clear();
+    tellRoles();
+}
+
+void Card::tellRoles()
+{
+    std::vector<ShownRole> now[2];
+    std::string told;
+    for (const CardRole& role : m_roles)
+    {
+        ShownRole one;
+        one.icon = image(role.icon, "contain");
+        one.count = std::to_string(role.count);
+        one.on = m_only.count(role.id) != 0;
+        now[role.ride ? 1 : 0].push_back(one);
+        if (one.on)
+            told += (told.empty() ? "" : ", ") + role.name;
+    }
+    put(m_onlyTold, Rml::String(told), "cardOnly");
+    const auto same = [](const ShownRole& a, const ShownRole& b) { return a.icon == b.icon && a.count == b.count && a.on == b.on; };
+    std::vector<ShownRole>* const shown[] = { &m_classes, &m_rides };
+    static const char* const kNames[] = { "cardClasses", "cardRides" };
+    for (int i = 0; i < 2; ++i)
+        if (now[i].size() != shown[i]->size() || !std::equal(now[i].begin(), now[i].end(), shown[i]->begin(), same))
+        {
+            shown[i]->swap(now[i]);
+            m_model.DirtyVariable(kNames[i]);
+        }
+}
+
+void Card::endsAbove(const char* part)
+{
+    Rml::Element* const list = element("cardList");
+    Rml::Element* const below = m_full ? element(part) : nullptr;
+    const float high = below && below->IsVisible() ? below->GetBox().GetSize(Rml::BoxArea::Border).y : 0.0f;
+    if (!list || high == m_endsAbove)
+        return;
+    m_endsAbove = high;
+    if (high > 0.0f)                            // 24 dp are below that part, 14 between the two
+        list->SetProperty(Rml::PropertyId::Bottom, Rml::Property(high + 38.0f * m_context.GetDensityIndependentPixelRatio(), Rml::Unit::PX));
+    else
+        list->RemoveProperty(Rml::PropertyId::Bottom);
+}
+
 void Card::loaded()
 {
+    m_endsAbove = -1.0f;
     m_fresh = true;
     m_loadedAt = m_clock;
     m_hidden.clear();
@@ -2206,7 +2294,7 @@ void Card::air(const std::vector<CardRing>& all, const std::vector<CardWay>& mor
     {
         if (ring.tone == "radar" && shows(Air))
             seen.push_back(ring);
-        if (ring.tone == "asked")                   // what his squad waits for: that he has done himself, whatever else the map shows
+        if (ring.tone == "asked" || ring.tone == "here")            // what his squad waits for, and where he comes in: that he has done himself, whatever else the map shows
             seen.push_back(ring);
         if (ring.tone == "foe")                     // nobody chooses whether the enemy jams him
         {
@@ -2349,6 +2437,21 @@ void Card::turnsTo(double x, double z)
     m_toX = m_card->across(x) - 0.5 * m_wide / m_toZoom;
     m_toY = m_card->down(z) - 0.5 * m_high / m_toZoom;
     within(m_toZoom, m_toX, m_toY);
+}
+
+void Card::comesTo(int group, double x, double z, double metres)
+{
+    if (!m_card || m_card->metres <= 0.0)
+        return;
+    if (!group)
+    {
+        m_with.clear();
+        return whole();
+    }
+    m_toZoom = std::max(m_toZoom, std::min(most(), metres > 0.0 ? m_card->metres / metres : 1.0));
+    turnsTo(x, z);
+    m_with = "@" + std::to_string(group);       // of the marks of the places; one that belongs to a flag has none, and stays where it is
+    m_withNew = false;
 }
 
 void Card::goesWith(const std::string& key)
@@ -3354,8 +3457,8 @@ void Card::travel(double seconds)
         within(m_toZoom, m_toX, m_toY);
     }
     if (!m_with.empty() && !m_held)
-        for (const Glide& one : m_glides)
-            if (one.key == m_with)
+        for (const Glide& one : m_with[0] == '@' ? m_placeGlides : m_glides)
+            if (one.key == (m_with[0] == '@' ? m_with.substr(1) : m_with))
             {
                 if (m_withNew)
                     m_toZoom = std::max(m_toZoom, std::min(most(), 3.0));

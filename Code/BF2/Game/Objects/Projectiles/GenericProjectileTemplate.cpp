@@ -328,6 +328,24 @@ bool GenericProjectileTemplate::makeScript(io::IStream* stream)
             << "ObjectTemplate.smoke.density " << smoke.density << std::endl
             << "ObjectTemplate.smoke.fromImpact " << smoke.fromImpact << std::endl
             << "ObjectTemplate.smoke.gas " << smoke.gas << std::endl;
+    if (smoke.used())                                       // docs/smoke-volume.md
+    {
+        typedef world::smoke::Settings S;
+        static const struct { const char* name; unsigned bit; } kLines[] = { { "Names", S::Names }, { "Nametags", S::Nametags }, { "LaserTarget", S::LaserTarget }, { "HeatTarget", S::HeatTarget },
+            { "UAV", S::Uav }, { "Thermal", S::Thermal }, { "Spotted", S::Spotted }, { "Scan", S::Scan }, { "Radar", S::Radar } };
+        out << "ObjectTemplate.smoke.volume " << smoke.volume << std::endl
+            << "ObjectTemplate.smoke.clear " << smoke.clear << std::endl
+            << "ObjectTemplate.smoke.heat " << smoke.heat << std::endl
+            << "ObjectTemplate.smoke.color " << smoke.colour[0] << "/" << smoke.colour[1] << "/" << smoke.colour[2] << std::endl
+            << "ObjectTemplate.smoke.hides " << smoke.hidden << "/" << smoke.outline << std::endl
+            << "ObjectTemplate.smoke.holeBlast " << smoke.holeBlast << std::endl
+            << "ObjectTemplate.smoke.holeShot " << smoke.holeShot << std::endl;
+        for (const auto& line : kLines) out << "ObjectTemplate.smoke.block" << line.name << " " << ((smoke.blocks & line.bit) != 0) << std::endl;
+        if (smoke.gas)
+            out << "ObjectTemplate.smoke.gasBlur " << smoke.gasBlur << std::endl
+                << "ObjectTemplate.smoke.gasHold " << smoke.gasHold << std::endl
+                << "ObjectTemplate.smoke.gasDamage " << smoke.gasDamage << std::endl;
+    }
     if (m_addToProjectileList) out << "ObjectTemplate.addToProjectileList " << bool(m_addToProjectileList) << std::endl;
     if (m_localPredictOnClient) out << "ObjectTemplate.localPredictOnClient " << bool(m_localPredictOnClient) << std::endl;
     if (GenericProjectileTemplate::getMinDamage() != m_projectileDamage) out << "ObjectTemplate.minDamage " << m_minDamage << std::endl;

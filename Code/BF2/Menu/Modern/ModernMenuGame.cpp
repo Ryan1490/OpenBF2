@@ -947,6 +947,7 @@ public:
     bool arsenalViews() override { return spawning::views(true); }
     void spawnView(const modernmenu::SpawnView& view) override { spawning::view(view); }
     void spawnSquad(int id) override { spawning::squad(id); }
+    void squadNamed(const std::string& name) override { spawning::squadNamed(name); }
     void spawnFit(int slot, const std::string& name) override { spawning::fit(slot, name); }
     void spawnLock(bool locks) override { spawning::lock(locks); }
     void spawnCommand(bool takes) override { spawning::command(takes); }

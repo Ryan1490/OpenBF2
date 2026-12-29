@@ -95,7 +95,11 @@
 .squadCall { flex: 0 0 auto; height: 24dp; padding: 0 11dp; border-radius: 9dp; font-size: 13dp; line-height: 24dp; font-weight: bold; color: $accent; background-color: $accent/28; cursor: pointer; }
 .squadCall:hover { color: $onAccent; background-color: $accent; }
 .squadCall.off { color: $soft; background-color: transparent; cursor: arrow; }
-#squadCreate { margin-top: 6dp; font-size: 16dp; line-height: 24dp; padding: 8dp 16dp; text-align: center; }
+#squadMake { display: flex; align-items: center; gap: 8dp; margin-top: 6dp; }
+#squadCreate { flex: 1 1 0; margin: 0; height: 40dp; font-size: 16dp; line-height: 40dp; padding: 0 16dp; text-align: center; border-radius: 12dp; }
+/* a name of his own for it */
+#squadNames, #squadMakes { flex: 0 0 auto; margin: 0; height: 40dp; font-size: 15dp; line-height: 40dp; padding: 0 14dp; border-radius: 12dp; }
+#spawnNewName { flex: 1 1 0; height: 40dp; padding: 0 12dp; font-size: 16dp; line-height: 40dp; color: $strong; border: 1dp $accent; border-radius: 10dp; background-color: $panel/f0; }
 
 /* ---- whoever is chosen: below the picture, or beside the map */
 #squadLive { position: absolute; left: 464dp; top: 96dp; display: flex; align-items: center; font-size: 17dp; line-height: 24dp; font-weight: bold; color: $strong; }
@@ -259,6 +263,13 @@
 /* of a squad that is chosen: larger, and nothing around them */
 .cardPerson.lit { z-index: 2; }
 .cardPerson.turns.ally.lit .personMark, .cardPerson.turns.own.lit .personMark { left: -12dp; top: -12dp; width: 22dp; height: 22dp; border: 1dp #ffffff; border-radius: 13dp; }
+/* of the class or the kind of vehicle that he looks for: its picture on a dark disc, and what points to where he looks around it; the others of his side go pale */
+.cardPerson.pale { opacity: 0.22; }
+.cardPerson.role { z-index: 4; }
+.cardPerson.ally.role nose { display: block; left: -25dp; top: -25dp; width: 50dp; height: 50dp; }
+.cardPerson.ally.role .personMark, .cardPerson.turns.ally.role .personMark { left: -14dp; top: -14dp; width: 24dp; height: 24dp; border: 2dp #ffffff; border-radius: 14dp; background-color: #0c1016; }
+.cardPerson.ride.role .personMark, .cardPerson.empty.role .personMark { left: -17dp; top: -17dp; width: 30dp; height: 30dp; border: 2dp #ffffff; border-radius: 17dp; background-color: #0c1016d0; }
+.cardPerson.ally.role .personWord { left: 13dp; top: -7dp; }
 /* in the corner of the map: who has killed whom, and the radio */
 .cardFeed { position: absolute; left: 8dp; top: 8dp; z-index: 6; max-width: 80%; display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; }
 .feedLine { display: flex; align-items: center; gap: 7dp; height: 20dp; margin-bottom: 3dp; padding: 0 8dp; border-radius: 6dp; font-size: 13dp; line-height: 19dp; white-space: nowrap; color: $text; background-color: $panel/c8; }

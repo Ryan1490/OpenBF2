@@ -108,8 +108,8 @@ int psmType3AdvanceParticle(void* self, unsigned char* record, int index, float 
         +t*t*psmDescriptor3<float>(descriptor,0xF8)+t*t*t*psmDescriptor3<float>(descriptor,0xF4)
         +psmDescriptor3<float>(descriptor,0x100));
     descriptor=psmInstanceB<void*>(self,0x2C);
-    const float drag=static_cast<float>(static_cast<double>(psmEmissionClamp(dragCurve))
-        *psmDescriptor3<float>(descriptor,0x9C)*step);                   // sub_1000ED40(v, 0, 1)
+    const float drag=psmThinAir(self,static_cast<float>(static_cast<double>(psmEmissionClamp(dragCurve))        // [CHOSEN, not recovered] docs/effects.md, fx.scale
+        *psmDescriptor3<float>(descriptor,0x9C)*step));                   // sub_1000ED40(v, 0, 1)
     t=psmRuntimeField<float>(record,0x5C);
     const float alphaCurve=static_cast<float>(t*psmDescriptor3<float>(descriptor,0x11C)
         +t*t*psmDescriptor3<float>(descriptor,0x118)+t*t*t*psmDescriptor3<float>(descriptor,0x114)

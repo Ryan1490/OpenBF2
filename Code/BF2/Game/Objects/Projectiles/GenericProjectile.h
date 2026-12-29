@@ -218,6 +218,7 @@ public:
     explicit GenericProjectile(const GenericProjectileTemplate* objectTemplate);
                                                      // C2 0x827F890, 845 B / C1 0x827FBE0 - read in full
     virtual ~GenericProjectile();
+    IObjectTemplate* getEndEffect() const { return m_detonationComp ? m_detonationComp->getEndEffect() : 0; }     // [CHOSEN, not recovered] docs/effects.md
     // [CHOSEN, not recovered] Source using-declaration: the primary vtable retains IObject::getWeakPtr
     // (ELF 0x088BC364), while the projectile-face weak getter is nonvirtual.
     using IObject::getWeakPtr;

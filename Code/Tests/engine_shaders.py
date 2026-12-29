@@ -17,7 +17,8 @@ PERMUTED = 'd3dx9_24.dll', 0x100        # Ra/EffectManager.cpp: no preshader
 OTHERS = 'd3dx9_25.dll', 0x120          # ShaderManager.cpp: no preshader, partial precision
 MOST_MEMORY = 4 << 30                   # for the test and all its processes
 LONGEST, SHORT = 1536, 512              # instructions of a pixel shader; the second with OPENBF2_SHORT_SHADERS
-LONG_ONLY = ('openbf2_air.fx', 'openbf2_clouds.fx', 'openbf2_weather.fx')       # the weather itself: there is none with the short ones
+WINDOWS_ONLY = ('openbf2_smoke.fx',)     # Direct3D 12 alone uses it
+LONG_ONLY = WINDOWS_ONLY + ('openbf2_air.fx', 'openbf2_clouds.fx', 'openbf2_weather.fx')       # the weather itself: there is none with the short ones
 
 
 class Limits(C.Structure):              # JOBOBJECT_EXTENDED_LIMIT_INFORMATION, 64 bits
@@ -244,7 +245,7 @@ if __name__ == '__main__':
     jobs = [(name, flags, reality, True, short, reality) for name in names for flags in SETS.get(name, lambda: [{}])()
             for reality, short in ((0, 0), (1, 0), (1, 1)) if not (short and name in LONG_ONLY)]
     for name in names:
-        mine = [job[:3] + (False,) + job[4:] for job in jobs if job[0] == name and job[3]]
+        mine = [job[:3] + (False,) + job[4:] for job in jobs if job[0] == name and job[3] and name not in WINDOWS_ONLY]
         reversed_depth = [job[:5] + (2,) for job in jobs if job[0] == name and not job[4]]       # Direct3D 11 and 12: compiler of Windows only
         jobs += mine if '-all' in sys.argv else mine[::10 if len(mine) > 8 else 1]     # 10: three kinds follow each other
         jobs += reversed_depth if '-all' in sys.argv else reversed_depth[::9 if len(reversed_depth) > 8 else 1]

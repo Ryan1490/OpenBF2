@@ -45,6 +45,18 @@ public:
     void addParticleSystemInstance(geom::IParticleSystemInstance*, unsigned char viewMask);
     void removeParticleSystemInstance(geom::IParticleSystemInstance*);
     void removeInstances();
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/effects.md: it was made in the place of that one. It has the sounds of it, when it has none of its own, and whatever in it is nothing to look at: a fire
+    // still burns who stands in it. `meshes`: the parts of it that are models, too.
+    void standFor(const EffectBundleTemplate* old, bool meshes);
+    void lives(float seconds);
+    void keepOfOld();
+    void scaleLamps(float scale);                   // [CHOSEN, not recovered] docs/effects.md, fx.scale
+    bool bounces() const;                           // [CHOSEN, not recovered] something in it has collisionEnable
+    void hide() { m_unseen = true; }                // [CHOSEN, not recovered] before init: its sounds and what it does alone, another effect shows what there is to see
+    void dropSeen();
+    void holdBack() { m_held = true; }              // [CHOSEN, not recovered] EffectMoments.cpp: only the messages 64 and 65 begin and end it
+#endif
     void startEffects();
     void stopEffects();
     bool getIsFirstPerson(bool* fovOverride);
@@ -81,6 +93,13 @@ protected:
     float m_soundIntensity;
     bool m_fovOverride;
     bool m_firstPerson;
+#if !DEDICATED
+    const EffectBundleTemplate* m_old = 0;          // [CHOSEN, not recovered] standFor
+    bool m_oldMeshes = false;
+    bool m_planeGiven = false;                      // [CHOSEN, not recovered] by the game: that of what was struck, or of a wheel
+    bool m_held = false;
+    bool m_unseen = false;                          // [CHOSEN, not recovered] hide
+#endif
 };
 } } }
 #endif

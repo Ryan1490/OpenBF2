@@ -53,6 +53,7 @@
 #include "../../../IO/Network/INetworkable.h"
 #include "../../../Physics/IPhysicsNode.h"           // underwater forwarding
 #include "../../../Physics/IResponsePhysics.h"        // ricochet: the response class
+#include "../../Effects/EffectRounds.h"               // [CHOSEN, not recovered] tracer.effect
 #include "../../../Core/StringUtil.h"                // compareIgnoreCase - the tracer name test
 #include "../../../Physics/PointPhysicsNode.h"       // getPositionalSpeed - the ISoundNode face
 #include "../../../Physics/MaterialManager.h"        // the ctor's lazy material resolve
@@ -561,6 +562,9 @@ void GenericProjectile::resetProjectile(bool a2)
 {
     projectile_armor::targets().erase(this);   // [CHOSEN, not recovered]
     feel::serverGone(*this);                    // [CHOSEN, not recovered] docs/suppression.md
+#if !DEDICATED
+    effects::landed(*this);                     // [CHOSEN, not recovered] docs/effects.md, tracer.effect
+#endif
     if (m_localPredictedWeak)
     {
         IObject* const target =
@@ -599,7 +603,7 @@ void GenericProjectile::resetProjectile(bool a2)
     {
         // [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
         smoke::leave(this, &getAbsolutePosition());
-        if (m_template->smoke.fromImpact && gameLogic->isServer() && !getLocalPredict())
+        if (m_template->smoke.fromImpact && !m_byte1FC && !getLocalPredict() && (gameLogic->isServer() || smoke::fillsRooms()))
             smoke::burst(getAbsolutePosition(), cloudOf(m_template->smoke, m_explosionType));
     }
 
@@ -704,6 +708,8 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
         }
     }
 
+    if (smoke::isAnywhere() && !m_template->smoke.used())        // [CHOSEN, not recovered] docs/smoke-volume.md
+        smoke::shot(m_vec210, getAbsolutePosition(), m_associatedTracerWeak != 0);
     m_vec210 = getAbsolutePosition();
     feel::serverStep(*this);                                    // [CHOSEN, not recovered] docs/suppression.md
     if (m_trailEffectObject)
@@ -1120,6 +1126,10 @@ bool GenericProjectile::handleCollision(IObject* other,
         : 0;
     if (tracerFace)
     {
+#if !DEDICATED
+        const Vec3& mine = getAbsolutePosition();                   // [CHOSEN, not recovered] docs/effects.md, tracer.ricochet. a: its speed, b: the normal, c: from it to where it struck
+        effects::struck(m_template, Vec3{ mine.x + vecC.x, mine.y + vecC.y, mine.z + vecC.z }, vecB, vecA);
+#endif
         GenericProjectile* const tracer = static_cast<GenericProjectile*>(tracerFace);
         tracer->resetProjectile(false);
         // ..0x828369D / PE 0x5B32AE..0x5B32CD re-resolve after reset.
@@ -1545,8 +1555,8 @@ void GenericProjectile::activate()
     m_ticksForSoundOnly = !(setFlags & 0x800u) && m_soundComp && m_soundComp->hasUpdate();
     if (m_ticksForSoundOnly)
         updateFlags(0x800u, 0);
-    // Smoke hides from bots. The server runs them; the client's predicted copy has no say.
-    if (m_template->smoke.used() && !m_template->smoke.fromImpact && gameLogic->isServer() && !getLocalPredict())
+    // Smoke hides from bots. The server runs them; the client's predicted copy has no say. Smoke that fills rooms is worked out by each computer that shows it.
+    if (m_template->smoke.used() && !m_template->smoke.fromImpact && !m_byte1FC && !getLocalPredict() && (gameLogic->isServer() || smoke::fillsRooms()))
         smoke::follow(this, cloudOf(m_template->smoke, m_explosionType));
 }
 
@@ -2283,6 +2293,9 @@ int GenericProjectile::getTracerInterval() const
 
 bool GenericProjectile::hasTracer() const
 {
+#if !DEDICATED
+    if (!m_template->m_tracerTemplate && effects::hasTracer(m_template)) return true;               // [CHOSEN, not recovered] docs/effects.md, tracer.effect
+#endif
     return m_template->m_tracerTemplate != 0;
 }
 

@@ -124,7 +124,7 @@ void Home::bind()
     m_menu.bind(model);
     m_spawn.bind(model);
     m_squad.bind(model);
-    m_spawn.without([this](const std::string& key) { return m_page == Page::Squad && m_squad.takes(key); });
+    m_spawn.without([this](const std::string& key) { return m_page == Page::Squad ? m_squad.takes(key) : m_page == Page::Command && m_command.takes(key); });
     m_arsenal.bind(model);
     m_command.bind(model);
     model.Bind("tabbed", &m_tabbed);
@@ -733,7 +733,7 @@ bool Home::back()
     if (m_page == Page::Squad)
         return m_spawn.back() || m_squad.back();
     if (m_page == Page::Command)
-        return m_command.back() || m_spawn.back();
+        return (m_spawn.talks() && m_spawn.back()) || m_command.back() || m_spawn.back();
     if (m_creating || m_deleting || m_renaming || m_asksPassword)
     {
         put(m_creating, false, "creating");
@@ -773,13 +773,13 @@ void Home::touched()
 
 bool Home::talkKey(int virtualKey)
 {
-    if (m_page == Page::Command && virtualKey >= '1' && virtualKey <= '9')
-        return m_command.number(virtualKey - '0');
-    if (m_page == Page::Command)
-        return m_command.pressed(virtualKey);
+    if (m_page == Page::Command && !m_spawn.talks()
+        && (virtualKey >= '1' && virtualKey <= '9' ? m_command.number(virtualKey - '0') : m_command.pressed(virtualKey)))
+        return true;
     if (m_page == Page::Squad && !m_spawn.talks() && m_squad.pressed(virtualKey))
         return true;
-    const int to = comesIn(m_page) && m_page != Page::Arsenal && m_page != Page::Command && !m_spawn.talks() ? m_game.talkKey(virtualKey) : -1;
+    // On the page of the commander most letters do something of their own; what is left of these three writes.
+    const int to = comesIn(m_page) && m_page != Page::Arsenal && !m_spawn.talks() ? m_game.talkKey(virtualKey) : -1;
     if (to < 0)
         return false;
     m_spawn.talk(to);
@@ -804,7 +804,7 @@ void Home::accept()
     else if (m_page == Page::Round)
         roundReady();
     else if (comesIn(m_page))
-        (m_page == Page::Command && m_command.departs()) || m_spawn.sends() ? void() : m_spawn.go(true);
+        m_spawn.sends() || (m_page == Page::Command && m_command.departs()) ? void() : m_spawn.go(true);
     else if (m_page != Page::Home)
         return;
     else if (m_view == "login")

@@ -135,6 +135,97 @@ The player chooses the renderer in the options; your mod has nothing to do, its 
 - **Two lines** for the `Settings\Usersettings.con` of your mod: `SettingsManager.boolSet GSReversedDepth 0` goes back to the depth of Direct3D 9, should one of your shaders look wrong; `SettingsManager.boolSet GSShadersAtMenu 0` does not prepare the shaders while the player is in the menu.
 - To write a shader, or to find out why one looks different: `docs/direct3d-12.md`.
 
+## Effects
+
+Smoke, fire, sparks and dust take new lines, on the same templates as those of 2005: `ObjectTemplate.fx...` on a `SpriteParticleSystem`. `openbf2.effects.lines 1` turns them on. The original game says that it does not know them and goes on, so that one set of files serves both.
+
+| Line | What comes of it |
+|---|---|
+| `fx.burst 0 45` | 45 at once when the effect begins. Several lines, several bursts; with `emitFrequency 0` nothing else is born |
+| `fx.shape cone 38 0.9` | Where they start: `cone`, `ring`, `disc`, `line`, or `camera`, around the eye of the player |
+| `fx.perMetre 1.5` | So many for each metre of the way: no gaps behind something fast |
+| `fx.fromGround 4` | They begin on the ground under it, up to 4 m high: the dust that a gun raises when it fires, the wash of a rotor |
+| `fx.turbulence 8 1.5`, `fx.vortex 0.8 2`, `fx.hugGround 0.9` | Eddies; round and round; low along the ground |
+| `fx.walls 8` | Walls stop them, up to 8 m from the source |
+| `fx.curve size 0/0.2 0.3/1 1/0` | A curve of up to nine points, `size` or `opacity`, in place of the four numbers of a graph |
+| `fx.groundColor 0.7` | Dust of the colour of the ground where it rises: one effect for all maps |
+| `fx.stretch 0.03` | As long as the way that it flies in this time, and along it: sparks, drops |
+| `fx.temperature 2700 1100` | The colour and the light of something so hot, in degrees |
+| `fx.when dry` | Only then something is born: `dry`, `wet`, `rain`, `snow`, `day`, `night`, `water`, `air` |
+| `fx.drive count speed 2 15 0 1` | So many by the speed: none at 2 m/s, all of them from 15 on. Also `size`, `opacity`, `speed`, `life`, by `height`, `wind`, `rain`, `wet`, and by what carries the effect: `engine`, `heat` of its barrel, `damage`, `ammo` in its magazine |
+| `fx.on hit e_dust 0.3` | Where one lands, another effect begins. Also `birth` and `death`. For the pieces of a `MeshParticleSystem` as well |
+| `fx.beam 300 0.05` | One picture, from the source to the first thing there: a laser, the light of a lamp, a wire |
+| `fx.fromRay 300` | They begin where such a line ends: the dot of the laser |
+| `fx.trail em_smoke` | On a `MeshParticleSystem`: each piece leaves this smoke behind it, by its `fx.perMetre` |
+| `fx.mark d_crater 1.5` | On the whole effect: it leaves this `Decal` on the ground, a crater or soot |
+| `fx.scale 0.3` | On an effect that has another one in it (`addTemplate e_my_shell`): the same one smaller or larger, with its speeds, times, debris and lamps. A grenade out of a shell |
+
+**With DirectX 12** the graphics card does more, and the other renderers leave these lines out: `fx.decor 1` with `fx.count 20` makes clods and sparks by the thousand, `fx.solid` and `fx.rest` say what they are like; `fx.lit`, `fx.reliefMap`, `fx.motionMap` and `fx.softEdge` give smoke light and shade, movement and soft edges. What hides somebody hides him the same with every renderer: `fx.decor` is not for smoke that covers.
+
+- **A tracer** can take any effect along: `ObjectTemplate.tracer.effect e_my_tracer` on the round. `tracer.visibleFrom 30` shows it from 30 m off the muzzle, `tracer.burn 2.5` puts it out after 2.5 s, `tracer.ricochet 0.3 e_ricochet` lets three out of ten glance off where they strike flat.
+- **A hot barrel smokes**: `openbf2.effects.barrel e_my_smoke 25 8` in `openbf2.con`, after 25 shots in a row and until it has cooled for 8 seconds, for all weapons. For one alone: `ObjectTemplate.fx.play hot e_my_smoke` on it.
+- **One effect for another, everywhere**: `openbf2.effects.replace e_old e_new` in `openbf2.con`. No weapon and no vehicle has to be changed, and the sound of the old one stays. With `meshes` at the end its flying parts stay, too.
+- **While you make one**: in a match of your own computer, on the console, `openbf2.effects.load "D:/my effects/shell.con"`, then `openbf2.effects.play e_my_shell 25 0 8` plays it 25 metres before you every 8 seconds. Save the file, and the next one is as it says. `openbf2.effects.speed 0.1` is slow motion.
+- What is written wrong stands in `OpenBF2.log` with its file and line.
+
+All of it: `docs/effects.md` of the repository.
+
+### Smoke that fills the room
+
+`openbf2.smoke.volume 1` in `openbf2.con`, then some lines on the round of the smoke grenade, after its usual `smoke.` lines:
+
+```
+ObjectTemplate.activeSafe GenericProjectile my_smoke_Projectile
+ObjectTemplate.smoke.radius 9
+ObjectTemplate.smoke.growTime 4
+ObjectTemplate.smoke.duration 18
+ObjectTemplate.smoke.fadeTime 8
+ObjectTemplate.smoke.volume 400
+ObjectTemplate.smoke.clear 3.5
+ObjectTemplate.smoke.hides 10/40
+ObjectTemplate.smoke.blockLaserTarget 1
+```
+
+| Line | What it does |
+|---|---|
+| `smoke.volume 400` | 400 cubic metres of smoke. In the open a dome of 6 m; a small room is full of it, and it leaves by the door |
+| `smoke.clear 3.5` | How far one sees into its heart, in metres: a twentieth is left at that distance. One makes out somebody at some 3 m |
+| `smoke.heat -0.6` | From -1, cold: it falls out of windows, runs along the ground and down the stairs, to 1, hot: under the ceiling and over the roof |
+| `smoke.color 0.8/0.8/0.8` | Its colour in full light |
+| `smoke.hides 10/40` | Percent that is left of what is behind it: under 10 hidden, under 40 an outline |
+| `smoke.blockNames 1`, `smoke.blockNametags 0` | It hides the names of enemies, those of one's own side |
+| `smoke.blockLaserTarget 1`, `smoke.blockHeatTarget 1` | It stops a laser and what is guided by one, missiles that seek heat |
+| `smoke.blockThermal 1` | Not even thermal sights see through it |
+| `smoke.blockSpotted`, `blockUAV`, `blockScan`, `blockRadar` | Marks of spotted enemies, drone, satellite, radar: read, without effect so far |
+| `smoke.holeBlast 4`, `smoke.holeShot 0.4` | Seconds that a hole of an explosion or of a round stays open |
+| `smoke.gas 1` | Gas: it works only where it is. `smoke.gasBlur 4` and `smoke.gasHold 2`: seconds of blurred sight; `smoke.gasDamage 2`: health a second |
+
+To try it in a match of this computer: `openbf2.smoke.play my_smoke_Projectile 12` puts it 12 m ahead of you. The walls that count are those of the collision of buildings, the one for rounds; what moves, such as a vehicle, does not stop it.
+
+The old smoke effect of the round plays on: take it out yourself (`rem ObjectTemplate.addTemplate e_my_old_smoke`), or you see both.
+
+**Explosions hide as well.** `openbf2.effects.hide 1` in `openbf2.con`: the dust of an explosion hides who is behind it from bots, and his name from players, as much and as long as its particles do. For one effect, under its `EffectBundle`: `ObjectTemplate.fx.hides 0` (never), `1.5` (half as much again) or `12/3/4` (a ball of 12 m, three seconds, gone after four more).
+
+**Dust that fills a room.** With `openbf2.smoke.volume 1` and `openbf2.effects.lines 1` an explosion can throw up dust that behaves as smoke does: it stops at walls and comes out of the windows. Under its `EffectBundle`:
+
+```
+ObjectTemplate.fx.cloud 420 0.7/1.2/6 0.1
+ObjectTemplate.fx.cloudColor 0.76/0.68/0.56 0.35
+```
+
+420 m³ (a grenade 60, a bomb 1200) that grows for 0.7 s, stays 1.2 s and is gone six seconds later; 0.1: hardly warmer than the air. The second line is its colour, and how much it takes of the colour of the ground. Take out the cards of dust that it replaces, and keep the clods, the sparks and the flash.
+
+## Light
+
+Two lines in `openbf2.con`, for players with Direct3D 12. With Direct3D 9 nothing changes.
+
+| Line | What comes of it |
+|---|---|
+| `openbf2.lamps.many 1` | Each `LightSource` lights what is about it, as many as there are, and walls hold it back. One with `affectingType 1`, the flash of a gun or of a shell, goes out as fire does instead of after two pictures |
+| `openbf2.lamps.bounce 1` | Walls and ground throw back the light that they get, in their colour. An object without a light map is darker inside |
+
+Nothing has to be changed in your lamps: `attenuationRange2`, `color`, `lightType Spot` and `coneAngle1`, `coneAngle2` count as before. A lamp with `isDynamic 0` lights only what moves, for the light maps have it already.
+
 ## The menus
 
 Our pages take the place of the menus of the mod if `openbf2.con` says so. All of them can be changed in `Menu\Pages\*.con` (in `OpenBF2\Menu_server.zip` the file `Pages\Mod.con` has examples):

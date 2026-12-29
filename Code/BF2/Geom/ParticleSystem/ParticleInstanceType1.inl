@@ -175,7 +175,7 @@ public:
         at<float>(0xEC)=psmDescriptor1<float>(descriptor,0x0C);
         at<float>(0xF4)=0; at<float>(0xF8)=0; at<float>(0xD0)=0;
         at<unsigned char>(0x21E)=1; at<unsigned char>(0x21F)=1;
-        at<unsigned int>(0x124)=dx9rend::rendererFrameOrdinal();
+        at<unsigned int>(0x124)=psmSightNow();
         psmType1RefreshTransform(this);
         if (!at<unsigned char>(4))
         {
@@ -195,7 +195,7 @@ public:
         // 10184DC2 tests AH&5 parity: unordered, like greater/equal, takes the visible arm.
         if (!(distance*distance<static_cast<double>(x)*x+static_cast<double>(z)*z+static_cast<double>(y)*y))
         {
-            at<unsigned int>(0x124)=dx9rend::rendererFrameOrdinal();
+            at<unsigned int>(0x124)=psmSightNow();
             at<unsigned char>(0x21E)=1; at<unsigned char>(0x21F)=1;
         }
         else { at<unsigned int>(0x124)=0; at<unsigned char>(0x21E)=0; at<unsigned char>(0x21F)=0; }
@@ -228,6 +228,7 @@ public:
         at<Vec3>(0x200)=*static_cast<const Vec3*>(value);
         psmNormalize3(&at<float>(0x200));
         at<float>(0x20C)=distance;
+        psmFloorFromTheStart(&at<float>(0x160), &at<float>(0x200), at<unsigned char>(0x210), at<unsigned char>(0x211));     // [CHOSEN, not recovered] ParticleSight.inl
     }
     // PE 0x101840B0
     void reserved19(float value) override { at<float>(0xE4)=value; }

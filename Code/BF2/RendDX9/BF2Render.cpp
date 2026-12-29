@@ -47,9 +47,11 @@
 #include "../Geom/WeatherManager.h"          // the typed storm calls (update, render, reset)
 #include "../Geom/Rain/RainManager.h"         // the typed rain calls (update, render, reset)
 #include "../Geom/Weather/WeatherFx.h"        // [CHOSEN, not recovered] docs/weather.md
+#include "../Geom/ParticleSystem/CardParticles.h" // [CHOSEN, not recovered] docs/effects.md
 #include "SceneDepth.h"                       // [CHOSEN, not recovered] docs/contact-shadows.md, docs/sun-rays.md
 #include "Ra/ShaderPreparation.h"             // [CHOSEN, not recovered] docs/loading.md
 #include "../Geom/SunShadows.h"               // [CHOSEN, not recovered] docs/sun-shadows.md
+#include "../Geom/Lamps/Lamps.h"              // [CHOSEN, not recovered] docs/lamps.md
 #include "../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../Geom/Terrain.h"
 #include "../Geom/SkyDome.h"                 // the draw pass's RenderPathListener call
@@ -2667,6 +2669,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         {
             geom::g_LightManager->update(time);
         }
+        geom::lamps::frame(deltaTime);                       // [CHOSEN, not recovered] docs/lamps.md
         const geom::weatherfx::Frame weather(time);          // [CHOSEN, not recovered] the colours, until this picture is drawn
         if (sw(1695) && geom::g_ParticleSystemManager)
         {
@@ -2927,6 +2930,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
             secondview::drawScreens();                       // [CHOSEN, not recovered]
             visions::drawHeat();                             // [CHOSEN, not recovered]
             measure::step(measure::StepEffects);
+            // [CHOSEN, not recovered] docs/effects.md. Whether the sun is seen is asked before the clods fly: one of them would put out the glare for a moment.
+            typedef void (__thiscall* FlareFn)(void*, int);
+            const bool sunAsked = sw(1714) && sw(1715) && geom::g_SkyDome && sw(1695) && geom::cardparticles::solids();
+            if (sunAsked)
+                reinterpret_cast<FlareFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(geom::g_SkyDome, 1);
+            if (sw(1695))
+                geom::cardparticles::draw(geom::cardparticles::Solid);
 
             if (sw(1693) && isCameraUnderWater())
             {
@@ -2949,6 +2959,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (sw(1695) && geom::g_ParticleSystemManager)
             {
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, true);
+                geom::cardparticles::draw(geom::cardparticles::Bright);     // [CHOSEN, not recovered]
             }
             renderQueueFlush(0x28, -1);                      // RSMTWater
             if (sw(1693))
@@ -2973,7 +2984,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (m_rainManager && sw(1695))
                 geom::asRainManager(m_rainManager)->render();                            // +0x1C
             geom::weatherfx::drawFall();                   // [CHOSEN, not recovered]
-            if (sw(1714) && sw(1715) && geom::g_SkyDome)
+            if (sw(1714) && sw(1715) && geom::g_SkyDome && !sunAsked)
             {
                 typedef void (__thiscall* SkyFn)(void*, int);
                 reinterpret_cast<SkyFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(

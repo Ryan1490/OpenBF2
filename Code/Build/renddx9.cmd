@@ -192,6 +192,8 @@ set SOURCES=^
  "%BF2%\RendDX9\SoftBackground.cpp" ^
  "%BF2%\RendDX9\SceneDepth.cpp" ^
  "%BF2%\RendDX9\ContactShadows.cpp" ^
+ "%BF2%\RendDX9\SmokeVolumes.cpp" ^
+ "%BF2%\Game\Smoke\SmokeVolume.cpp" ^
  "%BF2%\RendDX9\SunRays.cpp" ^
  "%BF2%\RendDX9\HudImage.cpp" ^
  "%BF2%\RendDX9\SecondView.cpp" ^
@@ -305,6 +307,12 @@ set SOURCES2=^
  "%BF2%\Geom\DecalSystem\DecalRenderer.cpp"
 set SOURCES2B=^
  "%BF2%\Geom\ParticleSystem\ParticleSystemManager.cpp" ^
+ "%BF2%\Geom\ParticleSystem\CardParticles.cpp" ^
+ "%BF2%\Geom\ParticleSystem\GroundColour.cpp" ^
+ "%BF2%\Geom\Lamps\Lamps.cpp" ^
+ "%BF2%\Geom\Lamps\LevelTree.cpp" ^
+ "%BF2%\Geom\Lamps\Probes.cpp" ^
+ "%BF2%\Geom\Lamps\FaceTree.cpp" ^
  "%BF2%\Geom\HemiMapManager\HemiMapManager.cpp" ^
  "%BF2%\Geom\ParticleSystem\ParticleSystemTemplate.cpp" ^
  "%BF2%\Geom\ParticleSystem\ParticleSystemTemplateType1.cpp" ^
@@ -370,6 +378,7 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\d9\D9Asm.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D3dxDispatch.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D9Matrices.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Programs.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiCommandList.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiReplay.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiValidate.cpp" ^

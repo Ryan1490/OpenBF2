@@ -143,6 +143,13 @@ video.lights=3 | 200 m
 shadows.contact | Contact shadow | Darkens the foot of things and soldiers, where they touch the ground.
 shadows.contact=0 | No
 shadows.contact=1 | Yes
+light.lamps | Many lamps | Every lamp, flash and fire lights what is about it, and walls hold the light back.
+light.lamps=0 | No
+light.lamps=1 | Yes
+light.bounce | Light that comes back | Walls and ground throw back the light that they get, in their colour.
+light.bounce=0 | No
+light.bounce=1 | Yes
+light.lamps.ofMod | This mod does not have it: openbf2.con
 video.shadows | Computed shadows | No: no computed shadow, neither those of 2005 nor the complete ones.
 video.shadows=0 | No
 video.shadows=3 | Yes
@@ -1644,6 +1651,7 @@ card.level2 | Everything
 card.note | Point at a flag, or press it: the rest comes by itself.
 chief.note | Point at a flag, or press it or a squad: the rest comes by itself.
 card.atPlaces | CLOSE BY, AROUND THE FLAGS
+card.seeks | LOOK FOR ON THE MAP
 card.ground | GROUND
 group.card | MAP CARD
 card.vehicles | Vehicles | Where armour, planes and helicopters stand.
@@ -2092,6 +2100,9 @@ fit.is.bipod | Bipod
 spawn.taken | None left
 spawn.squads | SQUADS
 spawn.newSquad | + New squad
+spawn.nameIt | Name it
+spawn.makeIt | Create
+spawn.nameHint | Its name, or nothing
 spawn.squadsFull | Nine squads: join one of them
 spawn.leaveSquad | Leave the squad
 spawn.lock | Lock the squad

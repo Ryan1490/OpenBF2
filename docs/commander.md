@@ -29,6 +29,12 @@ gives the order to the squads that are chosen, or uses the asset there. Orders a
   place and what stands there. His whole side has the mark for 12 seconds, bots know of it, and every server and client understands it. The guard of the game against too many of them holds here too.
 - **Say to the leaders** (`menu.words`): the words of the radio of the original commander (`HudElementsCommanderRadio.con`): what is ready, well done, do better, follow your orders, artillery is coming. They go to the
   squads that are chosen, or to all. What is not ready cannot be offered. A leader with a client of OpenBF2 answers an offer with one key: then he asks for it where he looks to (`radio.offerSeconds`, 20).
+- **Write to the others**, below his squads, as on the screen of the original commander: the last lines that somebody has typed (`command.heard`, 3; what the game itself says of the match stands on the map and in the
+  log), and a line for his own. A press on *Write* opens it, a press on what stands before it chooses between all and his side. Of his three keys to write in the match those work here that the page does not need
+  (`CommandPage::takes`); as delivered that is K. Enter sends, Escape puts it away.
+- **Look for** a class or a kind of vehicle, above the list of *Show* (`MiniMap.setPaintKit` and `setPaintVehicle` of the original): those stand out on the map, a man with the picture of his class, and the rest of his
+  side go pale until he presses the pill on the map or closes the page. Several at once are possible. The number beside each says how many there are on the map; of the men aboard no class is told. The enemy is never
+  sorted. `chief.seeks` of `contents.con` says which of the two are offered, `classes` and `vehicles`.
 
 ### An arrow is an order
 
@@ -81,7 +87,7 @@ every page with one: most of its width in a second, however close it is. Where o
 | A | attack | S | all squads, or none | F | artillery |
 | D | defend | E | cameras, or the map | U | drone |
 | G | go there | L | live from above, or the map | N | scan |
-| X | destroy | P | the plan, or the map | C | supplies |
+| X | destroy | K | write to his side | C | supplies |
 | R | regroup | 1 to 9 | that squad | J | vehicle |
 | H | hold the position | B | repair | | |
 
@@ -183,6 +189,9 @@ As on the map of the original game (`Bf2MenuMapNode::updateUavTarget`, BF2.exe 0
 - The beam goes round against the clock, from the south, four radians a second. It is drawn where the server has it: `beam <zone> <tick> <milliseconds>` of the state (`CommandLink.h`) says since which tick it goes.
 - Whoever it goes over has his mark in that moment: a soldier points to where he looks, a vehicle has the sign of its class. The mark goes along with him for 0.3 seconds and fades in the next 0.5; then it is gone until
   the beam comes round again. It never glides to where he is found next.
+- **Also for him who has just taken the post.** The map of the original game does not show a commander his drone while his own count of its reload runs, and that count begins anew when he takes the post. A server of ours
+  lets him have at once what is ready, so his map takes the word of the server (`setUAVMarker`), and a drone that is up already stays on it. Before, his first drone found people and had neither circle nor beam for him, on
+  the map of the game and on the pages.
 - `Menu/SweepShow.h` does this, without the engine (`Code/Tests/map_contacts.cpp`). The server measures ten times a second, so beam and marks are both shown a little late: 0.12 seconds on the computer that runs the
   match, 0.35 on another one.
 - The block `RAD2` is version 4 for it: a mark has a direction, whether that is where he looks, and whether a radar has him. Whom the beam has just found is sent anew ten times a second. A client of version 2 does not answer the offer and gets the enemies
@@ -201,7 +210,7 @@ plays there is where it was sent last; on the computer that runs the match the d
 | Others of his side | a small mark that points to where he looks; of his own squad with the number of the list |
 | Commander | white |
 | Vehicle with somebody in it | its picture, in the colour of whoever sits there |
-| Vehicle that nobody has | its picture, white, where it stands now (`fillEmpty`: 0x00778680, types 15 and 17) |
+| Vehicle that nobody has | its picture, pale grey, where it stands now (`fillEmpty`: 0x00778680, types 15 and 17) |
 | Where his squad is sent | a green ring that breathes, with a line from its leader; what the commander wants of it is yellow |
 
 `squads.colours side` is that; a mod that wants each squad in a colour of its own has a list of them there.

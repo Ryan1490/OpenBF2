@@ -34,6 +34,11 @@ int psmType0AdvanceParticle(void* self,float* particle,int index,float step,unsi
         psmRecordLink(particle, 0)=manager->m_type0FreeList;
         --manager->m_type0LiveCount; manager->m_type0FreeList=particle;
         ++psmInstanceA<int>(self,0x148);
+        if (g_psmAnyLines && !psmDescriptor0<unsigned char>(psmInstanceA<void*>(self,0x2C),0x21D))        // [CHOSEN, not recovered] docs/effects.md
+        {
+            static const float up[3]={0,1,0};
+            psmFollow(psmInstanceA<void*>(self,0x2C),EffectLines::Death,particle+18,up);
+        }
         return 0;
     }
     void* descriptor=psmInstanceA<void*>(self,0x2C);
@@ -55,7 +60,7 @@ int psmType0AdvanceParticle(void* self,float* particle,int index,float step,unsi
     const float dragCurve=static_cast<float>(static_cast<double>(t2)*psmDescriptor0<float>(descriptor,0x120)
         +static_cast<double>(t)*psmDescriptor0<float>(descriptor,0x124)
         +static_cast<double>(t3)*psmDescriptor0<float>(descriptor,0x11C)+psmDescriptor0<float>(descriptor,0x128));
-    const float drag=static_cast<float>(static_cast<double>(psmType0Clamp(dragCurve))*psmDescriptor0<float>(descriptor,0x90)*step);
+    const float drag=psmThinAir(self,static_cast<float>(static_cast<double>(psmType0Clamp(dragCurve))*psmDescriptor0<float>(descriptor,0x90)*step));     // [CHOSEN, not recovered] docs/effects.md, fx.scale
     const float gravityCurve=static_cast<float>(static_cast<double>(t2)*psmDescriptor0<float>(descriptor,0x110)
         +static_cast<double>(t)*psmDescriptor0<float>(descriptor,0x114)
         +static_cast<double>(t3)*psmDescriptor0<float>(descriptor,0x10C)+psmDescriptor0<float>(descriptor,0x118));
@@ -125,6 +130,8 @@ int psmType0AdvanceParticle(void* self,float* particle,int index,float step,unsi
                     const float normal=psmDescriptor0<float>(descriptor,0xF0), along=psmDescriptor0<float>(descriptor,0xF4);
                     const float tx=static_cast<float>(particle[24]-nx), ty=static_cast<float>(particle[25]-ny), tz=particle[26]-nz;
                     const float rx=static_cast<float>(nx*normal), ry=static_cast<float>(ny*normal);
+                    if (g_psmAnyLines && velocityDot<-1.0)                                                // [CHOSEN, not recovered] docs/effects.md
+                        psmFollow(descriptor,EffectLines::Hit,particle+18,plane);
                     particle[24]=static_cast<float>(tx*along)-rx; particle[25]=static_cast<float>(ty*along)-ry;
                     particle[26]=static_cast<float>(static_cast<float>(tz*along)-static_cast<double>(nz)*normal);
                 }
@@ -208,6 +215,11 @@ void psmType0Update(void* self,float dt)
     psmInstanceA<float>(self,0xEC)=psmInstanceA<float>(self,0xE8);
     psmInstanceA<float>(self,0xF4)=static_cast<float>(total-advanced);
     psmInstanceA<float>(self,0xE8)=static_cast<float>(advanced+psmInstanceA<float>(self,0xE8));
+    if (const EffectLines* const lines=psmLinesOf(psmInstanceA<void*>(self,0x2C)))                        // [CHOSEN, not recovered] docs/effects.md
+    {
+        psmPull(*lines,self,elapsed);
+        if (lines->walls>0) psmKeepIn(*lines,self,elapsed);
+    }
     for (unsigned int i=0;psmInstanceA<float**>(self,0x24)[i];)
         i+=psmType0AdvanceParticle(self,psmInstanceA<float**>(self,0x24)[i],i,0.01f,steps);
     const double delay=static_cast<double>(psmInstanceA<float>(self,0xE4))-elapsed;
@@ -218,7 +230,23 @@ void psmType0Update(void* self,float dt)
         float remaining=psmInstanceA<float>(self,0xF8); psmInstanceA<float>(self,0xF8)=0;
         for (;remaining>0;remaining-=0.033333335f) instance->reserved41(remaining>=0.033333335f?0.033333335f:remaining);
     }
+    const unsigned int before=psmInstanceA<unsigned int>(self,0x28);                                      // [CHOSEN, not recovered] docs/effects.md
     psmType0Emit(self,elapsed);
+    if (const EffectLines* const lines=psmLinesOf(psmInstanceA<void*>(self,0x2C)))                        // [CHOSEN, not recovered] docs/effects.md
+    {
+        if (psmInstanceA<unsigned int>(self,0x28)>before)
+        {
+            psmTakeGround(*lines,self);
+            if (lines->walls>0) psmKeepIn(*lines,self,0.0f,before);
+        }
+        if (psmForCard(*lines,psmInstanceA<void*>(self,0x2C))) psmToCard(*lines,self,before);
+    }
+    descriptor=psmInstanceA<void*>(self,0x2C);
+    if (psmHasBetween(psmInstanceA<float>(self,0xF4)) && !psmDescriptor0<unsigned char>(descriptor,0x21D) && !psmDescriptor0<unsigned char>(descriptor,0xA8))   // [CHOSEN, not recovered] ParticleSight.inl
+        for (unsigned int i=0;float* const particle=psmInstanceA<float**>(self,0x24)[i];++i)
+            psmBetweenSteps(particle+6,particle+18,particle+24,psmInstanceA<float>(self,0xF4));
+    if (const EffectLines* const lines=psmLinesOf(descriptor))                                            // [CHOSEN, not recovered] docs/effects.md
+        if (lines->beam>0) psmBeam(*lines,self);
     psmInstanceA<Vec3>(self,0xA4)=psmInstanceA<Vec3>(self,0xB4);
     float* bounds=&psmInstanceA<float>(self,0xFC);
     if (psmInstanceA<unsigned int>(self,0x28))

@@ -21,6 +21,7 @@
 #include "XpLightManager.h"
 #include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
 #include "Weather/WeatherFx.h"                // [CHOSEN, not recovered] docs/weather.md
+#include "ParticleSystem/CardParticles.h"     // [CHOSEN, not recovered] docs/effects.md
 #include "../RendDX9/SceneDepth.h"            // [CHOSEN, not recovered] docs/sun-rays.md
 #include "../Math/PortableX87.h"
 #include <cstdint>
@@ -45,6 +46,7 @@
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "../Math/Frustum.h"
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
+#include "Lamps/Lamps.h"                  // [CHOSEN, not recovered] docs/lamps.md
 #include "../GeomMisc/DebugRenderer.h"
 #include "../GeomMisc/Debug.h"
 #include "../Platform/X87Compat.h"
@@ -757,6 +759,8 @@ bool releaseShadowResources(void* self, bool result)
 {
     sunshadows::releaseDeviceObjects();             // [CHOSEN, not recovered]
     weatherfx::releaseDeviceObjects();              // [CHOSEN, not recovered]
+    cardparticles::releaseDeviceObjects();          // [CHOSEN, not recovered]
+    releaseParticleLooks();                         // [CHOSEN, not recovered]
     dx9rend::scenedepth::releaseDeviceObjects();    // [CHOSEN, not recovered]
     dx9rend::textureReleaseRef(lm(self).shadowMap);
     dx9rend::textureReleaseRef(lm(self).shadowMap2);
@@ -7114,6 +7118,8 @@ std::vector<std::pair<float, const PassLight*> >   g_nearLights;
 bool lightLinesAreNeeded()
 {
     g_passLights.clear();
+    if (lamps::draw())                                              // docs/lamps.md: nobody is going to ask
+        return false;
     const std::vector<world::LightSource*>& lights = lm(g_LightManager).visibleLights;
     for (std::size_t i = 0; i < lights.size(); ++i)
     {
@@ -7334,6 +7340,8 @@ void LightManager::gatherLights(const Vec3& position, float radius,
                                 unsigned int maxLights, unsigned int required,
                                 unsigned int forbidden, bool occlusionTest)
 {
+    if (lamps::draw())                                              // [CHOSEN, not recovered] docs/lamps.md: the surfaces have them already
+        return;
     lm_gatherLights(this RD9_THUNK_ARG, &position, radius, &out, maxLights, required, forbidden,
                     occlusionTest ? 1u : 0u);
 }
@@ -7342,6 +7350,8 @@ void LightManager::gatherLightsForGeometry(void* geometry, std::vector<world::Li
                                            unsigned int maxLights, unsigned int required,
                                            unsigned int forbidden, bool occlusionTest)
 {
+    if (lamps::draw())                                              // [CHOSEN, not recovered] docs/lamps.md
+        return;
     lm_gatherLightsForGeometry(this RD9_THUNK_ARG, geometry, &out, maxLights, required, forbidden,
                                occlusionTest ? 1 : 0);
 }

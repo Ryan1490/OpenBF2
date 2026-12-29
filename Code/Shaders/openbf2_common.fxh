@@ -145,6 +145,7 @@ float CutoutAlpha(float alpha)
 }
 
 #include "shaders/openbf2_weather.fxh"
+#include "shaders/openbf2_lamps.fxh"
 
 bool MistThere(float3 world)
 {

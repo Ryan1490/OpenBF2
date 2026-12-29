@@ -131,12 +131,14 @@
 #include "../Command/AssetEngine.h"           // [CHOSEN, not recovered] docs/command-assets.md
 #include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
 #include "../Vision/VisionEngine.h"         // [CHOSEN, not recovered] docs/visions.md
+#include "../Effects/EffectEngine.h"
 #include "../Feel/ShakeEngine.h"             // [CHOSEN, not recovered] docs/camera-shake.md
 #include "../Feel/FeelEngine.h"
 #include "../Command/Flights.h"               // [CHOSEN, not recovered] docs/command-assets.md
 #include "../Command/CommandEngine.h"
 #include "../Command/DropVehicles.h"
 #include "../Weather/WeatherEngine.h"         // [CHOSEN, not recovered] docs/weather.md
+#include "../Objects/Projectiles/SmokeClouds.h"   // [CHOSEN, not recovered] docs/smoke-volume.md
 #include <cmath>
 
 #include <list>
@@ -240,6 +242,7 @@ bool GameLogic::unload()
     if (!isDedicated())
         g_bfSound->engine()->removeAllTriggers();
     weather::levelEnds();                                   // [CHOSEN, not recovered] docs/weather.md
+    world::smoke::levelEnds();                              // [CHOSEN, not recovered] docs/smoke-volume.md
     functions::levelEnds();                                 // [CHOSEN, not recovered] docs/mod-functions.md
     command::templatesGone();                               // [CHOSEN, not recovered] docs/command-assets.md
     cameras::levelEnds();                                   // [CHOSEN, not recovered] docs/screens.md
@@ -248,6 +251,7 @@ bool GameLogic::unload()
 #if !DEDICATED
     feel::levelEnds();                                      // [CHOSEN, not recovered] docs/camera-shake.md
     feel::silence();
+    effects::levelGone();                                   // [CHOSEN, not recovered] docs/effects.md
 #endif
     tellStep("sounds");
     eventManager->postEvent(ECCore, 13, 0, 0.0f);
@@ -1815,6 +1819,10 @@ std::acos
 #endif
 (cosine);
         if (angle > maxAngle)
+            continue;
+        // [CHOSEN, not recovered] docs/smoke-volume.md: smoke that stops it lies between. TTLaser, TTHeat; a TTUnique goes where its gunner aims.
+        if (world::smoke::isAnywhere()
+            && world::smoke::blocks(position, targetPosition, static_cast<int>(targetType) == 1 ? world::smoke::Settings::LaserTarget : static_cast<int>(targetType) == 2 ? world::smoke::Settings::HeatTarget : 0u))
             continue;
 
         if (testTerrain)

@@ -135,6 +135,97 @@ Le joueur choisit son rendu dans les options ; votre mod n'a rien à faire, ses 
 - **Deux lignes** pour le `Settings\Usersettings.con` de votre mod : `SettingsManager.boolSet GSReversedDepth 0` revient à la profondeur de Direct3D 9, si un de vos shaders s'affiche mal ; `SettingsManager.boolSet GSShadersAtMenu 0` ne prépare pas les shaders pendant que le joueur est au menu.
 - Écrire un shader, ou comprendre pourquoi l'un d'eux s'affiche autrement : `docs/direct3d-12.md`.
 
+## Effets
+
+Fumée, feu, étincelles et poussière acceptent de nouvelles lignes, sur les mêmes gabarits qu'en 2005 : `ObjectTemplate.fx...` sur un `SpriteParticleSystem`. `openbf2.effects.lines 1` les allume. Le jeu d'origine dit qu'il ne les connaît pas et continue : un seul jeu de fichiers sert aux deux.
+
+| Ligne | Ce que cela donne |
+|---|---|
+| `fx.burst 0 45` | 45 d'un coup au début de l'effet. Plusieurs lignes, plusieurs salves ; avec `emitFrequency 0`, rien d'autre ne naît |
+| `fx.shape cone 38 0.9` | D'où elles partent : `cone`, `ring` (anneau), `disc`, `line`, ou `camera`, autour de l'œil du joueur |
+| `fx.perMetre 1.5` | Tant par mètre parcouru : plus de trous derrière ce qui va vite |
+| `fx.fromGround 4` | Elles naissent au sol sous la source, jusqu'à 4 m de haut : la poussière que soulève un canon, le souffle d'un rotor |
+| `fx.turbulence 8 1.5`, `fx.vortex 0.8 2`, `fx.hugGround 0.9` | Des remous ; en tournant ; au ras du sol |
+| `fx.walls 8` | Les murs les arrêtent, jusqu'à 8 m de la source |
+| `fx.curve size 0/0.2 0.3/1 1/0` | Une courbe jusqu'à neuf points, `size` ou `opacity`, à la place des quatre nombres d'un graphe |
+| `fx.groundColor 0.7` | La poussière prend la couleur du sol où elle se lève : un seul effet pour toutes les cartes |
+| `fx.stretch 0.03` | Aussi longue que le chemin qu'elle fait en ce temps, et couchée dessus : étincelles, gouttes |
+| `fx.temperature 2700 1100` | La couleur et l'éclat d'un corps chaud, en degrés |
+| `fx.when dry` | Rien ne naît hors de ce moment : `dry` (sec), `wet` (sol mouillé), `rain` (pluie), `snow` (neige), `day`, `night`, `water` (sous l'eau), `air` |
+| `fx.drive count speed 2 15 0 1` | La quantité suit la vitesse : rien à 2 m/s, tout à partir de 15. Aussi `size`, `opacity`, `speed`, `life`, selon `height`, `wind`, `rain`, `wet`, et selon ce qui porte l'effet : `engine` (régime), `heat` (canon), `damage` (dégâts), `ammo` (chargeur) |
+| `fx.on hit e_poussiere 0.3` | Là où l'une retombe, un autre effet commence. Aussi `birth` (naissance) et `death` (fin). Marche aussi sur les débris maillés |
+| `fx.beam 300 0.05` | Une seule image, de la source au premier obstacle : un laser, le faisceau d'une lampe, un câble |
+| `fx.fromRay 300` | Elles naissent là où un tel rayon s'arrête : le point du laser |
+| `fx.trail em_fumee` | Sur un `MeshParticleSystem` : chaque débris laisse cette fumée derrière lui, d'après son `fx.perMetre` |
+| `fx.mark d_cratere 1.5` | Sur l'effet entier : il laisse ce `Decal` au sol, cratère ou suie |
+| `fx.scale 0.3` | Sur un effet qui en contient un autre (`addTemplate e_mon_obus`) : le même en plus petit ou en plus grand, avec ses vitesses, ses durées, ses débris et ses lampes. Une grenade à partir d'un obus |
+
+**En DirectX 12**, la carte graphique en fait plus, et les autres rendus ignorent ces lignes : `fx.decor 1` et `fx.count 20` font des mottes et des étincelles par milliers, `fx.solid` et `fx.rest` disent comment elles sont ; `fx.lit`, `fx.reliefMap`, `fx.motionMap` et `fx.softEdge` donnent à la fumée de la lumière et de l'ombre, du mouvement et des bords doux. Ce qui cache quelqu'un le cache pareil dans tous les rendus : `fx.decor` n'est pas pour une fumée qui couvre.
+
+- **Un traceur** peut emporter n'importe quel effet : `ObjectTemplate.tracer.effect e_mon_traceur` sur le projectile. `tracer.visibleFrom 30` ne le montre qu'à 30 m du canon, `tracer.burn 2.5` l'éteint après 2,5 s, `tracer.ricochet 0.3 e_ricochet` le fait rebondir trois fois sur dix quand il touche à plat.
+- **Un canon chaud fume** : `openbf2.effects.barrel e_ma_fumee 25 8` dans `openbf2.con`, après 25 tirs de suite et jusqu'à 8 secondes de repos, pour toutes les armes. Pour une seule : `ObjectTemplate.fx.play hot e_ma_fumee` sur elle.
+- **Un effet à la place d'un autre, partout** : `openbf2.effects.replace e_ancien e_nouveau` dans `openbf2.con`. Aucune arme ni aucun véhicule à modifier, et le son de l'ancien reste. Avec `meshes` à la fin, ses débris restent aussi.
+- **Pour en faire un** : dans une partie sur votre ordinateur, à la console, `openbf2.effects.load "D:/mes effets/obus.con"`, puis `openbf2.effects.play e_mon_obus 25 0 8` le joue à 25 mètres devant vous toutes les 8 secondes. Enregistrez le fichier : le suivant est comme il le dit. `openbf2.effects.speed 0.1` est un ralenti.
+- Ce qui est mal écrit est dans `OpenBF2.log`, avec le fichier et la ligne.
+
+Tout le détail : `docs/effects.md` du dépôt.
+
+### Une fumée qui remplit la pièce
+
+`openbf2.smoke.volume 1` dans `openbf2.con`, puis quelques lignes sur le projectile du fumigène, à la suite de ses lignes `smoke.` habituelles :
+
+```
+ObjectTemplate.activeSafe GenericProjectile mon_fumigene_Projectile
+ObjectTemplate.smoke.radius 9
+ObjectTemplate.smoke.growTime 4
+ObjectTemplate.smoke.duration 18
+ObjectTemplate.smoke.fadeTime 8
+ObjectTemplate.smoke.volume 400
+ObjectTemplate.smoke.clear 3.5
+ObjectTemplate.smoke.hides 10/40
+ObjectTemplate.smoke.blockLaserTarget 1
+```
+
+| Ligne | Ce qu'elle fait |
+|---|---|
+| `smoke.volume 400` | 400 m³ de fumée. Dehors, un dôme de 6 m de rayon ; dans une petite pièce, elle est pleine et la fumée sort par la porte |
+| `smoke.clear 3.5` | À quelle distance on voit au cœur, en mètres : au-delà, il ne reste qu'un vingtième. On y distingue quelqu'un à 3 m environ |
+| `smoke.heat -0.6` | De -1, froide : elle tombe des fenêtres, court au ras du sol et descend l'escalier, à 1, chaude : sous le plafond et par-dessus le toit |
+| `smoke.color 0.8/0.8/0.8` | Sa couleur en pleine lumière |
+| `smoke.hides 10/40` | En pour cent, ce qui reste visible derrière : en dessous de 10, caché ; en dessous de 40, une silhouette |
+| `smoke.blockNames 1`, `smoke.blockNametags 0` | Elle masque les noms des ennemis, ceux des alliés |
+| `smoke.blockLaserTarget 1`, `smoke.blockHeatTarget 1` | Elle arrête le laser et les missiles qu'il guide, ceux qui cherchent la chaleur |
+| `smoke.blockThermal 1` | Même une vision thermique ne voit pas au travers |
+| `smoke.blockSpotted`, `blockUAV`, `blockScan`, `blockRadar` | Marques des ennemis repérés, drone, balayage, radar : acceptées, sans effet pour l'instant |
+| `smoke.holeBlast 4`, `smoke.holeShot 0.4` | Secondes pendant lesquelles un trou d'explosion ou de balle reste ouvert |
+| `smoke.gas 1` | Un gaz : il n'agit que là où il est. `smoke.gasBlur 4` et `smoke.gasHold 2` : secondes de vue brouillée ; `smoke.gasDamage 2` : points de vie par seconde |
+
+Pour l'essayer dans une partie locale : `openbf2.smoke.play mon_fumigene_Projectile 12` la pose 12 m devant toi. Les murs qui comptent sont ceux de la collision des bâtiments, celle des balles ; ce qui bouge, comme un véhicule, ne l'arrête pas.
+
+L'ancien effet de fumée du projectile continue à se jouer : retire-le toi-même (`rem ObjectTemplate.addTemplate e_mon_ancienne_fumee`), sinon tu verras les deux.
+
+**Les explosions cachent aussi.** `openbf2.effects.hide 1` dans `openbf2.con` : la poussière d'une explosion cache aux bots celui qui est derrière, et son nom aux joueurs, autant et aussi longtemps que ses particules. Pour un effet précis, sous son `EffectBundle` : `ObjectTemplate.fx.hides 0` (jamais), `1.5` (une fois et demie plus) ou `12/3/4` (une boule de 12 m, trois secondes, puis quatre pour disparaître).
+
+**De la poussière qui remplit la pièce.** Avec `openbf2.smoke.volume 1` et `openbf2.effects.lines 1`, une explosion peut soulever une poussière qui se comporte comme la fumée : les murs l'arrêtent, elle sort par les fenêtres. Sous son `EffectBundle` :
+
+```
+ObjectTemplate.fx.cloud 420 0.7/1.2/6 0.1
+ObjectTemplate.fx.cloudColor 0.76/0.68/0.56 0.35
+```
+
+420 m³ (60 pour une grenade, 1200 pour une bombe) : elle grandit en 0,7 s, reste 1,2 s, puis disparaît en 6 s ; 0.1 : à peine plus chaude que l'air. La seconde ligne donne sa couleur, et la part prise à la couleur du sol. Retirez les anciens nuages de poussière qu'elle remplace ; gardez les mottes, les étincelles et le flash.
+
+## La lumière
+
+Deux lignes dans `openbf2.con`, pour les joueurs en DirectX 12. En Direct3D 9, rien ne change.
+
+| Ligne | Ce que ça donne |
+|---|---|
+| `openbf2.lamps.many 1` | Chaque `LightSource` éclaire ce qui l'entoure, autant qu'il y en a, et les murs arrêtent sa lumière. Celle qui a `affectingType 1`, l'éclair d'un tir ou d'un obus, s'éteint comme un feu au lieu de disparaître après deux images |
+| `openbf2.lamps.bounce 1` | Les murs et le sol renvoient la lumière qu'ils reçoivent, avec leur couleur. Un objet sans lightmap s'assombrit à l'intérieur |
+
+Rien à changer dans vos lampes : `attenuationRange2`, `color`, `lightType Spot` et `coneAngle1`, `coneAngle2` comptent comme avant. Une lampe avec `isDynamic 0` n'éclaire que ce qui bouge, car elle est déjà dans les lightmaps.
+
 ## Les menus
 
 Nos pages remplacent les menus du mod si `openbf2.con` le dit. Tout se change dans `Menu\Pages\*.con` (dans `OpenBF2\Menu_server.zip`, le fichier `Pages\Mod.con` a des exemples) :

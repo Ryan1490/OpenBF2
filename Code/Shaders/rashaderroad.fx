@@ -123,7 +123,7 @@ PixelOut RoadPixel(Road input)
 
 	float3 normal = RoadNormal(world);
 	float3 bent = BentBy(dot(paint.rgb, 0.008), world, normal);
-	float3 color = RoadIn(paint.rgb * 2.0, light, TerrainSunColor * 2.0, world, WorldSpaceCamPos.xyz, PlaceDrops(world), normal, bent, grain);
+	float3 color = RoadIn(paint.rgb * 2.0, light, TerrainSunColor * 2.0, world, WorldSpaceCamPos.xyz, PlaceDrops(world), normal, bent, grain LAMPS_FILTER(BaseSampler));
 	#if OPENBF2_THERMAL
 		if (ThermalSight())
 			color.g = clamp(color.g, 0.0, 0.5);

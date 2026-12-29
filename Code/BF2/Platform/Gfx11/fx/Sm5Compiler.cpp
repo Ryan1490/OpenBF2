@@ -10,6 +10,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <cctype>
 #include <d3d11shader.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
@@ -25,7 +26,7 @@
 
 namespace bf2gfx11 {
 
-const char* sm5Profile(uint32_t stage) { return stage == bf2fx::VertexShader ? "vs_5_0" : "ps_5_0"; }
+const char* sm5Profile(uint32_t stage) { return stage == ComputeStage ? "cs_5_0" : stage == bf2fx::VertexShader ? "vs_5_0" : "ps_5_0"; }
 
 namespace {
 
@@ -42,6 +43,7 @@ UINT compileFlags(uint32_t stage)
     // [TEMP] BF2_DX_FLAGS=<n>: other flags of D3DCompile, for both, to compare.
     static const char* const asked = std::getenv("BF2_DX_FLAGS");
     if (asked) return static_cast<UINT>(std::atoi(asked));
+    if (stage == ComputeStage) return 0;
     return D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | (stage == bf2fx::VertexShader ? D3DCOMPILE_IEEE_STRICTNESS : 0);
 }
 
@@ -93,6 +95,33 @@ void setShaderCache(const std::string& folder)
 {
     g_cache = folder;
     if (!g_cache.empty()) CreateDirectoryA(g_cache.c_str(), nullptr);
+}
+
+namespace {
+std::mutex g_sharedLock;
+std::string g_sharedName, g_sharedText;
+
+// The effect says what the functions look like, and those lines are in the text of every shader of it. There the name comes after a type, and in a call it does not.
+std::string sharedBefore(const std::string& text)
+{
+    std::lock_guard<std::mutex> lock(g_sharedLock);
+    if (g_sharedText.empty()) return std::string();
+    for (size_t at = text.find(g_sharedName); at != std::string::npos; at = text.find(g_sharedName, at + 1)) {
+        size_t end = at;
+        while (end > 0 && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\n' || text[end - 1] == '\r')) --end;
+        size_t word = end;
+        while (word > 0 && (std::isalnum(static_cast<unsigned char>(text[word - 1])) || text[word - 1] == '_')) --word;
+        if (text.compare(word, 5, "float") != 0) return g_sharedText;
+    }
+    return std::string();
+}
+} // namespace
+
+void setSharedText(const std::string& name, const std::string& text)
+{
+    std::lock_guard<std::mutex> lock(g_sharedLock);
+    g_sharedName = name;
+    g_sharedText = name.empty() ? std::string() : text;
 }
 
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
@@ -285,7 +314,7 @@ bool Sm5Backend::compileJob(const bf2fx::ShaderJob& job, const std::string& shad
     // It is drawn as linked. source() finds it again by its code, and only a pixel shader of version 1 has its constants limited then: the same function compiled
     // for a later version too is not the same code, for this one is strict.
     const bool pixel = job.stage == bf2fx::PixelShader;
-    return compileSm5(kD3d9Math + shaderText + job.wrapper, job.entry, job.stage, bytecode, error, pixel, pixel && job.profile.compare(0, 5, "ps_1_") == 0);
+    return compileSm5(kD3d9Math + sharedBefore(shaderText) + shaderText + job.wrapper, job.entry, job.stage, bytecode, error, pixel, pixel && job.profile.compare(0, 5, "ps_1_") == 0);
 }
 
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
@@ -329,7 +358,7 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
             if (compileSm5(kD3d9Math + limitConstants(text, *source.parsed), entry, job.stage, linked, error)) return true;
             std::fprintf(stderr, "bf2dx11: %s: its constants are not held between -1 and 1: %s\n", job.function.c_str(), error.c_str());
         }
-        return compileSm5(kD3d9Math + text, entry, job.stage, linked, error);
+        return compileSm5(kD3d9Math + sharedBefore(text) + text, entry, job.stage, linked, error);
     };
     if (!depth.empty()) {
         std::string text, jobWrapper = job.wrapper;

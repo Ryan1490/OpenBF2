@@ -180,7 +180,7 @@ PixelOut LightPassPixel(LightVertex input)
 	float3 baked = tex2D(ColorSampler, input.uv.xy).rgb;    // g: sun, b: sky
 	float3 normal = normalize(input.normal);
 	float cosine = saturate(-dot(normal, SunData[2].xyz));
-	output.color = saturate(float4((GIColor.rgb * SkyFrom(normal) + Lightning(normal)) * baked.b,
+	output.color = saturate(float4((GIColor.rgb * SkyFrom(normal) + Lightning(normal)) * LAMPS_KEEP(baked.b),
 	                               SunOnGround(input.sun, baked.g, cosine) * CloudsOver(input.position)));
 	WRITE_DEPTH(output, input.uv.z);
 	return output;
@@ -239,6 +239,17 @@ GroundLit LitBy(float4 light)
 	lit.sun = SunColor.rgb * (2.0 * light.a);
 	lit.onSnow = lit.sun * GROUND_SNOW_SUN;
 	lit.open = OpenGround(light.rgb);
+	return lit;
+}
+
+// The lamps come here and not into the buffer, which ends at white.
+GroundLit LitAt(float4 light, float3 position, float3 normal)
+{
+	GroundLit lit = LitBy(light);
+	#if OPENBF2_LAMPS
+		lit.sky = bf2_lampsRound(position, normal, normalize(CameraPos.xyz - position), lit.sky, LAMPS_SHARE, ColorSampler);
+		lit.sky += bf2_lamps(position, normal, 0.0, 1.0, 0.0, 1.0, LAMPS_OF_MAPPED);
+	#endif
 	return lit;
 }
 
@@ -329,7 +340,7 @@ PixelOut FarPassPixel(FarVertex input)
 	float grain = FarGrain(Facing(normalize(input.normal)), input.top, input.sides, amount.rb);
 	float3 normal = normalize(input.normal);
 	float covered;
-	float3 color = GroundIn(GroundColor(input.uv.xy) * (grain * 2.0), LitBy(GroundLight(input.light)), input.position.xyz, normal, normal,
+	float3 color = GroundIn(GroundColor(input.uv.xy) * (grain * 2.0), LitAt(GroundLight(input.light), input.position.xyz, normal), input.position.xyz, normal, normal,
 	                        PlaceDrops(input.position.xyz), grain, 1.0, false, covered);
 	color = lerp(color, TerrainWaterColor.rgb, UnderWater(input.position.y));
 	output.color = float4(ThroughAir(color, AirDepth(input.position.xyz - CameraPos.xyz, input.position.w), input.position.xyz), 1.0);
@@ -391,7 +402,7 @@ PixelOut NearPass(NearVertex input, uniform bool steep, uniform bool mirror)
 	float3 bent = BentBy(seen * 0.012, input.position.xyz, normal);
 	// (With the mirror there is no sampler left for what is seen of the snow from near.)
 	float covered;
-	float3 color = GroundIn(GroundColor(input.uv.xy) * detail * 2.0, LitBy(GroundLight(input.light)), input.position.xyz, normal, bent,
+	float3 color = GroundIn(GroundColor(input.uv.xy) * detail * 2.0, LitAt(GroundLight(input.light), input.position.xyz, bent), input.position.xyz, normal, bent,
 	                        PlaceDrops(input.position.xyz), seen, share, !mirror, covered);
 	float3 fromEye = input.position.xyz - CameraPos.xyz;
 	if (mirror)

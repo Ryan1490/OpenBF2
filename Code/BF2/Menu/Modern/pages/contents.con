@@ -307,6 +307,8 @@ rem a mod can give each squad a colour of its own, 1 to 9, in the lists and on t
 pageBuilder.setList chief.choices names stock orders ways soldiers rides enemies cross reach
 pageBuilder.addToList chief.choices feed
 pageBuilder.setList chief.atPlaces vehicles light later assets guns
+rem what the commander can look for on the map: classes, vehicles
+pageBuilder.setList chief.seeks classes vehicles
 pageBuilder.setList chief.ground hatching grid inset
 rem The three buttons above them: only what counts, as usual, everything. 0: off, 1: on, 2: when one is close
 pageBuilder.setValue map.people.levels 011
@@ -367,6 +369,9 @@ rem A second press within these seconds, where the page asks whether he is sure
 pageBuilder.setValue spawn.sureSeconds 4
 pageBuilder.limitValue spawn.sureSeconds 1 30
 rem A place so near to a flag is called like it, in metres; further away the distance is told, rounded to so much
+rem a place that is chosen in the list: so many metres of the ground are seen around it on the map; 0: the map stays as it is
+pageBuilder.setValue spawn.zoomMetres 600
+pageBuilder.limitValue spawn.zoomMetres 0 10000
 pageBuilder.setValue spawn.flagWithin 200
 pageBuilder.setValue spawn.metresStep 50
 pageBuilder.limitValue spawn.metresStep 1 1000
@@ -460,6 +465,9 @@ rem Seconds: how long what he has sent stands below the map, and that he has ask
 pageBuilder.setValue command.saidSeconds 3
 rem metres between a leader and the place he was sent to, from where on the map has no mark of the order any more
 pageBuilder.setValue command.arrived 45
+rem so many of the lines that the others have written stand beside his map
+pageBuilder.setValue command.heard 3
+pageBuilder.limitValue command.heard 0 10
 pageBuilder.setValue command.askedSeconds 20
 rem Metres round its aim in which the shells of the game's own artillery come down
 pageBuilder.setValue command.shellsWithin 50

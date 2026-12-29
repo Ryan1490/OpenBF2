@@ -1908,7 +1908,7 @@ include("${BF2_ROOT}/Menu/Modern/ModernMenu.cmake")
 # [CHOSEN, not recovered] docs/engine-shaders.md: the engine's own shaders, one archive beside BF2.exe.
 set(BF2_ENGINE_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Code/Shaders")
 file(GLOB BF2_ENGINE_SHADERS CONFIGURE_DEPENDS RELATIVE "${BF2_ENGINE_SHADER_DIR}"
-    "${BF2_ENGINE_SHADER_DIR}/*.fx" "${BF2_ENGINE_SHADER_DIR}/*.fxh" "${BF2_ENGINE_SHADER_DIR}/*.wav"
+    "${BF2_ENGINE_SHADER_DIR}/*.fx" "${BF2_ENGINE_SHADER_DIR}/*.fxh" "${BF2_ENGINE_SHADER_DIR}/*.hlsl" "${BF2_ENGINE_SHADER_DIR}/*.wav"
     "${BF2_ENGINE_SHADER_DIR}/*.ogg" "${BF2_ENGINE_SHADER_DIR}/*.dds" "${BF2_ENGINE_SHADER_DIR}/*.txt")
 list(TRANSFORM BF2_ENGINE_SHADERS PREPEND "${BF2_ENGINE_SHADER_DIR}/" OUTPUT_VARIABLE BF2_ENGINE_SHADER_FILES)
 set(BF2_ENGINE_SHADER_ARCHIVE "${BF2_CLIENT_OUTPUT_DIR}/openbf2_shaders.zip")
@@ -2049,7 +2049,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             RendDX9/BF2Render.cpp RendDX9/FrameMeasure.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/RendDX9Init.cpp
             RendDX9/BufferManager.cpp RendDX9/QueryManager.cpp RendDX9/RendDX9Types.cpp
             RendDX9/Texture.cpp RendDX9/TextureManager.cpp RendDX9/TextureAtlas/TextureAtlas.cpp
-            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/HudImage.cpp RendDX9/SecondView.cpp RendDX9/Vision.cpp RendDX9/Feel.cpp RendDX9/SceneDepth.cpp RendDX9/ContactShadows.cpp RendDX9/SunRays.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/SightDotDraw.cpp RendDX9/DeepPicture.cpp
+            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/HudImage.cpp RendDX9/SecondView.cpp RendDX9/Vision.cpp RendDX9/Feel.cpp RendDX9/SceneDepth.cpp RendDX9/ContactShadows.cpp RendDX9/SmokeVolumes.cpp Game/Smoke/SmokeVolume.cpp RendDX9/SunRays.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/SightDotDraw.cpp RendDX9/DeepPicture.cpp
             RendDX9/ResourceManager.cpp RendDX9/ResourceTracer.cpp RendDX9/VideoOptions.cpp
             RendDX9/Effect.cpp RendDX9/DiceEffect.cpp
             RendDX9/FXParameter.cpp RendDX9/ShaderManager.cpp RendDX9/StateManager.cpp
@@ -2085,7 +2085,8 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/RoadEditableRenderer.cpp Geom/RoadEditable.cpp Geom/DecalSystem/DecalManager.cpp
             Geom/DecalSystem/DecalShadowManager.cpp
             Geom/DecalSystem/DecalObject.cpp Geom/DecalSystem/DecalTemplate.cpp
-            Geom/DecalSystem/DecalRenderer.cpp Geom/ParticleSystem/ParticleSystemManager.cpp
+            Geom/DecalSystem/DecalRenderer.cpp Geom/ParticleSystem/ParticleSystemManager.cpp Geom/ParticleSystem/CardParticles.cpp Geom/ParticleSystem/GroundColour.cpp
+            Geom/Lamps/Lamps.cpp Geom/Lamps/LevelTree.cpp Geom/Lamps/Probes.cpp Geom/Lamps/FaceTree.cpp
             Geom/HemiMapManager/HemiMapManager.cpp Geom/ParticleSystem/ParticleSystemTemplate.cpp
             Geom/ParticleSystem/ParticleSystemTemplateType1.cpp
             Geom/ParticleSystem/MeshParticleMesh/MeshParticleMeshTemplate.cpp

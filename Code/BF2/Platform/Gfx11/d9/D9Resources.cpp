@@ -398,7 +398,7 @@ HRESULT VolumeTexture::LockBox(UINT level, D3DLOCKED_BOX* out, const D3DBOX* box
 HRESULT BufferData::lock(UINT offset, UINT size, void** out, DWORD flags)
 {
     D9_SHARED_LOCK();
-    if (!out || offset > memory.size()) return D3DERR_INVALIDCALL;
+    if (!out || storage || offset > memory.size()) return D3DERR_INVALIDCALL;
     if (!size) size = static_cast<UINT>(memory.size()) - offset;
     if (static_cast<size_t>(offset) + size > memory.size()) return D3DERR_INVALIDCALL;
     // nested locks upload the union at the last unlock

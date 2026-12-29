@@ -6,6 +6,7 @@
 #include "LPTargetComp.h"
 #include "../../TickConversion.h"
 #include "../../Projectiles/ProjectileFrame.h"
+#include "../../Projectiles/SmokeClouds.h"             // [CHOSEN, not recovered] docs/smoke-volume.md
 
 #include <cfloat>
 #include <cmath>
@@ -652,6 +653,11 @@ void LPTargetComp::updateTargetObject(Vec3 start, Vec3 end)
     if (getTargetObject())
         getTargetObject()->setAbsolutePosition(chosen);
 #endif
+    // [CHOSEN, not recovered] docs/smoke-volume.md: a laser does not get through smoke that stops it. What is guided along a wire, or by a camera, goes where its gunner aims.
+    if (smoke::isAnywhere() && getTargetSystem() == TSLaserGuided)
+        if (IObject* const marked = getTargetObject())
+            if (smoke::blocks(start, marked->getAbsolutePosition(), smoke::Settings::LaserTarget))
+                setTargetObject(marked, false, 0);
 }
 
 LPTargetCompTemplate::LPTargetCompTemplate()

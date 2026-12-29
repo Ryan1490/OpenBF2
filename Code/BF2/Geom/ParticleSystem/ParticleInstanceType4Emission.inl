@@ -137,6 +137,7 @@ float* psmType4NewParticle(void* self)
     const float envelope=static_cast<float>(t*t*psmDescriptor4<float>(descriptor,0x120)+t*psmDescriptor4<float>(descriptor,0x124)
         +t*t*t*psmDescriptor4<float>(descriptor,0x11C)+psmDescriptor4<float>(descriptor,0x128));
     speed*=psmEmissionClamp(envelope);
+    const float larger=psmScaleBirth(self,particle,particle+1,speed,particle[30],particle[31],particle[29],particle[9]);     // [CHOSEN, not recovered] docs/effects.md, fx.scale
     if(!psmDescriptor4<unsigned char>(descriptor,0x211))
     {
         const float* const matrix=psmInstanceA<Mat4>(self,0x74).m;
@@ -172,6 +173,7 @@ float* psmType4NewParticle(void* self)
         particle[38+3*i]=static_cast<float>(static_cast<double>(corner[1])*basis[4]+static_cast<double>(corner[2])*basis[8]+static_cast<double>(corner[0])*basis[0]);
         particle[39+3*i]=static_cast<float>(y);
         particle[40+3*i]=static_cast<float>(z);
+        if(larger!=1.0f)for(int k=0;k<3;++k)particle[38+3*i+k]*=larger;                       // its size is counted along these
     }
     float** const list=psmInstanceA<float**>(self,0x24);
     list[psmInstanceA<unsigned int>(self,0x28)++]=particle;
@@ -183,12 +185,10 @@ float* psmType4NewParticle(void* self)
 void psmType4Emit(void* self,float /*dt*/)
 {
     if(!psmInstanceA<unsigned char>(self,0x14C))return;
-    const unsigned int frame=static_cast<dx9rend::IRenderer*>(dx9rend::g_rendererBase)->getFrameOrdinal();
-    if(psmInstanceA<unsigned int>(self,0x124)+60u<frame)
-    {
-        psmInstanceA<unsigned char>(self,0x129)=psmInstanceA<unsigned char>(self,0x128);
-        psmInstanceA<unsigned char>(self,0x128)=0;return;
-    }
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The trail of what comes from behind": ParticleSight.inl. The original: seen + 60 < number of the picture.
+    if (psmOutOfSight(psmInstanceA<unsigned int>(self,0x124),psmInstanceA<unsigned char>(self,0x128),psmInstanceA<unsigned char>(self,0x129),
+        psmInstanceA<Vec3>(self,0xB4),psmInstanceA<Vec3>(self,0xC0),psmInstanceA<IParticleSystemTemplate*>(self,0x2C)->getIsLocalSystem()))
+        return;
     void* const descriptor=psmInstanceA<void*>(self,0x2C);
     const float lower=psmDescriptor4<float>(descriptor,0xB4);
     if(psmInstanceA<float>(self,0x134)<lower)psmInstanceA<float>(self,0x134)=lower;
@@ -207,6 +207,7 @@ void psmType4Emit(void* self,float /*dt*/)
     const float interval=psmEmissionInterval(frequency,psmInstanceA<float>(self,0xE8));     // [CHOSEN, not recovered] EmissionInterval.h
     if(psmInstanceA<unsigned char>(self,0x224))
     {psmInstanceA<Vec3>(self,0xC0)=psmInstanceA<Vec3>(self,0xB4);psmInstanceA<unsigned char>(self,0x224)=0;}
+    const float longest=psmLongestLife(psmInstanceA<IParticleSystemTemplate*>(self,0x2C));      // [CHOSEN, not recovered] ParticleSight.inl
     while(static_cast<double>(interval)+psmInstanceA<float>(self,0xF0)<=psmInstanceA<float>(self,0xE8))
     {
         if(psmInstanceA<float>(self,0xE0)!=0)
@@ -222,7 +223,8 @@ void psmType4Emit(void* self,float /*dt*/)
             }
         }
         psmInstanceA<float>(self,0xF0)=interval+psmInstanceA<float>(self,0xF0);
-        if(psmInstanceA<unsigned char>(self,0x128)&&psmInstanceA<unsigned int>(self,0x28)<psmInstanceA<unsigned int>(self,0x220))
+        if(psmInstanceA<unsigned char>(self,0x128)&&psmInstanceA<unsigned int>(self,0x28)<psmInstanceA<unsigned int>(self,0x220)
+            &&psmInstanceA<float>(self,0xE8)-psmInstanceA<float>(self,0xF0)<longest)
         {
             float fraction=0;
             if(psmInstanceA<float>(self,0xE8)>psmInstanceA<float>(self,0xEC))
@@ -235,7 +237,7 @@ void psmType4Emit(void* self,float /*dt*/)
             const double yScaled=(static_cast<double>(to.y)-from.y)*fraction;
             const float zScaled=zDifference*fraction;
             psmInstanceA<Vec3>(self,0xA4)={xScaled+from.x,static_cast<float>(yScaled+from.y),zScaled+from.z};
-            float* const particle=psmType4NewParticle(self);
+            float* const particle=psmCounted(psmType4NewParticle(self));
             if(particle)
             {
                 particle[23]+=psmInstanceA<float>(self,0x18);

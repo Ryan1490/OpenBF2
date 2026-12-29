@@ -170,6 +170,8 @@ void psmType3InitRecord(void* self, unsigned char* record, bool emissionLoopOrde
         +t*t*psmDescriptor3<float>(descriptor,0x108)+t*t*t*psmDescriptor3<float>(descriptor,0x104)
         +psmDescriptor3<float>(descriptor,0x110));
     speed=static_cast<float>(static_cast<double>(psmEmissionClamp(envelope))*speed);
+    psmScaleBirth(self,record,&psmRuntimeField<float>(record,0x44),speed,psmRuntimeField<float>(record,0x80),psmRuntimeField<float>(record,0x84),
+        psmRuntimeField<float>(record,0x7C),psmRuntimeField<float>(record,0x5C));             // [CHOSEN, not recovered] docs/effects.md, fx.scale
     descriptor=psmInstanceB<void*>(self,0x2C);
     if (!psmDescriptor3<unsigned char>(descriptor,0x165))
     {
@@ -216,6 +218,7 @@ void psmType3InitRecord(void* self, unsigned char* record, bool emissionLoopOrde
         IParticleSystemInstance* const child=
             reinterpret_cast<IParticleSystemManager*>(g_ParticleSystemManager)->createInstance(childTemplate);
         psmRecordPointer<IParticleSystemInstance*>(record, 3)=child;
+        psmGiveScale(self,child);                                    // [CHOSEN, not recovered] docs/effects.md, fx.scale
         // No null guard in retail: 101835D4 (slot +0x94) / 10182F3A (the copy timed emission
         // inlines) dereference the answer at once - it is null only when the engine allocator fails.
         child->reserved13(reinterpret_cast<intptr_t>(record+4));       // parent matrix = this particle's
@@ -246,16 +249,13 @@ void psmType3NewParticle(void* self)
 void psmType3Emit(void* self, float /*dt*/)
 {
     if (!psmInstanceB<unsigned char>(self,0x144)) return;
-    const unsigned int frame=static_cast<dx9rend::IRenderer*>(dx9rend::g_rendererBase)->getFrameOrdinal();
-    // Nothing refreshes +0x124 for a type-3 instance after start: the sprite renderer's prepare
-    // walk skips reserved01() != 0, and no other type-3 path writes it. An emitter therefore emits
-    // for at most ~60 frames after start() (stock emitters use 0.1-0.3 s emit times).
-    if (psmInstanceB<unsigned int>(self,0x124)+60u<frame)
-    {
-        psmInstanceB<unsigned char>(self,0x21F)=psmInstanceB<unsigned char>(self,0x21E);
-        psmInstanceB<unsigned char>(self,0x21E)=0;
+    // In the original nothing refreshes +0x124 for a type-3 instance after start: the sprite renderer's prepare
+    // walk skips reserved01() != 0, and no other type-3 path writes it. An emitter there emits for at most 60
+    // pictures after start() (stock emitters use 0.1-0.3 s emit times; none of AIX loops or goes on for 0.9 s).
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The trail of what comes from behind": ParticleSight.inl. The original: seen + 60 < number of the picture.
+    if (psmOutOfSight(psmInstanceB<unsigned int>(self,0x124),psmInstanceB<unsigned char>(self,0x21E),psmInstanceB<unsigned char>(self,0x21F),
+        psmInstanceB<Vec3>(self,0xB4),psmInstanceB<Vec3>(self,0xC0),psmInstanceB<IParticleSystemTemplate*>(self,0x2C)->getIsLocalSystem()))
         return;
-    }
     // No pool-pressure throttle (types 0/4 scale the frequency by the tier thresholds); the second
     // factor (+0x12C) is only ever 1.0 for type 3 - the coverage pass that writes the sprite
     // equivalent skips non-zero types - but the shipped multiply is kept.
@@ -266,6 +266,7 @@ void psmType3Emit(void* self, float /*dt*/)
         psmInstanceB<Vec3>(self,0xC0)=psmInstanceB<Vec3>(self,0xB4);
         psmInstanceB<unsigned char>(self,0x21C)=0;
     }
+    const float longest=psmLongestLife(psmInstanceB<IParticleSystemTemplate*>(self,0x2C));      // [CHOSEN, not recovered] ParticleSight.inl
     while (static_cast<double>(interval)+psmInstanceB<float>(self,0xF8)<=psmInstanceB<float>(self,0xF4))
     {
         if (psmInstanceB<float>(self,0xE8)!=0)                 // `fucompp`: NaN counts down too
@@ -284,7 +285,8 @@ void psmType3Emit(void* self, float /*dt*/)
         const bool visible=psmInstanceB<unsigned char>(self,0x21E)!=0;
         const float emitted=static_cast<float>(static_cast<double>(interval)+psmInstanceB<float>(self,0xF8));
         psmInstanceB<float>(self,0xF8)=emitted;
-        if (!visible || psmInstanceB<unsigned int>(self,0x28)>=psmInstanceB<unsigned int>(self,0x218))
+        if (!visible || psmInstanceB<unsigned int>(self,0x28)>=psmInstanceB<unsigned int>(self,0x218)
+            || !(psmInstanceB<float>(self,0xF4)-emitted<longest))
             continue;
         float fraction=0;
         if (psmInstanceB<float>(self,0xF4)>psmInstanceB<float>(self,0xCC))

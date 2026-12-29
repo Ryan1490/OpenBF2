@@ -1032,20 +1032,20 @@ void SkyDome::onRenderPathNotification(int unused)
     {
         dx9rend::effectSetTechniqueByName(m_effect, std::string("SkyDomeUnderWater"));
     }
-    else if (getHasCloudLayer() && getHasCloudLayer2() && m_cloudLayerCount > 1)
+    else if (m_lightingBlend >= 0.0f && getHasCloudLayer() && getHasCloudLayer2() && m_cloudLayerCount > 1)
     {
         dx9rend::effectSetTechniqueByName(m_effect, std::string("SkyDomeNV3xDualClouds"));
     }
     else if (getHasCloudLayer() && m_cloudLayerCount)
     {
-        if (m_lightingBlend > 0.0f)
+        if (m_lightingBlend != 0.0f)                // [CHOSEN, not recovered] docs/lamps.md: less than nothing takes light from the sky (openbf2.lamps.night)
             dx9rend::effectSetTechniqueByName(m_effect, std::string("SkyDomeNV3xLit"));
         else
             dx9rend::effectSetTechniqueByName(m_effect, std::string("SkyDomeNV3x"));
     }
     else
     {
-        if (m_lightingBlend > 0.0f)
+        if (m_lightingBlend != 0.0f)                // [CHOSEN, not recovered] docs/lamps.md: less than nothing takes light from the sky (openbf2.lamps.night)
             dx9rend::effectSetTechniqueByName(m_effect, std::string("SkyDomeNV3xNoCloudsLit"));
         else
             dx9rend::effectSetTechniqueByName(m_effect, std::string("SkyDomeNV3xNoClouds"));

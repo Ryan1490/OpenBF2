@@ -17,6 +17,7 @@
 #include "../../RendDX9Abi/Frontier.h"
 #include <string>
 #include "../../RendDX9Abi/D3dx9Sdk.h"
+#include "ParticleSystem/GroundColour.h"          // [CHOSEN, not recovered] docs/effects.md
 #include "Terrain.h"
 #include "QuadPatch.h"
 #include "../Math/Mat4.h"
@@ -2344,6 +2345,7 @@ void* Terrain::deletingDestructor(int flags)
 
 Terrain::~Terrain()
 {
+    groundcolour::forget();                                       // [CHOSEN, not recovered]
     // (1) The water resources - slot +0xDC, called directly (call 0x100DA120).
     Terrain::releaseWater();
 

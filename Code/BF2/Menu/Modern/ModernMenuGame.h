@@ -322,6 +322,7 @@ struct CardPerson                           // on the map: of the page of his sq
     double      turn = 0.0;                 // as in CardStand
     std::string colour;                     // of his squad, "#5ab4ff"; empty: that of the kind
     int         beside = 0;                 // of a Duty: so many others already hang there
+    std::string role;                       // of a man: the picture of his class, as SpawnClass::icon; of a vehicle: "ride" and its type, 0 to 6 (VehicleHudCompTemplate::getVehicleType)
 
     CardPerson(double x = 0.0, double z = 0.0, const std::string& label = std::string(), int kind = Mate) : x(x), z(z), label(label), kind(kind), health(-1.0) {}
 };
@@ -392,6 +393,7 @@ struct SpawnScreen
     std::string commander;                  // of his side, when that is somebody else
     bool        canCommand = false, commands = false;
     std::vector<SpawnLine> lines;           // the last ones, the newest at the end
+    std::vector<SpawnLine> written;         // likewise, only what somebody has typed
     std::string question;                   // an invitation to a squad, a vote...: spawnAnswer
     double      wait = 0.0;                 // seconds until he may
     bool        asked = false;              // he wants to as soon as he may
@@ -864,6 +866,7 @@ public:
     virtual void spawnItem(int, const std::string&) {}          // a place of the kit and SpawnItem::id
     virtual void spawnAt(int) {}                                // SpawnPlace::group
     virtual void spawnSquad(int) {}                             // SpawnSquad::id to join it, 0 to make one, -1 to leave his
+    virtual void squadNamed(const std::string&) {}              // to make one with a name of his own; empty: with the next one of the game
     virtual void spawnFit(int, const std::string&) {}           // SpawnSlot::slot; on or off the weapon there
     virtual void spawnLock(bool) {}                             // the squad that he leads
     virtual void spawnAnswer(bool) {}

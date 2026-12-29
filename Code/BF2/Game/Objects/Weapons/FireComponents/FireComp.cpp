@@ -44,7 +44,10 @@
 #include "../../../../Core/Ids.h"
 #include "../../../GameServer/BotFireLog.h"   // [CHOSEN, not recovered] bot fire log
 #include "../../../Vision/VisionEngine.h"          // [CHOSEN, not recovered] docs/visions.md
+#include "../../../Effects/EffectRounds.h"         // [CHOSEN, not recovered] docs/effects.md
+#include "../../../Effects/EffectMoments.h"        // [CHOSEN, not recovered] docs/effects.md
 #include "../../../Feel/ShakeEngine.h"             // [CHOSEN, not recovered] docs/camera-shake.md
+#include "../../../Lamps/ShotLamps.h"               // [CHOSEN, not recovered] docs/lamps.md
 #include "../../../../IO/Stream/IStream.h"
 
 namespace dice {
@@ -1120,6 +1123,8 @@ bool FireComp::launchProjectile(int index)
         vision::fired(*firearm());                          // [CHOSEN, not recovered] docs/visions.md: its barrel gets warm
         const Vec3 muzzle = { origin.m[12], origin.m[13], origin.m[14] };
         feel::fired(*firearm(), muzzle);                    // [CHOSEN, not recovered] docs/camera-shake.md
+        effects::fired(*firearm());                         // [CHOSEN, not recovered] docs/effects.md, "Of a weapon"
+        lamps::fired(*firearm(), origin);                   // [CHOSEN, not recovered] docs/lamps.md
     }
 #endif
     return launched;
@@ -1335,6 +1340,9 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
                     }
                 }
                 tracer->initOnLaunch();
+#if !DEDICATED
+                effects::traced(*tracerObject);                                     // [CHOSEN, not recovered] docs/effects.md, tracer.effect
+#endif
             }
         }
     }

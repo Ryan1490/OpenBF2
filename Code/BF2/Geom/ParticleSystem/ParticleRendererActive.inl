@@ -45,8 +45,11 @@ static double psmParticleAcos(float value)
 
 // Four stable byte-radix passes on the nonnegative squared-distance bits.
 // The bucket chains use the particle's first word and are emptied on each pass.
+static void psmSortFast(unsigned char** table, unsigned int count, unsigned int keyOffset);     // ParticleRendererFast.inl
+
 static void psmSortParticles(unsigned char* renderer, unsigned char** table, unsigned int count)
 {
+    if (psmFastParticles()) { psmSortFast(table, count, 0x14); return; }     // [CHOSEN, not recovered] openbf2.effects.fast
     unsigned char** buckets = &psmSpriteField<unsigned char*>(renderer, 0x182C);
     for (unsigned int byte = 0; byte < 4; ++byte)
     {
@@ -181,17 +184,19 @@ static void psmUpdateParticleDrawState(unsigned char* renderer, unsigned char* p
     if (descriptor[0xD4] && psmDescriptor0<unsigned int>(descriptor, 0xE0))
     {
         float& frame = psmDrawField<float>(particle, 0x78);
-        const double nextFrame = static_cast<double>(dt) * psmDescriptor0<float>(descriptor, 0xD0) + frame;
+        const bool once = descriptor[0xCC] != 0;                 // [CHOSEN, not recovered] ParticleSight.inl
+        const double nextFrame = static_cast<double>(dt) * psmPicturesASecond(once, psmDescriptor0<unsigned int>(descriptor, 0xE0), psmDrawField<float>(particle, 0x70), psmDescriptor0<float>(descriptor, 0xD0)) + frame;
         frame = static_cast<float>(nextFrame);
         // FST stores the float but floor receives the still-live x87 result as a double.
         const int whole = psmParticleRound(static_cast<float>(std::floor(nextFrame)));
         psmDrawField<float>(particle, 0x30) = static_cast<float>(static_cast<double>(frame) - whole);
         const unsigned int frameCount = psmDescriptor0<unsigned int>(descriptor, 0xE0);
-        const unsigned int current = static_cast<unsigned int>(whole) % frameCount;
+        const bool ends = once && static_cast<unsigned int>(whole) + 1u >= frameCount && !psmAsIn2005();      // the last one stays
+        const unsigned int current = ends ? frameCount - 1u : static_cast<unsigned int>(whole) % frameCount;
         if (current != (flags & 0xF))
         {
             flags ^= (current ^ flags) & 0xF;
-            const unsigned int next = (current + 1) % frameCount;
+            const unsigned int next = ends ? current : (current + 1) % frameCount;
             const unsigned int columns = psmDescriptor0<unsigned int>(descriptor, 0xE4);
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
             // [CHOSEN, not recovered] PE 10172588 spills only the second row product.

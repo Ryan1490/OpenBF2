@@ -301,6 +301,7 @@ void PipelineCache::archivist(Device& device)
     const auto start = std::chrono::steady_clock::now();
     read();
     std::vector<std::thread> others;
+    // Eight of them made eleven pairs a second where four make twenty-three (RTX 4070 Ti, 29/12/2026): the driver is in its own way.
     const unsigned count = std::min(4u, std::max(1u, std::thread::hardware_concurrency() / 4));
     size_t made = 0;                                    // with `left`, under the lock
     unsigned left = count;

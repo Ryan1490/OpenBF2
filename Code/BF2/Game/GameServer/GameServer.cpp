@@ -106,6 +106,7 @@
 #include "../GameEvents/DestroyObjectEvent.h"  // handleNetworkEvent arm 17's broadcast
 #include "../Common/StringManager.h"           // StringReceivedEvent - handleNetworkEvent arm 11
 #include "../Weather/WeatherEngine.h"          // [CHOSEN, not recovered] docs/weather.md
+#include "../Objects/Projectiles/SmokeClouds.h" // [CHOSEN, not recovered] docs/smoke-volume.md
 #include "../Common/DataBlockManager.h"        // DataBlockReadyEvent - handleDataBlock's node
 #include "../Command/Flights.h"
 #include "../Command/CommandServer.h"          // [CHOSEN, not recovered] docs/bot-commander.md
@@ -2741,6 +2742,8 @@ void GameServer::updateUpkeep(int steps, float dt)
         updateWeather(steps * dt);
     if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/squads.md
         squads::step();
+    if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/smoke-volume.md
+        world::smoke::step();
     if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/combat.md
         combat::step();
     if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/battle-plan.md

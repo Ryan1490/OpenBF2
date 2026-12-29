@@ -468,6 +468,7 @@ struct BufferData {
     uint32_t waitFrom = 0, waitTo = 0;
     bool waitDiscard = false;
     bool vertices = false;
+    bool storage = false;                     // CardPrograms.h: programs of the card write it, and there is no copy to lock or to convert
     uint64_t usedIn = ~0ull;                  // the list whose draws read `buffer` (Device::sentLists)
     bool dynamic() const { return (usage & D3DUSAGE_DYNAMIC) != 0; }
     // [CHOSEN, not recovered] D3D9 turns SHORT2/SHORT4/UBYTE4 vertex data into floats; D3D11 has no such format, so the

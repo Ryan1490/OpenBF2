@@ -50,8 +50,14 @@ public:
     virtual float getEmitFrequencyScaleFactorLowerBound() const;
 
     bool physicsUsed() const;
+    Mat4  partFrame(int index) const { return m_templateInfos[index]->m_transformation; }    // [CHOSEN, not recovered] docs/effects.md, "What hides"
+    float lasts() const { return m_dist2E0.value; }                                             // timeToLive; -1: until it is stopped
     void preCacheGeoms() const;                              // client PE 0x6417B0
     void addBundleInstances(EffectBundle*) const;             // client PE 0x642C70
+#if !DEDICATED
+    void addMeshInstances(EffectBundle*) const;               // [CHOSEN, not recovered] EffectBundle::standFor
+    bool nothingToSee() const;                                // [CHOSEN, not recovered] sounds alone
+#endif
     friend class EffectBundle; // start/stop compare child IDs with the stored template-info vector
 
     // fields (+0x2D8..+0x33F; ctor values in the header block)

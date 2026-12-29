@@ -12,6 +12,7 @@
 namespace bf2gfx11 {
 
 // Shader model 5 stage profile for a D3D9 profile name (vs_1_1 ... ps_3_0).
+enum : uint32_t { ComputeStage = 2 };       // beside bf2fx::VertexShader and bf2fx::PixelShader, for compileSm5: HLSL 5 (CardPrograms.h)
 const char* sm5Profile(uint32_t stage);
 
 // Folder for compiled byte code, so that a shader is compiled once per machine. Empty (the default) turns the
@@ -23,6 +24,9 @@ void setShaderCache(const std::string& folder);
 // `strict`: a pixel shader that keeps to the rules of IEEE, as vertex shaders do.
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
                 bf2fx::Bytes& bytecode, std::string& error, bool toRead = false, bool strict = false);
+
+// CardPrograms.h, setSharedText: text that goes before the one of a shader that calls `name`.
+void setSharedText(const std::string& name, const std::string& text);
 
 // Constant buffer bytes of a shader this backend reflected, from the runtime's register values.
 // Shader::uniforms holds one entry per variable: kind = FX type (1 bool, 2 int, 3 float), index = byte offset in
