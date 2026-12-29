@@ -258,6 +258,14 @@ struct InfoDistPred
 // Neutral objects within the view radius; never its own side; a dead physical object of type 21
 // is skipped; with `vehicleSight` the radius is also capped at 300 m (90000), otherwise a unit
 // must also be within its own cull distance.
+// [CHOSEN, not recovered] docs/bot-brain.md: an automatic gun with a fov of 180 degrees and more has no cone, it sees all round as a radar does.
+// With one, a gun that follows a boat 500 m off never notices the helicopter 70 m behind it.
+bool seesAllRound(Bot* bot)
+{
+    const world::AutoControllerTemplate* const gun = bot->isAutoController() ? bot->getAutoControllerTemplate() : 0;
+    return gun && gun->fov >= 180.0f;
+}
+
 class SideFilter : public AIObjectPredicate
 {
 public:
@@ -375,8 +383,9 @@ void BotSenses::see(const double& slice)
     if (autoController)
     {
         viewDistance = autoController->viewDistance;
-        frustumAngle = autoController->fov * 0.017453292f;
+        frustumAngle = std::min(autoController->fov, 179.0f) * 0.017453292f;
     }
+    const bool allRound = seesAllRound(m_bot);
     m_frustum->setPerspective(frustumAngle, 1.0f, 0.01f, viewDistance, camera);
 
     IAIObjectEnvironment* const environment =
@@ -401,7 +410,7 @@ void BotSenses::see(const double& slice)
             IAIObject* const object = *it;
             Information* const information = informationManager->getInformation(object->getInformation(m_bot->getSide()));
             const float radius = object->getBoundingRadius();
-            bool take = m_frustum->inside(object->getPosition(), radius);
+            bool take = allRound || m_frustum->inside(object->getPosition(), radius);
             if (!take && !autoController)
             {
                 if (!equipment->isOfType(ITSoldier)
@@ -1390,7 +1399,7 @@ void BotSenses::updateSeeing(const double& slice)
                     const float close = radius + radius + ownRadius3;
                     if (!ownSoldier || close * close < distSq)
                     {
-                        if (!m_frustum->inside(target->getPosition(), radius)
+                        if ((!seesAllRound(m_bot) && !m_frustum->inside(target->getPosition(), radius))
                             || (information->getUnit() && information->getUnit()->getCullDistanceSqr() < distSq))
                             inView = false;
                     }
