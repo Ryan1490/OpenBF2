@@ -26,6 +26,8 @@ struct State
     std::vector<Shown> now;
     std::vector<Beam>  beams;
     double             at = -1.0, time = 0.0;
+    double             began = 0.0;         // the clock of `now` when the server was at its tick 0
+    bool               knows = false;
 };
 State s;
 
@@ -36,12 +38,19 @@ void readBeams(double now)
     const command::State& told = command::state();
     const double ticks = world::radar::serverTicks(), step = WorldPref::getTickTime();
     if (ticks < 0.0 || !(step > 0.0))
+    {
+        s.knows = false;
         return;
+    }
+    // The ticks are whole ones, 30 in a second, and `now` goes on with every picture: reckoned from the tick alone the beam stood still for three pictures and leapt with the next.
+    const double began = now - ticks * step;
+    s.began = !s.knows || std::fabs(began - s.began) > 0.2 ? began : s.began + 0.02 * (began - s.began);
+    s.knows = true;
     for (const command::BeamState& it : told.beams)
     {
         Beam one;
         one.id = it.id;
-        one.since = now - (ticks - it.tick) * step;
+        one.since = s.began + it.tick * step;
         one.period = it.period / 1000.0;
         one.wave = command::kPulseWave;
         bool placed = false;

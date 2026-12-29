@@ -90,6 +90,16 @@ struct MapLandmark
     hfe::world::IObject* object;
 };
 
+// Likewise: a shell or a missile that the mod shows on the map (ObjectTemplate.createComponent StrategicObject on a projectile), of his own side alone.
+struct MapShell
+{
+    unsigned int id;
+    std::string  icon;
+    TextureHandle texture;              // the same, as the map has it
+    hfe::Vec3    at;
+    float        heading;               // degrees from north, clockwise
+};
+
 // Likewise: what falls out of the sky on his side, where the map shows it.
 struct MapFall
 {
@@ -132,6 +142,7 @@ public:
     void seen(std::vector<MapSeen>& all);         // [CHOSEN, not recovered] by its own measure, for a page of ours that covers this map
     void falls(std::vector<MapFall>& all) const;
     static void landmarks(std::vector<MapLandmark>& all);
+    static void shells(std::vector<MapShell>& all);
     bool beamTurn(float& degrees) const;        // [CHOSEN, not recovered] likewise, of whatever else has one here
     bool droneTurn(float& degrees) const;       // [CHOSEN, not recovered] where the beam of the drone points on this map, clockwise from north
     bool scanLine(float& x) const;               // metres from the middle of the level, while the line of the scan goes over it  // [CHOSEN, not recovered] likewise
@@ -459,6 +470,7 @@ private:
     void addSquadRequestIcon(unsigned int type, hfe::world::IPlayer* player,
                              const MapIconRecord* icon);
     void collectIconFamily77E500();
+    void collectOwnShells();                                // [CHOSEN, not recovered] docs/commander.md
     // renamed from collectIconFamily77F6E0 once the body was read: it is the spawn-point
     // icon family (map filter 31), driven from dice::hfe::spawnManager.
     void collectSpawnGroupIcons();
@@ -472,6 +484,7 @@ private:
     void drawMapFrame(TextureHandle texture, const Rect*, System*, RenderContext*);
     void drawWord(System*, const NodeState*, const Rect*, RenderContext*, const std::wstring&, const Color&, float x, float y);    // [CHOSEN, not recovered] around there, as the names of the flags
     void drawLostPlaces(System*, const NodeState*, const Rect*, RenderContext*);     // [CHOSEN, not recovered] docs/command-assets.md: where the enemy blinds his side
+    void drawDroneCones(System*, const Rect*, RenderContext*);                       // [CHOSEN, not recovered] likewise: a drone of his side that looks one way
     void drawControlPointLabels(System*, const NodeState*, const Rect*,
                                 const Rect*, RenderContext*);
     hfe::geom::IMemeTexture* combatAreaTexture() const;
