@@ -1415,6 +1415,7 @@ void GenericProjectile::activate()
     frameclock::count(frameclock::ProjectileLaunches);          // [CHOSEN] measurement, off by default
 
     m_isActive = true;
+    m_keepsRicochetLoss = false;                 // [CHOSEN, not recovered] a new flight
     setObjectInDestroyList(false);
 #if !DEDICATED
     m_shownWay = shown_muzzle::Way();            // [CHOSEN, not recovered] a pooled round keeps nothing of its last flight
@@ -2576,7 +2577,13 @@ float GenericProjectile::getDamage(Vec3 point)
     const float damage = m_damage;                                       // +0x1C0
 
     if (m_template->getMinDamage() >= damage)
+    {
+        // [CHOSEN, not recovered] docs/retail-fixes.md: A ricocheted round without `ObjectTemplate.minDamage`
+        // keeps its damage loss.
+        if (m_keepsRicochetLoss && m_template->m_minDamage == -1.0f)
+            return damage;
         return m_template->getMinDamage();
+    }
 
     if (damage > m_template->getMinDamage() && m_template->m_distToStartLoseDamage > 0.0f)
     {
@@ -2705,7 +2712,11 @@ bool GenericProjectile::ricochet(const Vec3& impactOffset, const Vec3& incomingV
         if (bounced && keepPosition)
             setAbsolutePosition(resolvedPosition);
         if (bounced)
+        {
+            // [CHOSEN, not recovered] getDamage. Not a grenade of a mod that has the component too: it bounces many times.
+            m_keepsRicochetLoss = !(m_collisionComp && m_collisionComp->getIsBouncing());
             return true;
+        }
     }
 
     if (m_collisionComp && m_collisionComp->getIsBouncing())     // ELF +0x48
