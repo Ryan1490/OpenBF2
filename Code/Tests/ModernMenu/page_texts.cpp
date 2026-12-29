@@ -69,6 +69,24 @@ Area areaOf(Rml::Element* element, bool window = true)
 
 struct Name { float x0, y0, x1, y1; std::string words, of; };
 
+// "order.spot": what a text is called, and not what it says. The texts have none of that name.
+bool isKey(const std::string& words)
+{
+    const std::size_t from = words.find_first_not_of(" \t\r\n"), to = words.find_last_not_of(" \t\r\n");
+    if (from == std::string::npos || words[from] < 'a' || words[from] > 'z')
+        return false;
+    int points = 0;
+    for (std::size_t i = from; i <= to; ++i)
+    {
+        const char c = words[i];
+        if (c == '.' && i > from && i < to && words[i - 1] != '.')
+            ++points;
+        else if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')))
+            return false;
+    }
+    return points > 0;
+}
+
 void look(Rml::Element* element, std::vector<std::string>& found, std::vector<Name>& names)
 {
     if (!element->IsVisible() || element->GetComputedValues().opacity() < 0.05f)
@@ -86,6 +104,8 @@ void look(Rml::Element* element, std::vector<std::string>& found, std::vector<Na
                 found.push_back("not drawn at all: \"" + text->GetText() + "\" " + nameOf(parent));
             return;
         }
+        if (isKey(text->GetText()))
+            found.push_back("a key without a text: \"" + text->GetText() + "\" " + nameOf(parent));
         const Area area = areaOf(parent), page = areaOf(parent, false);
         const Rml::Vector2f from = drawnAt(element, Rml::BoxArea::Content);
         const float size = parent->GetComputedValues().font_size(), room = parent->GetBox().GetSize(Rml::BoxArea::Content).x;

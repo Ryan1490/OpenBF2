@@ -29,6 +29,7 @@
 #include "../Objects/Projectiles/SmokeClouds.h"
 #include "../Squads/SquadEngine.h"
 #include "../../Core/EventManager.h"
+#include "../../Core/LastingListeners.h"
 #include "../../IO/Input/Input.h"
 #include "../../Menu/HudExtended/HudValues.h"
 #include "../../RendMisc/VisionLook.h"
@@ -362,15 +363,7 @@ bool s_started = false;
 
 void started()
 {
-    if (!s_started && eventManager)
-        s_started = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_answers, 0);
-}
-
-void stopped()
-{
-    if (s_started && eventManager)
-        eventManager->unregisterEventHandler(static_cast<EventCategory>(11), &s_answers);
-    s_started = false;
+    lasting::listen(11, s_answers, s_started);
 }
 
 void frame()

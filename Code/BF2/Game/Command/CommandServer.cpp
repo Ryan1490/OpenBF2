@@ -398,6 +398,15 @@ void followPlayer(int team, double time)
 // A retail client never gets a block of ours: who has answered that of the kits (docs/kits.md) knows such things.
 bool isOurs(int player) { return server() && server()->knowsKits(player); }
 
+// His game shows what this server measures: it is this very program, or one that has answered here. radar::delivered says so only while something is measured already, and
+// a scan would be refused for as long as no drone flies.
+bool understands(int player)
+{
+    world::IPlayer* const here = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+    const std::map<int, Reader>::const_iterator one = s_readers.find(player);
+    return (here && here->getId() == player) || (one != s_readers.end() && one->second.answers);
+}
+
 void enqueue(int player, const std::string& text, unsigned int block = kStateBlock)
 {
 #if !DEDICATED
@@ -916,7 +925,7 @@ public:
             const AssetSheet& sheet = book().all()[AssetScan];
             if (scanDiffers(sheet, notches))        // the server goes over the level itself: Scans.h
             {
-                if (isPlayer(who) && !scanTellsHim(commander))
+                if (isPlayer(who) && !(understands(commander) && who->getIsAlive()))        // what is measured goes to whoever is in the game
                     return "dead";
                 if (!world::commanderToolsManager->startScan(team, scanTakes(sheet, notches)))
                     return "cooldown";

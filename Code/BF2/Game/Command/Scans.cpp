@@ -127,8 +127,6 @@ const char* scanMisses(const AssetSheet& sheet, const std::vector<int>& notches,
     return wordOf(sheet, notches, "mode", "pass") == "strip" && !hasPlace ? "place" : wordOf(sheet, notches, "share", "commander") == "squad" && squad <= 0 ? "nobody" : 0;
 }
 
-bool scanTellsHim(int player) { return world::radar::delivered(player); }
-
 float scanTakes(const AssetSheet& sheet, const std::vector<int>& notches)
 {
     return static_cast<float>(lineFrom(sheet, notches, Vec3{ 0.0f, 0.0f, 0.0f }, 0.0f).takes);

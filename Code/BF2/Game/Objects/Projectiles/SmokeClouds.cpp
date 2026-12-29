@@ -31,6 +31,7 @@
 #include "../../Common/OpenBF2Channel.h"
 #include "../../../AI/AIInterface/AutoControllerTemplate.h"     // autoControllerLog
 #include "../../../Core/EventManager.h"
+#include "../../../Core/LastingListeners.h"
 #include "../../../Core/System.h"
 #include "../../../Math/Mat4.h"
 #include "../../../Math/Vec3.h"
@@ -835,8 +836,7 @@ void step() { if (!clouds().empty()) tick(); }
 void frame()
 {
 #if !DEDICATED
-    if (!s_answering && eventManager)
-        s_answering = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_answers, 0);
+    lasting::listen(11, s_answers, s_answering);
     tick();
     viewsNow();
     if (s_watch) look();

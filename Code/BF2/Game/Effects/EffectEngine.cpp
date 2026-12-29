@@ -11,6 +11,7 @@
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Core/EventManager.h"
+#include "../../Core/LastingListeners.h"
 #include "../../Core/Ids.h"
 #include "../../IO/Console/Console.h"
 #include "../../RendMisc/TracerViews.h"
@@ -515,8 +516,7 @@ std::string load(const std::string& file)
 
 void settle(float seconds)
 {
-    if (!s_answering && eventManager)
-        s_answering = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_answers, 0);
+    lasting::listen(11, s_answers, s_answering);
     std::vector<Asked> now;
     now.swap(s.asked);
     for (std::size_t i = 0; i < now.size() && i < kMostAtOnce; ++i)

@@ -22,6 +22,7 @@
 #include "../Objects/IPlayer.h"
 #include "../Objects/ObjectLayoutAccess.h"
 #include "../../Core/EventManager.h"
+#include "../../Core/LastingListeners.h"
 #include "../../Core/System.h"
 #include "../../RendMisc/FeelLook.h"
 #include "../../Scene/Object/PlayerManager.h"
@@ -153,8 +154,7 @@ bool s_started = false;
 
 void started()                              // it answers the renderer from now on
 {
-    if (!s_started && eventManager)
-        s_started = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_answers, 0);
+    lasting::listen(11, s_answers, s_started);
 }
 
 } // anonymous namespace

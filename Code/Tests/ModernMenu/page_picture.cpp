@@ -1136,6 +1136,16 @@ public:
             now.people.push_back(foe);
         }
         modernmenu::CardRing ring;
+        for (const char* const seen : { "spot", "impact", "radar" })        // marks of the match, and no assets of the side
+        {
+            ring.x = ring.x - 60.0;
+            ring.z = -160.0;
+            ring.metres = 25.0;
+            ring.tone = seen;
+            ring.key = seen;
+            now.rings.push_back(ring);
+        }
+        ring = modernmenu::CardRing();
         ring.x = 40.0;
         ring.z = -70.0;
         ring.metres = 100.0;

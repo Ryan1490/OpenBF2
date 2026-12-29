@@ -22,6 +22,7 @@
 #include "../Objects/Visual/LightSourceTemplate.h"
 #include "../Objects/Weapons/GenericFireArm.h"
 #include "../../Core/EventManager.h"
+#include "../../Core/LastingListeners.h"
 #include "../../Core/WeakPtr.h"
 #include "../../IO/Console/Console.h"
 #include "../../IO/Input/ControlMap.h"
@@ -582,8 +583,7 @@ void frame(const Mat4& camera, const Mat4* projection, float step)
     const bool marked = s.goggles && vision::book().hasBeacons();
     if (!s.any && !marked)
         return;
-    if (!s.listens && eventManager)
-        s.listens = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_teller, 0);
+    lasting::listen(11, s_teller, s.listens);
     s.now += step;
     if (marked)
         flashes(camera);
