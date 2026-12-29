@@ -3142,17 +3142,22 @@ bool keepsOff(Bot* bot, Information* vehicle)
     return !getsInto(slot->second.told.rank == RankStance, slot->second.told.mission.kind, along, withHim);
 }
 
+static const float kPostServes = 40.0f;       // metres from what stays where it is
+
 bool leavesPost(Bot* bot)
 {
     if (!served || !bot || slots.empty())
         return false;
-    const std::map<int, Slot>::const_iterator slot = slots.find(keyOfBot(bot));
-    if (slot == slots.end() || slot->second.over() || slot->second.told.rank != RankStance || slot->second.leader < 0
-        || stanceOf(bot->getPlayerId()) == command::StanceMount)
-        return false;
     Information* const own = selfOf(bot);
     Information* const whole = !own || own->isOfType(ITSoldier) || own->isPrimary() ? own : informationManager->getInformation(own->getPrimaryObject(bot->getSide()));
-    return whole && !whole->isOfType(ITSoldier) && !whole->getMobile();
+    if (!whole || whole->isOfType(ITSoldier) || whole->getMobile())
+        return false;
+    const std::map<int, Slot>::const_iterator slot = slots.find(keyOfBot(bot));
+    if (slot != slots.end() && !slot->second.over() && slot->second.told.rank == RankStance && slot->second.leader >= 0)
+        return stanceOf(bot->getPlayerId()) != command::StanceMount || slot->second.told.mission.kind == MissionBoard;
+    // Sent somewhere else by the player who leads them: from there he serves nobody.
+    const Told* const told = toldOf(bot);
+    return told && told->rank >= RankLeader && told->mission.kind != MissionHold && flat(told->mission.place, whole->getPosition()) > kPostServes;
 }
 
 bool mountTask(BotMain* bot, Task& task)
