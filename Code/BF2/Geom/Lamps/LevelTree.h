@@ -17,8 +17,8 @@ namespace leveltree {
 void     frame(const Vec3& eye, bool wanted);
 unsigned number();                              // of the tree that is there; another one, another number; 0: none yet
 bool     covers(const Vec3& place);
-// How far one sees from a place in every way, into picture `slot` of `walls` (openbf2_lampwalls.hlsl). `clear`: metres in which nothing counts. False: it cannot be done.
-bool     lookAround(const Vec3& place, float reach, float clear, IDirect3DVertexBuffer9* walls, unsigned slot);
+// How far one sees from a place in every way, into picture `slot` of `walls` (openbf2_lampwalls.hlsl). `clear`: metres in which nothing counts; `low`: nor does the ground. False: it cannot be done.
+bool     lookAround(const Vec3& place, float reach, float clear, bool low, IDirect3DVertexBuffer9* walls, unsigned slot);
 IDirect3DVertexBuffer9* nodes();                // TreeNode
 IDirect3DVertexBuffer9* faces();                // TreeFace
 unsigned nodeCount();

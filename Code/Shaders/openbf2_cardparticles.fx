@@ -55,7 +55,7 @@ float SizeAt(float at)
 }
 
 // `place` to `rest`: struct Particle.
-CardVertex Card(float3 corner : POSITION, float4 place : TEXCOORD0, float4 speed : TEXCOORD1, float4 turn : TEXCOORD2, float4 rest : TEXCOORD3)
+CardVertex Card(float3 corner, float4 place, float4 speed, float4 turn, float4 rest, bool solid)
 {
 	CardVertex output = (CardVertex)0;
 	bool rests = rest.y > 0.0;
@@ -67,7 +67,10 @@ CardVertex Card(float3 corner : POSITION, float4 place : TEXCOORD0, float4 speed
 	if (CardShape.y > 0.0)
 		size *= saturate((gone - place.w) * 1.5);                   // what lies about does not fade, it goes into the ground
 	float3 fromEye = place.xyz - CardEye.xyz;
-	float metres = max(length(fromEye), 0.01), shown = max(size, 0.6 * metres * CardEye.w);
+	float metres = max(length(fromEye), 0.01);
+	if (solid)
+		size = min(size, 0.11 * metres);                            // a clod right before the eye does not fill the picture
+	float shown = max(size, 0.6 * metres * CardEye.w);
 	output.look.a *= saturate(size * size / (shown * shown) + 0.15);        // never smaller than a pixel, but fainter
 	float s, c;
 	sincos(turn.x, s, c);
@@ -129,6 +132,9 @@ PixelOut CardBrightPixel(CardVertex input)
 	return output;
 }
 
+CardVertex CardSolidVertex(float3 corner : POSITION, float4 place : TEXCOORD0, float4 speed : TEXCOORD1, float4 turn : TEXCOORD2, float4 rest : TEXCOORD3) { return Card(corner, place, speed, turn, rest, true); }
+CardVertex CardBrightVertex(float3 corner : POSITION, float4 place : TEXCOORD0, float4 speed : TEXCOORD1, float4 turn : TEXCOORD2, float4 rest : TEXCOORD3) { return Card(corner, place, speed, turn, rest, false); }
+
 technique CardSolid
 {
 	pass P0
@@ -141,7 +147,7 @@ technique CardSolid
 		AlphaBlendEnable = FALSE;
 		StencilEnable = FALSE;
 		FogEnable = FALSE;
-		VertexShader = compile vs_3_0 Card();
+		VertexShader = compile vs_3_0 CardSolidVertex();
 		PixelShader = compile ps_3_0 CardSolidPixel();
 	}
 }
@@ -161,7 +167,7 @@ technique CardBright
 		DestBlend = ONE;
 		StencilEnable = FALSE;
 		FogEnable = FALSE;
-		VertexShader = compile vs_3_0 Card();
+		VertexShader = compile vs_3_0 CardBrightVertex();
 		PixelShader = compile ps_3_0 CardBrightPixel();
 	}
 }

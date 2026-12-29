@@ -54,6 +54,57 @@ Each entry is a heading that names the fix, followed by these fields:
 
 ## Client
 
+### A shot aimed through a camera leaves from the camera
+
+- **Retail:** A weapon with `fire.fireInCameraDof 1`, as the guns of tanks have it, launches its round at the eye of the camera
+  (`FireComp::getProjectileOrigin`), so that it goes where the crosshair is. So does the gun of who stands in his seat. The round, its
+  tracer and its trail are drawn there as well: out of the roof of a tank, a metre beside its gun and four behind the muzzle, or out of
+  the nose of a helicopter two metres above it. `tracerConvergeDistance` was meant for that. It works for one projectile by its name (`AAV_TYPE95guns_Projectile`), and what
+  would have brought the tracer over is switched off in the code (`GenericProjectile::handleUpdate`).
+- **OpenBF2:** The round itself starts and flies as before: the same hits, damage and network. What is drawn of it begins at the muzzle,
+  where the weapon has its flash, or its barrel with `MultiFireComp`, and eases onto its path within 60 m, or the `tracerConvergeDistance`
+  of the projectile where that is above 0. A missile that the server sends does so from where it is seen first. A camera that is more than
+  15 m from its gun changes nothing. For a weapon in the hands of a soldier see the entry after the next.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** See it as before; nothing of it goes over the network.
+- **Source:** `Code/BF2/Game/Objects/Weapons/ShownMuzzle.*`, `FireComp.cpp`, `MultiFireComp.cpp`, `GenericProjectile.cpp`,
+  `MissileInitEvent.cpp`; `Code/Tests/shown_muzzle.cpp`
+
+### The first step of a shot is not drawn
+
+- **Retail:** `BF2FrameInterpolator` notes where the moving objects are before each step of the simulation, 30 in a second, and draws
+  them between there and where the step has brought them. A round that is launched during a step is not among them. It is drawn where its
+  first step ends, and stands there until the next one: 9 m on its way at the 280 m/s of a tank shell, 20 m at 600 m/s. What leaves the
+  barrel is never seen.
+- **OpenBF2:** The place of launch is the first thing that the interpolator knows of the round of a mounted weapon and of its tracer, and of
+  the tracer of a weapon in the hands of a soldier.
+- **Applies to:** Client; all platforms. What is drawn only.
+- **Retail clients:** See it as before.
+- **Source:** `BF2FrameInterpolator::comesFrom`, `FireComp::setupProjectile`, `GenericProjectile::isSeenFrom`
+
+### The flash comes after its shot
+
+- **Retail:** An emitter waits one interval before its first particle. The flame of a 25 mm gun, 44 particles a second, comes 23 ms after the
+  shot, its glow 45 ms, its smoke 50 ms. As the round was not drawn before its first step ended (above), nobody saw that the flame was late. A round
+  that is seen to leave the barrel is on its way for 10 to 20 m before there is any fire at the muzzle.
+- **OpenBF2:** What starts on a weapon when it fires has its first particle with the shot, and the others as far apart as before: the same number of
+  them. One that waits longer than a tenth of a second is only so much earlier. `emitDelay` counts as it did.
+- **Applies to:** Client; all platforms. What is drawn only.
+- **Retail clients:** See it as before.
+- **Source:** `EffectBundle::startEffects`, `WithShot`, `Code/BF2/Geom/ParticleSystem/EmissionInterval.h`, `Code/Tests/particle_emission_interval.cpp`
+
+### Whoever shoots does not see his own tracers
+
+- **Retail:** The round of a weapon in the hands of a soldier starts between his eyes and flies along his view, and so does its tracer. The mesh
+  of a tracer is made of planes that all contain its way: he looks at their edges, and sees nothing, or a pale dot. Everybody else sees the
+  tracer leave the head of the soldier who shoots.
+- **OpenBF2:** The tracer is seen to leave the muzzle, where the weapon has its flash for whoever looks (`..._1p`, `..._3p`), and eases onto its
+  path as above. So does the round itself when it leaves with more than 60 m/s, a rocket for one; a grenade is where it is all along. They
+  start and fly as before. A tracer with `tracer.color` is made for him, too (docs/effects.md, "Tracers that shine").
+- **Applies to:** Client; all platforms. What is drawn only.
+- **Retail clients:** See it as before.
+- **Source:** `FireComp::setupProjectile`, `Game/Effects/EffectMoments.cpp`, `muzzleAt`
+
 ### Low-health warning clears on respawn
 
 - **Retail:** In BF2 1.50 with AIX, die while the blood overlay bound to

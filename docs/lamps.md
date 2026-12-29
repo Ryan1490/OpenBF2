@@ -21,10 +21,25 @@ The original draws each mesh once more for each of its three nearest lamps, and 
   calls it (`setSharedText`); the effect only says what the function looks like (`openbf2_lamps.fxh`). `OPENBF2_LAMPS` is a number that changes with the text. It is missing where there are none, and the
   passes of the original go on there.
 - **The same light.** A lamp of the level fades as it did (`PointFalloff`), and lights whom it lit: what has a light map gets the ones that move, `isDynamic`, for the others are in the map already.
+- **By day.** The picture has no exposure of its own. What burns for a moment, flashes, tracers and the fires that the engine finds, is shown as bright beside the light of the day as an eye that is used to that sees it: all of it on a clear night, a third at noon, by `LightManager.sunColor` and `skyColor`. The lamps of the mod are as bright as it says.
 - **Flashes.** A light with `affectingType 1` goes out by itself. Here it burns down in the time that a muzzle or a ball of fire needs (27 ms for 2.5 m, 0.13 s from 20 m on), from white to red, reaches
   further, and fades with the square of the distance.
 - **Walls.** A small picture for each lamp, 128 by 128 ways, says how far it sees in each of them (`openbf2_lampwalls.hlsl`). 64 lamps have one, and it is made anew when the lamp moves or the walls do. The
   first 0.6 m about a lamp of the level do not count: it hangs in its own housing.
+
+## Soldiers and vehicles
+
+What moves holds a lamp back, too. For eight lamps, the brightest ones within 70 m of the eye in whose light something stands, a second picture of 256 by 256 ways says how far each sees past soldiers and
+vehicles (`openbf2_lampmovers.hlsl`), made anew with each picture of the game.
+
+- **A soldier** is the capsules of his bones, those that a round hits, as others see him: `Skeleton::collisionCapsules`. **A vehicle** is the faces of its collision that a round meets, part by part, so a turret
+  turns its shadow with it. Three shapes at most are made ready for one picture of the game; they stay on the card.
+- A lamp throws no shadow of what carries it: the headlights of a car, the flame of a rifle, the light of a tracer.
+- `Game/Lamps/MoverShapes.cpp` answers the renderer (48 of them, 256 parts), `Geom/Lamps/Movers.cpp` puts them on the card.
+
+## Water and smoke of the original
+
+Water takes the light of the lamps as it takes that of the sun: it shines back towards whoever looks. The sprites of the original's effects are lit where they are; those that burn by themselves are not.
 
 ## The walls about the player
 
@@ -50,6 +65,7 @@ of before give to it, so light goes from wall to wall. A probe behind a wall cou
 |---|---|---|
 | `openbf2.lamps.enabled` | 0, 1 | The player wants many lamps |
 | `openbf2.lamps.walls` | 0, 1 | Walls hold them back |
+| `openbf2.lamps.movers` | 0, 1 | Soldiers and vehicles hold them back |
 | `openbf2.lamps.flash`, `.reach` | 0 to 10, 0.1 to 4 | How strong flashes are, how far they go |
 | `openbf2.lamps.round` | 0 to 4 | How much of the light that comes back is shown |
 | `openbf2.lamps.dynamic` | 0, 1 | 1: no light map counts. Probes say how much of the sky a place sees, and the lamps of the level are worked out as all others |
@@ -59,4 +75,4 @@ of before give to it, so light goes from wall to wall. A probe behind a wall cou
 
 ## Not there
 
-Lamps throw no shadow of soldiers and vehicles. Water, smoke of particles and the sky do not take their light. A level of the night (`<isnightmap>`) keeps the shaders of the original.
+The sky does not take the light of the lamps. A soldier farther than 70 m from the eye throws no shadow in it. A level of the night (`<isnightmap>`) keeps the shaders of the original.

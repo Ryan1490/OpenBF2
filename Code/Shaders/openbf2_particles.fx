@@ -17,7 +17,7 @@ float4 PictureScreen : PictureScreen;       // depth in metres = y / (value - x)
 float4 PictureTemplate[70] : PictureTemplate;   // of ten templates, seven each: as TemplateParameters of the game's own shader
 float4 PictureSheet : PictureSheet;         // of the first picture on the texture: left, top, width, height
 float4 PictureLook : PictureLook;           // metres of its soft edge; how much of the light it takes; how far one picture is from the next, of its width; how its flames shine
-float4 PictureGrid : PictureGrid;           // how many pictures side by side, how many rows
+float4 PictureGrid : PictureGrid;           // how many pictures side by side, how many rows; z: 1 for one of the original, which is here for the lamps alone
 float4 PictureLamp[8] : PictureLamp;        // lamps, flashes and flames near by: where, and one over how far they reach
 float4 PictureLampLight[8] : PictureLampLight;
 float4 PictureHemi : PictureHemi;           // where the map of the shade lies: HemiMapInfo of the game, w: its altitude
@@ -154,7 +154,7 @@ PixelOut PicturePixel(PictureVertex input, uniform bool relief)
 		float metres = PictureScreen.y / (ProjectedDepth(tex2D(PictureSceneMap, behind).x, PictureScreen.xy) - PictureScreen.x);
 		left *= saturate((metres - input.place.w) * input.shade.z);
 	}
-	left *= saturate((input.place.w - 0.35) * 1.4);                     // it thins out before the eye
+	left *= max(saturate((input.place.w - 0.35) * 1.4), PictureGrid.z);     // it thins out before the eye
 	colour.a *= left;
 	float clear = AirClarity(AirDepth(PictureEye.xyz - input.world.xyz, input.world.w));
 	colour.rgb = lerp(FogColor.rgb, colour.rgb, clear);

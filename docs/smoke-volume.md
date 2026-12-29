@@ -32,7 +32,9 @@ What is guided along a wire or by a camera goes where its gunner aims; he does n
 ## How it works
 
 - **Walls.** When the round has come to rest, the main thread takes the ground, the water and every face about it that a round does not fly through (collision mesh 0), but for materials that one sees
-  through (`Material.isSeeThrough`: leaves, wire) and for whatever moves. `Code/BF2/Game/Smoke/SmokeWalls.cpp`
+  through (`Material.isSeeThrough`: leaves, wire) and for whatever moves. A vehicle or a wreck that stands is a wall, too. `Code/BF2/Game/Smoke/SmokeWalls.cpp`
+- **What falls or drives off.** When one of these walls is destroyed, comes back or goes, the ways are worked out again from the same place, and what has been held back streams through: up to 0.6 of the whole
+  smoke more than there was. What had filled a room stays as thick as it was where it can go no further.
 - **Ways.** Another thread cuts 28 by 16 by 28 metres into cells of 25 cm, shuts the way between two of them where a face lies, and finds the shortest way to each cell. An opening of one cell in a wall is
   a seam between two models, not a window. This takes some hundredths of a second, once. `Code/BF2/Game/Smoke/SmokeVolume.cpp`, tested by `Code/Tests/smoke_volume.cpp`
 - **The front.** Smoke is wherever the way is shorter than its front has come, and gets thick over four metres behind it: first a veil, then wisps, then all of it. As the front goes on nothing has to be
@@ -40,6 +42,8 @@ What is guided along a wire or by a camera goes where its gunner aims; he does n
   full, and up to twice as thick.
 - **On the network.** A server of ours that has `openbf2.smoke.volume 1` says so when a client joins; on any other server, one of EA too, our client shows the effect of the mod and hides no more than it.
   A client of EA on our server sees the effect of the mod.
+- **Who comes later.** A server of ours tells a client that joins which smokes there are, where, and since when (36 bytes each, `serverSendRoomSmoke`), and the client lets each run ahead to that moment. It hides
+  what it hides for everybody else.
 - **Nothing else is sent.** The server and each computer that shows it have the same walls and the same arithmetic, on a grid of the world. A client that has the round some centimetres beside the place on the
   server has at most its edge a cell further.
 
@@ -54,8 +58,8 @@ The picture tears the smoke into lobes and wisps, the server has no picture. Bot
 that share is 1, and very nearly the fourth power of the share before that: `thickOf` is that fourth power, and the picture is drawn 1 / 0.70 as thick (`kDrawn`). Where the rule says that nothing is seen, half
 of the pixels let less than one percent through and nineteen of twenty less than six. Whoever changes one of the two has to look at the other.
 
-`openbf2.smoke.play <round> [metres | x/y/z]` puts the smoke of a round there, in a match of this computer.
-`openbf2.smoke.log 1` writes a line for each smoke into `OpenBF2.log`, or `OpenBF2_server.log` on a dedicated server, with the sum of its cells: the same sum on both sides is the same smoke. `openbf2.smoke.log 2` writes a file `Smoke_<number>.walls` as well, with every face it has around it.
+`openbf2.smoke.play <round> [metres | x/y/z]` puts the smoke of a round there, for everybody in the match: in one of this computer, or in the console of a dedicated server, which needs the place.
+`openbf2.smoke.log 1` writes a line for each smoke into `OpenBF2.log`, or `OpenBF2_server.log` on a dedicated server, with the sum of its cells: the same sum on both sides is the same smoke. For somebody who came later it says how long the smoke had been out by then. `openbf2.smoke.log 2` writes a file `Smoke_<number>.walls` as well, with every face it has around it.
 `openbf2.smoke.watch 1` writes, five times a second, how much is left to see of what is in the middle of the picture, and what the smoke before it blocks (`names`, `laser`, `heat`...).
 
 ## What sees it

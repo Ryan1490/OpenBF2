@@ -156,27 +156,46 @@ void groundOf(const Region& region, const Vec3& middle, std::vector<Vec3>& corne
     }
 }
 
-// Every part of it that stands still.
-void partsOf(const Region* region, IObject* object, std::map<unsigned int, bool>& known, std::vector<Vec3>& corners, std::vector<unsigned int>* materials)
+// Every part of it that stands still, or `all` of them.
+void partsOf(const Region* region, IObject* object, std::map<unsigned int, bool>& known, std::vector<Vec3>& corners, std::vector<unsigned int>* materials, bool all = false)
 {
     for (IResponsePhysics* part = static_cast<IResponsePhysics*>(Layout::responsePhysics(object)); part; part = part->getNextToCheck())
     {
         const unsigned int kind = part->getClassID();
-        if (part->getObject() && (kind == CID_ResponsePhysics || kind == CID_StaticResponsePhysics))
+        if (part->getObject() && (all || kind == CID_ResponsePhysics || kind == CID_StaticResponsePhysics))
             facesOf(region, part->getObject(), known, corners, materials);
     }
 }
 
-} // namespace
-
-bool standsStill(IObject* object) { return object && stands(object); }
-
-void facesOfObject(IObject* object, std::map<unsigned int, bool>& known, std::vector<Vec3>& corners, std::vector<unsigned int>& materials)
+// A vehicle that nobody drives just now, or a wreck.
+bool isParked(IObject* object, const Vec3& source)
 {
-    partsOf(0, object, known, corners, &materials);
+    if (!object->getTemplate() || !Layout::responsePhysics(object) || !Layout::collisionMesh(object))
+        return false;
+    const unsigned int kind = object->getTemplate()->getClassID();
+    const IPhysicsNode* const node = static_cast<const IPhysicsNode*>(Layout::physicsNode(object));
+    if (kind == CID_SoldierTemplate || kind == CID_KitTemplate || !node || !node->getIsMobile() || object->queryInterface(IID_IProjectileObject))
+        return false;
+    const Vec3& speed = node->getPositionalSpeed();
+    if (speed.x * speed.x + speed.y * speed.y + speed.z * speed.z > 0.25f)
+        return false;
+    // Its own exhaust, or a round that has come to lie in it.
+    Vec3 low, high;
+    if (!static_cast<ICollisionMesh*>(Layout::collisionMesh(object))->getBoundingBoxMinMax(low, high))
+        return false;
+    const float* const m = object->getAbsoluteTransformation().m;
+    const float x = source.x - m[12], y = source.y - m[13], z = source.z - m[14];
+    const float its[3] = { x * m[0] + y * m[1] + z * m[2], x * m[4] + y * m[5] + z * m[6], x * m[8] + y * m[9] + z * m[10] };
+    return its[0] < low.x - 0.2f || its[0] > high.x + 0.2f || its[1] < low.y - 0.2f || its[1] > high.y + 0.2f || its[2] < low.z - 0.2f || its[2] > high.z + 0.2f;
 }
 
-bool wallsAbout(const Vec3& middle, std::vector<Vec3>& corners, float metres)
+const void* facesNow(IObject* object)
+{
+    ICollisionMesh* const mesh = static_cast<ICollisionMesh*>(Layout::collisionMesh(object));
+    return mesh && !(Layout::flags(object) & 1u) && object->hasCollisionLod(0) ? mesh->getFaceVector(0) : 0;
+}
+
+bool gather(const Vec3& middle, std::vector<Vec3>& corners, float metres, std::vector<Stood>* stood)
 {
     if (!objectManager || !materialManager)
         return false;
@@ -188,9 +207,46 @@ bool wallsAbout(const Vec3& middle, std::vector<Vec3>& corners, float metres)
     objectManager->getObjectsFromGrid(middle, std::sqrt(2.0f * flat * flat + up * up), objects, 0);
     std::map<unsigned int, bool> known;
     for (IObject* const object : objects)
-        if (object && stands(object))
-            partsOf(&region, object, known, corners, 0);
+    {
+        const bool still = object && stands(object), parked = object && stood && !still && isParked(object, middle);
+        if (!still && !parked)
+            continue;
+        const std::size_t before = corners.size();
+        partsOf(&region, object, known, corners, 0, parked);
+        if (stood && corners.size() > before)
+        {
+            const Stood one = { object->getWeakPtr(), facesNow(object), object->getAbsolutePosition() };
+            stood->push_back(one);
+        }
+    }
     return corners.size() > ground;
+}
+
+} // namespace
+
+bool standsStill(IObject* object) { return object && stands(object); }
+
+void facesOfObject(IObject* object, std::map<unsigned int, bool>& known, std::vector<Vec3>& corners, std::vector<unsigned int>& materials)
+{
+    partsOf(0, object, known, corners, &materials);
+}
+
+bool wallsAbout(const Vec3& middle, std::vector<Vec3>& corners, float metres) { return gather(middle, corners, metres, 0); }
+bool wallsAbout(const Vec3& middle, std::vector<Vec3>& corners, std::vector<Stood>& stood) { return gather(middle, corners, 1000.0f, &stood); }
+
+bool haveChanged(const std::vector<Stood>& stood)
+{
+    for (const Stood& one : stood)
+    {
+        IObject* const object = const_cast<Stood&>(one).object.get();
+        if (!object || facesNow(object) != one.faces)
+            return true;
+        const Vec3& at = object->getAbsolutePosition();
+        const float x = at.x - one.at.x, y = at.y - one.at.y, z = at.z - one.at.z;
+        if (x * x + y * y + z * z > 0.16f)
+            return true;
+    }
+    return false;
 }
 
 } // namespace smoke

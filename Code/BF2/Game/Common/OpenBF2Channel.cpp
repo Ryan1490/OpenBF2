@@ -9,6 +9,7 @@
 #include "../IGameLogic.h"                             // isServer
 #include "../Objects/IPlayer.h"
 #include "../Objects/Game/CoverPose.h"
+#include "../Objects/Projectiles/SmokeClouds.h"
 #include "../../Scene/Object/PlayerManager.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/System.h"                         // the welcome timeout clock
@@ -27,6 +28,7 @@ namespace openbf2_channel {
 // The payloads must fit PostRemoteEvent's 52-byte buffer; the layouts are the wire format.
 static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
 static_assert(sizeof(SuppressionMessage) == 20, "SuppressionMessage is a 20-byte wire payload");
+static_assert(sizeof(RoomSmokeMessage) == 36, "RoomSmokeMessage is a 36-byte wire payload");
 
 namespace {
 
@@ -94,6 +96,8 @@ void serverHandleHello(int connectionId, const void* payload)
     sendHandshake(static_cast<unsigned int>(connectionId), MSG_WELCOME, peer.announcedCapabilities, false);
     world::functional::forgetPlayer(connectionId);    // his game starts from nothing: the damaged vehicles around him tell him again
     coverpose::forgetPeer(connectionId);
+    if ((peer.capabilities & CAP_ROOM_SMOKE) && (peer.announcedCapabilities & CAP_ROOM_SMOKE))
+        world::smoke::tellPeer(connectionId);
 }
 
 // The server's category 7 listener. Only MSG_HELLO is meant for it; everything else is ignored.
@@ -146,6 +150,8 @@ public:
             world::functional::receive(userData);
         else if (id == MSG_COVER_POSE)
             coverpose::receive(userData);
+        else if (id == MSG_ROOM_SMOKE)
+            world::smoke::told(*static_cast<const RoomSmokeMessage*>(userData));
 #if !DEDICATED
         else if (id == MSG_SUPPRESSION)
             feel::pressed(*static_cast<const SuppressionMessage*>(userData));
@@ -243,6 +249,11 @@ void serverSendCoverPoses(int connectionId, const void* poses, unsigned int size
 void serverSendSuppression(int connectionId, const SuppressionMessage& message)
 {
     serverSend(connectionId, MSG_SUPPRESSION, CAP_SUPPRESSION, &message, sizeof(message));
+}
+
+void serverSendRoomSmoke(int connectionId, const RoomSmokeMessage& message)
+{
+    serverSend(connectionId, MSG_ROOM_SMOKE, CAP_ROOM_SMOKE, &message, sizeof(message));
 }
 
 void serverCapabilitiesChanged()

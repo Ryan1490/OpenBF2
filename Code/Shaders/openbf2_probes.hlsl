@@ -61,7 +61,7 @@ float3 LightOf(TreeFace f, float3 place, float3 way, out bool behind)
 	uint other;
 	float cosine = dot(normal, Sun.xyz);
 	float3 light = 0.0;
-	[branch] if (cosine > 0.0 && Meets(place, Sun.xyz, 0.02, 400.0, What.z, true, other) >= 400.0)
+	[branch] if (cosine > 0.0 && Meets(place, Sun.xyz, 0.02, 400.0, 0, What.z, true, other) >= 400.0)
 		light = SunColour.rgb * cosine;
 	float none;
 	float4 more = ProbesSay(place, normal, normal, none, none);
@@ -80,7 +80,7 @@ void main(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
 	float3 place = cell * Corner.w;
 	uint ray = thread.x, face;
 	float3 way = WayOf(ray, Turn);
-	float reach = Sun.w, away = Meets(place, way, 0.0, reach, What.z, false, face);
+	float reach = Sun.w, away = Meets(place, way, 0.0, reach, 0, What.z, false, face);
 	float4 came = float4(0.0, 0.0, 0.0, away);
 	[branch] if (face != 0xffffffff)
 	{

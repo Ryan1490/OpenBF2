@@ -97,6 +97,8 @@ struct EffectRoomAsk
     float                metres;
     const unsigned char* texels;                        // comes back, as the next one: Game/Smoke/SmokeVolume.h, Cells. 0: nothing is there, or not known yet. Good for this update
     float                low[3];
+    float                inside[3];                     // comes back with `texels`: a place that is surely on the side of the walls where the source is
+    bool                 making;                        // comes back: walls are there, and what they leave free is still being worked out
 };
 
 struct EffectRay

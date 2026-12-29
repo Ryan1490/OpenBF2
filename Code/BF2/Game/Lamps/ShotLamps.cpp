@@ -81,6 +81,7 @@ void fired(world::IObject& weapon, const Mat4& from)
     shot.weapon = &weapon;
     for (int k = 0; k < 3; ++k) shot.place[k] = from.m[12 + k] + 0.8f * from.m[8 + k];
     shot.metres = metres;
+    shot.carrier = world::getRootParent(&weapon);
     s_new.push_back(shot);
 }
 

@@ -397,6 +397,77 @@ static bool psmLookOf(const unsigned char* particle, float t, float& larger, flo
 
 // ---- fx.walls: none goes through a wall. One that grows into a wall moves away from it, and none is much larger than the place it is in: so they fill a room, and one that leaves by a window
 // is as large as the others soon after. `first`: from this one on, those that were born just now; they are never seen as large as they would be in the open.
+// How far it can go that way, 1: all of it. One look at what stands there, and not more than so many in one picture: beyond that nothing is in its way.
+static float psmFreeWay(void* self, const Vec3& from, const Vec3& way)
+{
+    static unsigned int s_picture = 0;
+    static int          s_left = 0;
+    if (s_picture != psmSightNow()) { s_picture = psmSightNow(); s_left = 240; }
+    if (s_left <= 0)
+        return 1.0f;
+    --s_left;
+    EffectRay ray = { self, from, way, 1.0f };
+    ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kEffectRayEvent, &ray, 0.0f);
+    return ray.free;
+}
+
+// How large one is without the curves of its lines and without its scale, metres.
+static float psmPlainSize(const EffectLines& lines, void* descriptor, const unsigned char* particle)
+{
+    const float* const look = &psmDescriptor0<float>(descriptor, 0x13C);
+    const float t = *reinterpret_cast<const float*>(particle + 0x24);
+    const float share = lines.sizePoints > 0 ? effectCurve(lines.sizeCurve, lines.sizePoints, t) : (std::min)(((look[24] * t + look[25]) * t + look[26]) * t + look[27], 1.0f);
+    return share * look[3] + *reinterpret_cast<const float*>(particle + 0x28);
+}
+
+// The room is in the making, for some pictures. What is thrown would be through the ceiling by then, and smoke as well, which stands there as large as in the open: one look up and one down say how
+// high the room is. A look for each one that is swift.
+static void psmKeepMeanwhile(const EffectLines& lines, void* self, float dt, unsigned int first)
+{
+    const Vec3& source = psmInstanceA<Vec3>(self, 0xB4);
+    float** const list = psmInstanceA<float**>(self, 0x24);
+    void* const descriptor = psmInstanceA<void*>(self, 0x2C);
+    // What bursts on a floor is as often as not a finger's breadth below it, and one near a ceiling must not begin over it.
+    const Vec3  hand = { source.x, source.y + 0.1f, source.z };
+    const float clear = psmFreeWay(self, hand, Vec3{ 0.0f, 0.4f, 0.0f });
+    const Vec3  above = { source.x, hand.y + (clear < 1.0f ? (std::max)(0.4f * clear - 0.1f, 0.0f) : 0.3f), source.z };
+    const float kFar = 8.0f, up = psmFreeWay(self, above, Vec3{ 0.0f, kFar, 0.0f }), whole = psmScaleOf(self);
+    const bool  roofed = up < 1.0f;
+    const float ceiling = above.y + kFar * up, high = roofed ? kFar * (up + psmFreeWay(self, above, Vec3{ 0.0f, -kFar, 0.0f })) : 0.0f;
+    for (unsigned int i = first; list[i]; ++i)
+    {
+        float* const at = list[i] + 18;
+        float* const speed = list[i] + 24;
+        // They go on in steps of a hundredth of a second, one of which may be left from the picture before.
+        const float time = dt > 0.0f ? dt + 0.011f : 0.0f;
+        if (roofed)
+        {
+            unsigned char* const particle = reinterpret_cast<unsigned char*>(list[i]);
+            unsigned short& scale = *reinterpret_cast<unsigned short*>(particle + 0x92);
+            const float size = psmPlainSize(lines, descriptor, particle), is = scale ? scale * (1.0f / 4096.0f) : 1.0f;
+            const float most = (std::min)(size * whole, 0.65f * high), room = (std::min)(0.8f * most, 0.5f * high);
+            if (size * whole > 0.1f && most / size < is)
+                scale = static_cast<unsigned short>((std::min)((std::max)(most / size, 0.05f) * 4096.0f, 65535.0f));
+            at[1] = (std::min)(at[1], ceiling - (std::max)(room, 0.03f));
+            if (speed[1] > 0.0f && at[1] + speed[1] * time > ceiling - 0.03f)
+                speed[1] *= -0.1f;
+        }
+        if (speed[0] * speed[0] + speed[1] * speed[1] + speed[2] * speed[2] < 16.0f)
+            continue;
+        if (!(dt > 0.0f))                               // just born
+        {
+            const Vec3  out = { at[0] - above.x, at[1] - above.y, at[2] - above.z };
+            const float free = psmFreeWay(self, above, out);
+            if (free < 1.0f)
+                for (int axis = 0; axis < 3; ++axis) at[axis] = (&above.x)[axis] + (&out.x)[axis] * 0.9f * free;
+            continue;
+        }
+        const Vec3 way = { time * speed[0], time * speed[1], time * speed[2] };
+        if (psmFreeWay(self, Vec3{ at[0], at[1], at[2] }, way) < 1.0f)
+            for (int axis = 0; axis < 3; ++axis) speed[axis] *= -0.2f;
+    }
+}
+
 static void psmKeepIn(const EffectLines& lines, void* self, float dt, unsigned int first = 0)
 {
     const Vec3& source = psmInstanceA<Vec3>(self, 0xB4);
@@ -405,14 +476,16 @@ static void psmKeepIn(const EffectLines& lines, void* self, float dt, unsigned i
     if (!list[0] || psmDescriptor0<unsigned char>(descriptor, 0x21D))                   // it moves with its source
         return;
     const bool born = first > 0 || dt <= 0.0f;
-    EffectRoomAsk ask = { { source.x, source.y, source.z }, lines.walls, 0, { 0.0f, 0.0f, 0.0f } };
+    EffectRoomAsk ask = { { source.x, source.y, source.z }, lines.walls, 0, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, false };
     ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kEffectRoomEvent, &ask, 0.0f);
     if (!ask.texels)
+    {
+        if (ask.making) psmKeepMeanwhile(lines, self, dt, first);
         return;
+    }
     const world::smoke::Cells cells = { ask.texels, Vec3{ ask.low[0], ask.low[1], ask.low[2] }, 1.0f };
-    const float* const look = &psmDescriptor0<float>(descriptor, 0x13C);
     const float whole = psmScaleOf(self), push = born ? 100.0f : 6.0f * dt;
-    const Vec3 above = { source.x, source.y + 0.4f, source.z };                         // what bursts on a floor is as often as not a finger's breadth below it
+    const Vec3 above = { ask.inside[0], ask.inside[1], ask.inside[2] };
     for (unsigned int i = first; list[i]; ++i)
     {
         float* const at = list[i] + 18;
@@ -422,25 +495,24 @@ static void psmKeepIn(const EffectLines& lines, void* self, float dt, unsigned i
             for (int half = 0; half < 4 && world::smoke::parted(cells, above, Vec3{ at[0], at[1], at[2] }); ++half)
                 for (int axis = 0; axis < 3; ++axis) at[axis] = half < 3 ? 0.5f * (at[axis] + (&above.x)[axis]) : (&above.x)[axis];
         const Vec3 here = { at[0], at[1], at[2] };
-        const Vec3 next = { at[0] + speed[0] * dt, at[1] + speed[1] * dt, at[2] + speed[2] * dt };
+        const float time = born ? dt : dt + 0.011f;     // one step may be left from the picture before
+        const Vec3 next = { at[0] + speed[0] * time, at[1] + speed[1] * time, at[2] + speed[2] * time };
         if (world::smoke::parted(cells, here, next))
         {
             // Along the wall it goes on.
             for (int axis = 0; axis < 3; ++axis)
             {
                 Vec3 one = here;
-                (&one.x)[axis] += speed[axis] * dt;
+                (&one.x)[axis] += speed[axis] * time;
                 if (world::smoke::parted(cells, here, one)) speed[axis] *= -0.15f;
             }
-            const Vec3 again = { at[0] + speed[0] * dt, at[1] + speed[1] * dt, at[2] + speed[2] * dt };
+            const Vec3 again = { at[0] + speed[0] * time, at[1] + speed[1] * time, at[2] + speed[2] * time };
             if (world::smoke::parted(cells, here, again)) speed[0] = speed[1] = speed[2] = 0.0f;
         }
         // As large as it is now, without the curves. Its scale takes away what is too much.
         unsigned char* const particle = reinterpret_cast<unsigned char*>(list[i]);
         unsigned short& scale = *reinterpret_cast<unsigned short*>(particle + 0x92);
-        const float t = *reinterpret_cast<const float*>(particle + 0x24);
-        const float share = lines.sizePoints > 0 ? effectCurve(lines.sizeCurve, lines.sizePoints, t) : (std::min)(((look[24] * t + look[25]) * t + look[26]) * t + look[27], 1.0f);
-        const float size = share * look[3] + *reinterpret_cast<const float*>(particle + 0x28), wanted = size * whole;
+        const float size = psmPlainSize(lines, descriptor, particle), wanted = size * whole;
         if (!(wanted > 0.1f))
             continue;
         float low[3], high[3], most = wanted;

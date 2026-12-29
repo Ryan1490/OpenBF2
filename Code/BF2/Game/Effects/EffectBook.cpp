@@ -241,8 +241,17 @@ const Row kOurs[] = {
     { "chain", "fx.drive", Sprite, "what:one(count,size,opacity,speed,life) by:one(speed,height,wind,rain,wet,engine,heat,damage,ammo) from:number to:number least:number(0,20) most:number(0,20)", "", "", "+times `least` when that is `from` or less, times `most` when it is `to` or more: by the speed of the source in m/s, its height over the ground in metres, the wind in m/s, the rain or the wet of the ground from 0 to 1" },
     { "chain", "fx.trail", Mesh, "system:thing", "", "", "each piece leaves this SpriteParticleSystem behind it on its way, by its fx.perMetre: debris that smokes" },
     { "chain", "tracer.effect", Round, "effect:effect", "", "", "this effect flies with each tracer, beside its mesh, or alone when the round has no tracerTemplate: light, sparks, smoke. The z axis is the way it flies" },
-    { "chain", "tracer.visibleFrom", Round, "metres:number(0,2000)", "0", "m", "nearer to the muzzle than that nothing of the tracer is seen" },
-    { "chain", "tracer.burn", Round, "seconds:number(0,60)", "0", "s", "after that it goes out; 0: never" },
+    { "chain", "tracer.visibleFrom", Round | ItsTracer, "metres:number(0,2000)", "0", "m", "nearer to the muzzle than that nothing of the tracer is seen" },
+    { "chain", "tracer.burn", Round | ItsTracer, "seconds:number(0,60)", "0", "s", "after that it goes out; 0: never" },
+    { "look", "tracer.color", Round | ItsTracer, "colour:colour [bright:number(0.05,20)]", "", "", "the tracer is a line of light in this colour and no longer its mesh, for every round that names this tracerTemplate, or for this round alone: hot in the middle, with a halo, from the muzzle to where it strikes" },
+    { "look", "tracer.width", Round | ItsTracer, "centimetres:number(0.1,200)", "7", "cm", "of a tracer with tracer.color: how thick what burns is, for a round with tracerSizeModifier 1. That line makes it thinner or thicker, and with it its glow and how far it lights. Far away it is never thinner than a point of the picture" },
+    { "look", "tracer.length", Round | ItsTracer, "seconds:number(0.001,0.5)", "0.02", "s", "of a tracer with tracer.color: it is as long as the way that it flies in this time" },
+    { "look", "tracer.halo", Round | ItsTracer, "times:number(1,60) [bright:number(0,4)]", "13 0.8", "", "of a tracer with tracer.color: how many times as wide as what burns, and how bright" },
+    { "look", "tracer.glow", Round | ItsTracer, "strength:number(0,6) [size:number(0.2,4)]", "1 1", "", "of a tracer with tracer.color: its light spills over whatever is about it in the picture, as in an eye or a lens; how strongly, how far. Direct3D 11 and 12" },
+    { "look", "tracer.light", Round | ItsTracer, "metres:number(0,40) [bright:number(0,20)]", "0 1", "m", "#of a tracer with tracer.color: it lights what it flies past, as far as this and as brightly: at night, and hardly by day. With openbf2.lamps.many" },
+    { "look", "tracer.smoke", Round | ItsTracer, "seconds:number(0,10) [covers:number(0,1)] [metres:number(0.02,3)]", "0 0.4 0.35", "s", "of a tracer with tracer.color: a thread of smoke behind it, all the way from the muzzle, that hangs there so long, gets wide and thins out" },
+    { "look", "tracer.flicker", Round | ItsTracer, "part:number(0,1)", "0.15", "", "of a tracer with tracer.color: how unsteady it burns" },
+    { "look", "tracer.glance", Round | ItsTracer, "chance:number(0,1) [angle:number(0,90)] [speed:number(0.05,1)] [seconds:number(0.1,5)]", "0 20 0.4 0.9", "", "of a tracer with tracer.color: it glances off what it strikes flatter than that angle, with that chance and that part of its speed, falls and goes out" },
     { "chain", "tracer.ricochet", Round, "chance:number(0,1) effect:effect [angle:number(0,90)]", "", "", "a tracer that strikes flatter than that angle, 20 degrees, begins this effect there with that chance; its y axis is the way that it glances off" },
     { "chain", "fx.on", Sprite | Mesh, "when:one(birth,hit,death) effect:effect [chance:number(0,1)] [many:number(0,60)]", "", "", "+another effect begins there: when one is born, touches the ground or is gone; with that chance, and no more than so many a second" },
 };
@@ -403,7 +412,7 @@ unsigned kindOf(const std::string& className)
     static const struct { const char* name; unsigned of; } kClasses[] = {
         { "spriteparticlesystem", Sprite }, { "nonscreenalignedparticlesystem", Flat }, { "trailsystem", Trail }, { "meshparticlesystem", Mesh }, { "particlesystememitter", Sources },
         { "effectbundle", Bundle }, { "wheeleffectbundle", Bundle }, { "airdrafteffectbundle", Bundle }, { "lightsource", Light }, { "decal", Mark },
-        { "genericfirearm", Weapon }, { "genericprojectile", Round } };
+        { "genericfirearm", Weapon }, { "genericprojectile", Round }, { "particle", ItsTracer } };
     const std::string wanted = lower(className);
     for (const auto& one : kClasses)
         if (wanted == one.name)

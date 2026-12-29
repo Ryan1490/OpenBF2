@@ -6,6 +6,8 @@
 #include "CardParticles.h"
 
 #include "../HemiMapManager/HemiMapManager.h"
+#include "../Lamps/CardText.h"
+#include "../Lamps/LevelTree.h"
 #include "../XpLightManager.h"
 #include "../../Core/DepthMode.h"
 #include "../../Platform/Gfx11/CardPrograms.h"
@@ -50,7 +52,7 @@ namespace {
 const unsigned int kRoom = 1u << 18;        // particles in all, 16 MB of the graphics card
 const unsigned int kMostRoom = 1u << 15;    // of one template
 const unsigned int kMostMade = 1000;        // of one template in one picture; openbf2_cardparticles.hlsl, MADE
-const char kProgram[] = "shaders/openbf2_cardparticles.hlsl";
+const char kProgram[] = "openbf2_cardparticles.hlsl";
 
 struct Particle { float place[4], speed[4], turn[4], rest[4]; };
 static_assert(sizeof(Particle) == 64 && sizeof(Made) == sizeof(Particle), "both as openbf2_cardparticles.hlsl has them");
@@ -59,7 +61,8 @@ static_assert(sizeof(Particle) == 64 && sizeof(Made) == sizeof(Particle), "both 
 struct Run
 {
     float view[16], eye[4], rays[3][4], depth[4], pull[4], pullOver[4], airOver[4], round[4], bounce[4], wind[4], source[4], more[4], apart[4];
-    unsigned int place[4], born[4];
+    unsigned int place[4], born[4], level[4];
+    float off[4];
 };
 
 struct Batch { unsigned int many; double gone; };       // born together, and when the last of them is
@@ -150,14 +153,12 @@ bool make()
 {
     if (g_state.particles)
         return true;
-    ::renddx9abi::EngineFileData file = ::renddx9abi::readEngineFile(kProgram);
-    if (!file.ok())
+    const std::string text = lamps::cardText(kProgram);
+    if (text.empty())
     {
-        fail("shaders/openbf2_cardparticles.hlsl is missing");
+        fail("shaders/openbf2_cardparticles.hlsl or openbf2_lamptrace.hlsl is missing");
         return false;
     }
-    const std::string text(reinterpret_cast<const char*>(file.data), file.size);
-    ::renddx9abi::freeEngineFile(file);
     std::string error;
     g_state.program = bf2gfx11::makeProgram(device(), text, error);
     if (!g_state.program)
@@ -255,13 +256,20 @@ void move(const dx9rend::scenedepth::Frame* frame, dx9rend::IRenderView* view, f
             run.born[1] = std::max(made, 1u);
             run.born[2] = ++g_state.runs;
             run.born[3] = one.kind.kept ? 1u : 0u;
+            run.level[0] = kind.walled && lamps::leveltree::covers(one.source) ? lamps::leveltree::nodeCount() : 0u;
+            run.level[1] = run.level[2] = run.level[3] = 0u;
+            float way[3] = { 0.0f, 0.0f, 0.0f };
+            for (unsigned int m = 0; m < made; ++m)
+                for (int k = 0; k < 3; ++k) way[k] += one.made[m].speed[k];
+            const float whole = std::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]), share = whole > 0.01f ? 0.3f / whole : 0.0f;
+            copy4(run.off, way[0] * share, share > 0.0f ? way[1] * share : 0.3f, way[2] * share, 0.0f);
             constants.resize(sizeof(Run) + made * sizeof(Made));
             std::memcpy(&constants[0], &run, sizeof(Run));
             if (made)
                 std::memcpy(&constants[sizeof(Run)], &one.made[0], made * sizeof(Made));
-            IDirect3DVertexBuffer9* const writes[2] = { g_state.particles, 0 };
+            IDirect3DVertexBuffer9* const writes[3] = { g_state.particles, run.level[0] ? lamps::leveltree::nodes() : 0, run.level[0] ? lamps::leveltree::faces() : 0 };
             IDirect3DBaseTexture9* const reads[4] = { frame ? frame->depth : 0, 0, 0, 0 };
-            bf2gfx11::runProgram(device(), *g_state.program, writes, reads, &constants[0], static_cast<unsigned int>(constants.size()), (one.many + 63) / 64);
+            bf2gfx11::runProgram(device(), *g_state.program, writes, 3u, reads, &constants[0], static_cast<unsigned int>(constants.size()), (one.many + 63) / 64);
         }
         one.made.clear();
         one.born = 0;
@@ -380,6 +388,15 @@ void take(unsigned int id, const Vec3& source, const Vec3& wind, const Made* mad
     one.made.insert(one.made.end(), made, made + count);
     const float times = std::max(one.kind.times * share, 1.0f) - (one.kind.kept ? 1.0f : 0.0f);
     one.born += static_cast<unsigned int>(static_cast<float>(count) * times + 0.5f);
+}
+
+bool strikesWalls()
+{
+    if (!g_state.able || g_state.failed)
+        return false;
+    for (std::map<unsigned int, Effect>::const_iterator i = g_state.effects.begin(); i != g_state.effects.end(); ++i)
+        if (i->second.kind.walled) return true;
+    return false;
 }
 
 void forget()

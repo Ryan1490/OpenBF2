@@ -14,6 +14,15 @@ struct Plane3;
 namespace geom { class IParticleSystemInstance; }
 namespace world {
 class EffectBundleTemplate;
+#if !DEDICATED
+// [CHOSEN, not recovered] docs/retail-fixes.md, "The flash comes after its shot". As long as there is one of these, whatever effect starts goes with a shot.
+struct WithShot
+{
+    WithShot() { ++now(); }
+    ~WithShot() { --now(); }
+    static int& now() { static int count = 0; return count; }
+};
+#endif
 extern bool g_effectsDisabled; // ; enableParticles is its inverse.
 
 class EffectBundle : public Bundle, public ISoundNode, public IEffectController

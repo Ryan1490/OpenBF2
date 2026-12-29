@@ -175,7 +175,8 @@ static void psmGroupByTexture(unsigned char* renderer, unsigned char** farthest,
     {
         if (i + 4 < count) psmParticleSoon(farthest[-static_cast<int>(i) - 4]);
         unsigned char* const particle = *(farthest - i);
-        const PsmOwnLook* const own = g_psmOwn[psmDrawField<unsigned short>(particle, 4) & 0x7FFu];
+        const unsigned int id = psmDrawField<unsigned short>(particle, 4) & 0x7FFu;
+        const PsmOwnLook* const own = g_psmOwn[id] || !g_psmShineCount ? g_psmOwn[id] : psmLamplitOf(id, &psmDrawField<float>(particle, 0x18));
         void* const texture = own ? const_cast<PsmOwnLook*>(own) : psmRecordPointer<void*>(particle, 0);
         const PsmGridBox box = psmParticleBox(renderer, particle,
             reinterpret_cast<const float*>(parameters + 112u * mapping[psmDrawField<unsigned short>(particle, 4)]));
@@ -218,6 +219,7 @@ static bool psmDrawSortedParticlesFast(unsigned char* renderer)
     const int startIndex = psmSpriteField<int>(renderer, 4);
     unsigned char** const farthest = psmSpriteField<unsigned char**>(renderer, 0x18) + startIndex;
     const unsigned int count = remaining;
+    psmLampsOfPass();
     psmParticleBlend(psmDrawField<unsigned short>(*farthest, 0x90) != 0);
     void* const effect = psmSpriteField<void*>(renderer, 0x1DD0);
     void* const buffer = psmSpriteField<void*>(renderer, 0x1DCC);

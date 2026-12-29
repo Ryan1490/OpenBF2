@@ -22,7 +22,7 @@ struct Kind
     float wind;                         // how much of it
     float turbulence, eddy;
     float vortex, vortexRadius;
-    bool  bounces;
+    bool  bounces, walled;              // off the ground and whatever one sees; the walls of the level stop it
     float normal, along, rest;
     float life;                         // the longest that one flies, seconds
     float moreSize, moreLight, moreSpin;
@@ -65,6 +65,7 @@ enum Part { Solid, Bright };
 void draw(Part part);                   // of the view that the scene is drawn with; the first of a picture moves them as well
 unsigned int alive();
 bool solids();                          // some of them hide what is behind them
+bool strikesWalls();                    // some of them bounce: they need the walls of the level (Geom/Lamps/LevelTree.h)
 
 void releaseDeviceObjects();
 
