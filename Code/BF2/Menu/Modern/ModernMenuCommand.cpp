@@ -2041,7 +2041,7 @@ void CommandPage::fillRoles()
 bool CommandPage::goalOf(const CommandSquad& squad, double& x, double& z, std::string& icon) const
 {
     static const char* const kOfOrder[] = { "go", "attack", "defend", "repair", "destroy", "destroy", "attack" };           // 4 to 10
-    static const std::pair<const char*, const char*> kOfJob[] = { { "move", "go" }, { "take", "attack" }, { "hold", "defend" }, { "destroy", "destroy" }, { "repair", "repair" },
+    static const std::pair<const char*, const char*> kOfJob[] = { { "move", "go" }, { "take", "attack" }, { "hold", "defend" }, { "cover", "defend" }, { "board", "go" }, { "destroy", "destroy" }, { "repair", "repair" },
                                                                   { "transport", "vehicle" }, { "follow", "follow" } };
     if (squad.duty.kind >= 4 && squad.duty.kind <= 10)
     {

@@ -52,6 +52,7 @@ struct RideFacts
     bool clears = false;                    // it goes to what stops the way up, or is at it
     bool lifts = false;                     // it goes to a human who has asked to be picked up
     bool told = false;                      // a human tells it to go
+    bool waits = false;                     // his leader has sent him into it, and says next where it goes
 };
 
 struct RideRules
@@ -112,6 +113,8 @@ inline bool advance(const RideFacts& in, const RideRules& rules, RideMind& mind)
             mind.came = in.time;
         if (!in.pressed)
             mind.calm = in.time;
+        if (in.waits)
+            return false;
         if (in.told)
         {
             enterPhase(mind, RideRoll, in.time, "told to go");

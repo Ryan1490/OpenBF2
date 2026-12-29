@@ -228,6 +228,7 @@ struct Mind
     bool lookNow = false;                   // he aims, or his way asks for it: as told, and at once
     unsigned int tank = kNobody;            // the nearest one he knows of, and whether its gun is on him
     float tankAway = 1000.0f, tankReach = 0.0f;                 // metres to it, and how far his launcher goes
+    bool hurry = false;                                         // he is to be there at once, whoever shoots (docs/squads.md, "Orders")
     bool tankAims = false;
     double tankOut = 0.0;                   // when he comes out from behind his cover for it
     float blindFaces = 0.0f;                // where he looked when it came
@@ -1673,13 +1674,13 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         // Whoever turns his back on a man who sees him gets shot: then only under heavy fire.
         choices.add(ActRefuge, LevelSurvive, curve(pressure, canFire ? nerve + 0.25f : nerve, canFire ? 1.1f : 0.95f),
                     "under fire in the open");
-    if (exposed && going && !close && pressure > nerve + 0.25f && flat(mind.place.at, standsAt(own)) > 12.0f)
+    if (exposed && going && !task.hurry && !close && pressure > nerve + 0.25f && flat(mind.place.at, standsAt(own)) > 12.0f)
         choices.add(ActRefuge, LevelSurvive, curve(pressure, nerve, 0.95f), "under fire on the way, the place is far");
     // Only lying hides him here: he does not wait for them to come round, he crawls to where he can kneel.
     const bool flatOnly = mind.hidden.prone && !mind.hidden.crouched && !mind.hidden.standing && !mind.behind && !swims(own);
     if (flatOnly && !onWay && !hunted && !fleeing && mind.act == ActDuck && time - mind.since > 2.0 && pressure > 0.3f)
         choices.add(ActRefuge, LevelSurvive, std::max(pressure, 0.6f) + 0.1f, "crawls out of their fire");
-    if (low && !runs && pressure > ducksFrom(nerve, mind.act == ActDuck) && ducksOnWay(onWay ? flat(mind.place.at, standsAt(own)) : -1.0f)
+    if (low && !runs && !(task.hurry && going) && pressure > ducksFrom(nerve, mind.act == ActDuck) && ducksOnWay(onWay ? flat(mind.place.at, standsAt(own)) : -1.0f)
         && !(flatOnly && onWay && flat(mind.place.at, standsAt(own)) < 13.0f))
         choices.add(ActDuck, LevelSurvive, pressure, "too much fire");
     else if (exposed && !going && pressure > nerve + 0.15f
@@ -1699,7 +1700,7 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         choices.add(strikes ? ActFire : ActDuck, LevelTask, 0.85f, strikes ? "a launcher for the tank" : "a tank is about",
                     strikes ? fire : -1);
     // On his way: a few shots at whoever shows himself, unless he is under heavy fire, then on.
-    const bool stops = canFire && going && !(task.nest && prey.away > 30.0f && pressure < 0.15f) && prey.away < stopsWithin(t.Fight_stop, prey.soldier ? prey.best : 0.0f) && pressure < nerve + 0.2f;
+    const bool stops = canFire && going && !task.hurry && !(task.nest && prey.away > 30.0f && pressure < 0.15f) && prey.away < stopsWithin(t.Fight_stop, prey.soldier ? prey.best : 0.0f) && pressure < nerve + 0.2f;
     if (canFire && !(task.nest && going && !stops))
         choices.add(ActFire, LevelTask, stops ? 0.86f : 0.68f + 0.04f * person.drive,
                     stops ? "a few shots on the way" : "an enemy in sight", fire);
@@ -1716,7 +1717,7 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
     {
         if (going)
             choices.add(ActGo, LevelTask,
-                        (task.kind == TaskBound || task.kind == TaskTravel || mind.hunt.on ? 0.8f : task.kind == TaskWork ? 0.87f : exposed ? 0.78f : 0.6f)
+                        (task.hurry ? 0.95f : task.kind == TaskBound || task.kind == TaskTravel || mind.hunt.on ? 0.8f : task.kind == TaskWork ? 0.87f : exposed ? 0.78f : 0.6f)
                             * (0.9f + 0.1f * person.discipline),
                         mind.placeWhy);
         if (task.kind == TaskWork && isAtWork(bot) && !going)
@@ -1996,6 +1997,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     const SquadPlan& squad = squadPlan(bot, own);
     const Task task = taskOf(bot);
     const bool placed = isPlaced(task);
+    mind.hurry = task.hurry;
 
     follow(bot, own, mind, task, time);
     settleBehind(bot, own, mind, task, pressure, time);
@@ -2069,7 +2071,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
         if (huntEnds(bot, mind.hunt, mind.arrived, sees, mind.refuge || (mind.placeTask != task.id && !mind.hunt.tank)))
             mind.placeTask = -1;            // back to where his task has him
     }
-    else if ((task.kind == TaskHold || task.kind == TaskCapture) && !task.nest && mind.hasPlace && !mind.refuge && !mind.afterBoat
+    else if ((task.kind == TaskHold || task.kind == TaskCapture) && !task.nest && squad.told != MissionWatch && mind.hasPlace && !mind.refuge && !mind.afterBoat
              && mind.placeTask == task.id && mind.hunter == kNobody && mind.sawAt < 0.0f && time > mind.suppressUntil)
     {
         const bool takes = task.kind == TaskCapture && squad.flag;
@@ -2118,13 +2120,14 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
         && mind.sawAt < 0.0f && pressure < 0.35f && mind.hunter == kNobody && !swims(own) && time > mind.roomAt && !hasGearJob(bot) && !coverBusy())
     {
         RoomWish wish;
+        const bool covers = squad.told == MissionWatch;         // his post, and not the place that he covers
         wish.look = mind.threats.empty() ? task.look : mind.threats[0].place;
         // Only who holds a place or takes a flag is bound to it; on his way he uses the house he is in.
         if ((task.kind == TaskHold || task.kind == TaskCapture) && task.radius > 1.0f)
         {
             const bool takes = task.kind == TaskCapture && squad.flag;
-            wish.centre = takes ? squad.pole : squad.objective;
-            wish.within = takes ? task.radius : std::max(task.radius, 32.0f);       // the houses about it are his ground as well
+            wish.centre = takes ? squad.pole : covers ? task.place : squad.objective;
+            wish.within = takes || covers ? task.radius : std::max(task.radius, 32.0f);       // the houses about it are his ground as well
         }
         RoomPost post;
         const RoomAnswer answer = findPost(bot, own, wish, time, post);
@@ -2448,7 +2451,7 @@ bool drives(Bot* bot, bool& sprint)
     const Vec3 to = mind->walks ? mind->to : bot->getBotNavigation()->getGoal();
     const bool may = (mind->act != ActFire || mind->prey.byHand) && (mind->walks || ledByPlan(*mind)) && mind->pose != Crouching
                      && mind->pose != Prone && mind->act != ActBlind && !mind->behind;
-    const bool pressed = !mind->threats.empty() && !mind->hidden.standing;
+    const bool pressed = mind->hurry || (!mind->threats.empty() && !mind->hidden.standing);
     PaceRules rules;
     rules.least = tuning().Pace_least;
     rules.reserve = tuning().Pace_reserve;

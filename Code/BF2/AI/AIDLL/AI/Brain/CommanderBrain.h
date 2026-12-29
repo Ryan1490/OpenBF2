@@ -57,6 +57,7 @@ bool keepsOff(Bot* bot, Information* vehicle);
 bool leavesPost(Bot* bot);
 // A bot who is to ride with his leader: into a seat beside him, or into something close to him that has room.
 bool mountTask(BotMain* bot, Task& task);
+unsigned int boardsWhich(Bot* bot);         // the vehicle that his leader has sent him into, by its handle; kNobody: none
 
 // aiSettings.command <player | -side> <words of an order>, see CommandLink.h.
 std::string commandLine(int who, const std::string& line);

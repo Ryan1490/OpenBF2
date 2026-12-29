@@ -171,10 +171,103 @@ static void endings()
     follow.noWay = true;
     CHECK(says(judge(follow), OutcomeAbandoned, "place"));
     MissionFacts go;
-    go.kind = MissionTake;                                  // a mere place
+    go.kind = MissionTake;                                  // a mere place: they clear it, and hold it for a while
     go.men = 1;
     go.there = 0.0;
+    CHECK(judge(go).outcome == OutcomeGoing);
+    go.there = 44.0;
+    go.quiet = 200.0;
+    CHECK(judge(go).outcome == OutcomeGoing);
+    go.there = 46.0;
     CHECK(says(judge(go), OutcomeDone, "there"));
+    go.quiet = 10.0;                                        // somebody was there ten seconds ago
+    CHECK(judge(go).outcome == OutcomeGoing);
+    go.there = 181.0;                                       // but not for ever: four times that
+    CHECK(says(judge(go), OutcomeDone, "there"));
+}
+
+// What only a player says to his bots: docs/squads.md, "Orders".
+static void leaders()
+{
+    MissionFacts rush;
+    rush.kind = MissionRush;
+    rush.rank = RankLeader;
+    rush.men = 3;
+    rush.contact = true;
+    CHECK(judge(rush).outcome == OutcomeEngaged);           // they are shot at, and go on
+    rush.there = 20.0;
+    CHECK(judge(rush).outcome == OutcomeEngaged);
+    rush.there = 31.0;
+    CHECK(says(judge(rush), OutcomeDone, "there"));         // whoever is around: they are free again
+    rush.stays = 90.0;                                      // as the mod wants it
+    CHECK(judge(rush).outcome == OutcomeEngaged);
+    MissionFacts watch;
+    watch.kind = MissionWatch;
+    watch.rank = RankLeader;
+    watch.men = 3;
+    watch.there = 100.0;
+    watch.quiet = 20.0;
+    CHECK(judge(watch).outcome == OutcomeGoing);
+    watch.quiet = watch.there = watch.holds + 1.0;
+    CHECK(says(judge(watch), OutcomeDone, "quiet"));
+    MissionFacts board;
+    board.kind = MissionBoard;
+    board.rank = RankStance;
+    board.men = 1;
+    CHECK(judge(board).outcome == OutcomeGoing);
+    board.there = 500.0;
+    CHECK(judge(board).outcome == OutcomeGoing);            // he sits in it, and waits for what is next
+    board.there = -1.0;
+    board.lost = true;
+    CHECK(says(judge(board), OutcomeAbandoned, "taken"));   // somebody else has it, or it burns
+    MissionFacts hunt;
+    hunt.kind = MissionHunt;
+    hunt.rank = RankLeader;
+    hunt.men = 3;
+    hunt.there = 500.0;
+    CHECK(judge(hunt).outcome == OutcomeGoing);
+    hunt.gone = true;
+    CHECK(says(judge(hunt), OutcomeDone, "destroyed"));
+    hunt.gone = false;
+    hunt.lost = true;
+    CHECK(says(judge(hunt), OutcomeAbandoned, "lost"));     // nobody has seen it for a minute
+}
+
+// Where one stands who is to cover a place: not in it, and with it in sight.
+static void posts()
+{
+    WatchFacts in;
+    in.away = 40.0f;
+    in.sees = true;
+    in.walk = 20.0f;
+    const float good = watchWorth(in);
+    CHECK(good > 0.3f);
+    in.sees = false;
+    CHECK(watchWorth(in) == 0.0f);
+    in.sees = true;
+    in.away = 12.0f;
+    CHECK(watchWorth(in) == 0.0f);
+    in.away = 70.0f;
+    CHECK(watchWorth(in) == 0.0f);
+    in.farthest = 100.0f;
+    CHECK(watchWorth(in) > 0.0f);
+    in.farthest = 60.0f;
+    in.away = 40.0f;
+    in.up = 5.0f;
+    CHECK(watchWorth(in) > good);                            // from above
+    in.up = 0.0f;
+    in.walk = 150.0f;
+    CHECK(watchWorth(in) < good);
+    in.walk = 20.0f;
+    in.mate = 3.0f;
+    CHECK(watchWorth(in) < 0.6f * good);                     // not beside one another
+    in.mate = 100.0f;
+    in.crosses = true;
+    CHECK(watchWorth(in) < 0.5f * good);                     // nor on the far side, through the place itself
+    // Before what they are to destroy they stop: so far from it that they are not run over.
+    const Vec3 tank = {100.0f, 5.0f, 0.0f}, from = {0.0f, 0.0f, 0.0f}, close = {90.0f, 0.0f, 0.0f};
+    CHECK(std::fabs(standOff(from, tank, 40.0f).x - 60.0f) < 0.01f);
+    CHECK(std::fabs(standOff(close, tank, 40.0f).x - 90.0f) < 0.01f);
 }
 
 // A squad that a player leads: the order lies with him until he has said yes or no.
@@ -412,7 +505,7 @@ static void orders()
 {
     using namespace command;
     static const char* const good[] = {"bot 217 take 120.5/153.2/-26.7", "bot 217 repair 4012", "bot 217 none", "bot 3 follow", "squad 4 hold 1.0/2.0/3.0",
-                                       "stance all regroup", "stance 217 hold", "role 217 4", "role 217 free", "role all 0", "advice 12 yes", "advice 12 no",
+                                       "stance all regroup", "stance 217 hold", "stance all mount", "stance 217 mount 10.0/20.0/-30.0", "role 217 4", "role 217 free", "role all 0", "advice 12 yes", "advice 12 no",
                                        "first satellite", "keep 217 yes", "keep all no", "asset artillery 1.0/2.0/3.0", "asset scan",
                                       "asset tomahawk 1.0/2.0/3.0", "asset tomahawk 1.0/2.0/3.0 1,0,2", "asset scan 2", "asset drone 1.0/2.0/3.0 0",
                                       "asset jammer s3", "asset jammer s3 1,0,2", "asset jammercontrolobject 1.0/2.0/3.0", "asset paradropcontrolobject 1.0/2.0/3.0 s3 1,0", "asset paradrop 1.0/2.0/3.0 s3", "asset paradrop 1.0/2.0/3.0 s3 1,0",
@@ -427,7 +520,7 @@ static void orders()
         CHECK(order(write(one).c_str(), again) && write(again) == write(one) && write(one) == good[i]);
     }
     static const char* const bad[] = {"", "bot", "bot 217", "bot 217 take", "bot -4 take 1/2/3", "bot x take 1/2/3", "bot 217 take 1/2", "bot 217 take 1/2/3/4",
-                                      "bot 217 take nan/2/3", "bot 217 take 1e9/2/3", "bot 217 fly 1/2/3", "bot 217 take 70000", "stance 217 dance", "role 217 7",
+                                      "bot 217 take nan/2/3", "bot 217 take 1e9/2/3", "bot 217 fly 1/2/3", "bot 217 take 70000", "bot 217 cover 1/2/3", "squad 4 board 1/2/3", "stance 217 dance", "stance 217 hold 1/2/3", "stance all mount here", "role 217 7",
                                       "role 217 -1", "advice x yes", "advice 3 maybe", "first moon", "asset artillery", "asset Bomb! 1/2/3", "asset bomb", "asset bomb 1", "asset bomb 1/2/3 ,", "asset bomb 1/2/3 1,x", "asset bomb 1/2/3 1000", "asset bomb 1/2/3 1,1,1,1,1,1,1", "asset bomb 1/2/3 -2", "asset bomb 1/2/3 h360", "asset bomb h20 1/2/3", "asset bomb 1/2/3 hx", "asset bomb 1/2/3 h20 h30",
                                      "asset aname_that_is_far_too_long_even_for_a_template 1/2/3", "keep 1 perhaps", "lines 1 2 3", "asset jammer s0", "asset jammer s12 1", "asset jammer x3", "asset paradrop 1/2/3 s0", "asset paradrop s3 s4", "asset paradrop s3 1/2/3",
                                       "asset vehicle v=ustnk_m1a2", "asset vehicle 1/2/3 v=", "asset vehicle 1/2/3 v=a/b", "asset drone 1/2/3 v=ustnk_m1a2", "wish a/b", "wish",
@@ -644,6 +737,8 @@ int main()
     round();
     plans();
     endings();
+    leaders();
+    posts();
     offers();
     strikes();
     rides();

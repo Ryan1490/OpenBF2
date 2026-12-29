@@ -466,8 +466,12 @@ namespace orders = dice::hfe::orders;
 
 Rml::String pictureOf(const std::string& name) { return "image( \"images/order_" + name + ".png\" contain center center )"; }
 std::string clock(int seconds) { return std::to_string(seconds / 60) + (seconds % 60 < 10 ? ":0" : ":") + std::to_string(seconds % 60); }
-// These are about him, or about what each of them does where he stands: no place on the map is asked for.
-bool needsPlace(orders::Deed deed) { return deed == orders::Attack || deed == orders::Cover || deed == orders::Go || deed == orders::Destroy; }
+// The others are about him, or about what each of them does where he stands: no place on the map is asked for. On foot he points at the vehicle that they are to take;
+// from the one he sits in he means that one, and the menu of the right button has the others.
+bool needsPlace(orders::Deed deed, bool aboard)
+{
+    return deed == orders::Attack || deed == orders::Cover || deed == orders::Go || deed == orders::Destroy || (deed == orders::Mount && !aboard);
+}
 
 } // anonymous namespace
 
@@ -533,7 +537,7 @@ void SquadPage::fillOrders()
     const double wide = asked && asked->placed ? m_asking.wide(*asked, cone) : 0.0;
     m_card.aims(wide, false);                   // the commander turns a cone; here it is how far it goes
     const bool said = !m_said.empty() && m_at - m_sent < contents().number("command.saidSeconds") && m_at >= m_sent;
-    put(m_orderHint, !may ? Rml::String(m_text("squad.orderAlive")) : m_arms ? Rml::String(m_text("command.press")) : said ? m_said : Rml::String(m_text("squad.orderHint")), "squadOrderHint");
+    put(m_orderHint, !may ? Rml::String(m_text("squad.orderAlive")) : m_arms ? Rml::String(m_text(m_order == orders::Mount ? "squad.pressRide" : "command.press")) : said ? m_said : Rml::String(m_text("squad.orderHint")), "squadOrderHint");
     if (m_menu.isOpen())
         m_menu.fill(std::string(), who, deeds, chief ? withWord(m_text("squad.askChief"), m_spawn.commander) : m_text("squad.noChief"), asks);
     if (!same(m_whom, who))
@@ -572,7 +576,7 @@ void SquadPage::orderAt(int deed)
         return;
     m_game.say("order");
     m_ask = -1;
-    if (needsPlace(static_cast<orders::Deed>(deed)))
+    if (needsPlace(static_cast<orders::Deed>(deed), !m_now.self.vehicle.empty()))
         m_order = m_order == deed ? -1 : deed;
     else
     {
@@ -626,7 +630,7 @@ void SquadPage::send(int deed, int means, double x, double z)
     if (!m_game.squadOrder(deed, means, x, z, std::vector<int>(m_to.begin(), m_to.end())))
         return;
     const std::string what = m_text(std::string("order.") + (means >= 0 ? orders::nameOf(static_cast<orders::Means>(means)) : orders::nameOf(static_cast<orders::Deed>(deed))));
-    const bool there = means >= 0 || needsPlace(static_cast<orders::Deed>(deed));
+    const bool there = means >= 0 || (deed != orders::Mount && needsPlace(static_cast<orders::Deed>(deed), false));
     m_said = joined(withWord(m_text(means >= 0 ? "squad.asked2" : "squad.sent"), what), there ? placeAt(x, z) : std::string());
     m_sent = m_at;
     m_next = 0.0;
@@ -941,6 +945,8 @@ void SquadPage::fillMap()
         one.lit = m_lists && one.squad && m_open.count(one.squad) != 0;
         if (one.squad)
             one.colour = Card::squadColour(one.squad, m_now.number);
+        if (one.kind == CardPerson::Empty && m_order == orders::Mount)
+            one.lit = !one.fixed;
     }
     people.insert(people.end(), side.begin(), side.end());
     people.insert(people.end(), m_spawn.falls.begin(), m_spawn.falls.end());

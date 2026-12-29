@@ -128,6 +128,12 @@ void orders()
     check(acts.size() == 2 && acts[0].kind == Act::Bot && acts[0].who == 217 && acts[1].who == 219 && acts[0].job == command::JobHold, "two soldiers alone: the others go on");
     acts = actsOf(Leader, Follow, at(Aim::Nothing), none, none);
     check(acts.size() == 2 && acts[0].job == command::StanceFollow && acts[1].order == OrderMove && acts[1].where == Act::AtHimself, "to follow him needs no place; the players see where he is");
+    acts = actsOf(Leader, Mount, at(Aim::Machine, 1, 77), none, none);
+    check(acts.size() == 2 && acts[0].kind == Act::Stance && acts[0].who == -1 && acts[0].job == command::StanceMount && acts[0].where == Act::There && acts[1].where == Act::There,
+          "into the vehicle that he looks at");
+    check(actsOf(Leader, Mount, at(Aim::Machine, 0, 77), two, none)[1].where == Act::There, "also two of them, and one that is nobody's");
+    check(actsOf(Leader, Mount, at(Aim::Machine, 2, 77), none, none)[0].where == Act::Nowhere && actsOf(Leader, Mount, at(Aim::Ground), none, none)[0].where == Act::Nowhere,
+          "into his own when he looks at nothing that they could take");
     acts = actsOf(Leader, Regroup, at(Aim::Ground), two, none);
     check(acts.size() == 2 && acts[0].kind == Act::Stance && acts[0].job == command::StanceRegroup && acts[0].where == Act::Nowhere, "nor for two of them");
     check(actsOf(Leader, Destroy, at(Aim::Machine, 2, 77), none, none).back().order == OrderDestroy, "a tank of theirs");
