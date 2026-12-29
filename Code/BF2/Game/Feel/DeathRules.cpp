@@ -222,8 +222,7 @@ void LastView::begins(const Moment& now)
     m_at = 0.0f;
     m_eyes = m_view.turn;
     m_head = now.head.turn;
-    m_held = heldOf(m_view.turn);
-    m_roll = m_unrolled = m_held.roll;
+    m_held = m_goes = heldOf(m_view.turn);
     m_high = now.head.at.y;
     m_speed = m_fastest = m_thud = m_rests = 0.0f;
     m_landed = -1.0f;
@@ -235,6 +234,24 @@ void LastView::begins(const Moment& now)
     m_strength = within(now.strength, 0.0f, 1.0f);
 }
 
+// His body has turned by so much since the last picture. It is added up from one to the next: as a share of how it has turned since he fell,
+// the view would spring to the other side once an explosion turns him over by more than half.
+void LastView::turns(Turn by, float share)
+{
+    if (by.w < 0.0f)
+        by = Turn{ -by.x, -by.y, -by.z, -by.w };
+    const float size = std::sqrt(by.x * by.x + by.y * by.y + by.z * by.z);
+    if (size < 1.0e-6f)
+        return;
+    const float part = share * 2.0f * std::atan2(size, by.w) * kDegree / size;
+    const Point around = { by.x * part, by.y * part, by.z * part }, ahead = mapviews::directionOf(m_goes.yaw, m_goes.pitch);
+    const float steep = m_goes.pitch / kDegree;
+    const float yaw = dot(around, levelUp(m_goes.yaw, m_goes.pitch)) / (std::max)(0.5f, std::cos(steep));
+    m_goes.roll += dot(around, ahead) - yaw * std::sin(steep);
+    m_goes.pitch = within(m_goes.pitch - dot(around, levelRight(m_goes.yaw)), -70.0f, 70.0f);
+    m_goes.yaw = wrapped(m_goes.yaw + yaw);
+}
+
 void LastView::lies(const Moment& now, const Fall& fall, Manner manner, const Eye& eye, float seconds)
 {
     const bool  whole = manner == Manner::Whole, still = manner == Manner::Still;
@@ -243,10 +260,10 @@ void LastView::lies(const Moment& now, const Fall& fall, Manner manner, const Ey
 
     // His head: how it turns since he fell, as much of that as the mod wants and nobody gets sick of.
     const float share = still ? 0.0f : (m_cause == Cause::Blast ? fall.blast : fall.fall) * (whole ? 1.0f : 0.5f) * (water ? 0.4f : 1.0f);
-    Held        seen = heldOf(between(m_eyes, times(times(head.turn, back(m_head)), m_eyes), share));
-    m_unrolled += wrapped(seen.roll - m_unrolled);
-    seen.roll = (whole ? kLean : 0.35f * kLean) * std::tanh(m_unrolled / kLean);
-    seen.pitch = within(seen.pitch, -70.0f, 70.0f);
+    turns(times(head.turn, back(m_head)), share);
+    m_head = head.turn;
+    Held        seen = m_goes;
+    seen.roll = (whole ? kLean : 0.35f * kLean) * std::tanh(m_goes.roll / kLean);
 
     // He strikes the ground once his head no longer falls.
     const float speed = seconds > 0.0001f ? (head.at.y - m_high) / seconds : 0.0f;
@@ -269,7 +286,7 @@ void LastView::lies(const Moment& now, const Fall& fall, Manner manner, const Ey
     lying.roll = still ? 0.0f : whole ? side * within(std::fabs(seen.roll), 16.0f, 34.0f) : within(seen.roll, -8.0f, 8.0f);
     seen.pitch += (lying.pitch - seen.pitch) * rest;
     seen.roll += (lying.roll - seen.roll) * rest;
-    const float follows = soft(seconds, still ? 0.2f : 0.05f + 0.25f * rest);
+    const float follows = soft(seconds, still ? 0.2f : 0.09f + 0.21f * rest);
     m_held.yaw = wrapped(m_held.yaw + wrapped(seen.yaw - m_held.yaw) * follows);
     m_held.pitch += (seen.pitch - m_held.pitch) * follows;
     m_held.roll += (seen.roll - m_held.roll) * follows;

@@ -14,7 +14,7 @@ Here he sees it through his own eyes as long as somebody can still help him, and
 | | |
 |---|---|
 | The hit | His head goes away from where it came from, the further the more life it took |
-| The fall | The view goes with the head of his body and turns with it: `fall` of it, or `blast` of it when an explosion throws him. It never leans further than 60 degrees and never turns over. Where he strikes the ground it swings a little |
+| The fall | The view goes with the head of his body and turns with the body, hips to head: `fall` of it, or `blast` of it when an explosion throws him. It never leans further than 60 degrees and never turns over. Where he strikes the ground it swings a little |
 | On the ground | Never in it and in no wall. He breathes, and the mouse turns his head by `look`; others do not see that. The edge of the picture gets dark and its colours go with the time in which a medic can still help him |
 | Helped up | The way back into his standing eyes, `revive` seconds, and it is light at once |
 | Dead | Black for a tenth of a second. Then from behind his head in a curve up to `distance` above him, `rise` seconds. Below a roof it goes back from him instead, to the side where there is most room. The key to fire ends the wait for [the page of the spawn](kits.md) |
@@ -36,7 +36,7 @@ On a soldier. A vehicle may have one of its own for those who die in it; without
 |---|---|---|
 | `active` | 1 | 0, 1 |
 | `kick` | 12 | Degrees that the strongest hit throws his head |
-| `fall` | 0.8 | 0 to 1: how much of the turning of his head is seen |
+| `fall` | 0.8 | 0 to 1: how much of the turning of his body is seen |
 | `blast` | 0.5 | The same when an explosion throws him |
 | `look` | 35 | Degrees to each side that he can look, and three fifths of that up and down. 0: not at all |
 | `fade` | 70 | Per cent of the light that is gone at the end of his time |
@@ -77,4 +77,4 @@ Nothing is sent. The place that a hit came from and the bone it struck are what 
 
 ## For trials
 
-`BF2_DEATH_LOG=<file>` in the environment: each picture of ours, with its place, its turning, how dark it is and what is taken for the cause.
+`BF2_DEATH_LOG=<file>` in the environment: each picture of ours, with its place, its turning, how dark it is, what is taken for the cause, the microseconds that it took and how the body itself is turned.

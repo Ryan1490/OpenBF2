@@ -3149,19 +3149,25 @@ anim::Skeleton* Soldier::getCollisionSkeleton(int pose)
 
 bool Soldier::headOfBody(Mat4& head) const
 {
-    // The skeleton stays as he stood, so it is asked of what falls: the head, and the two shoulders below it.
+    // The skeleton stays as he stood, so it is asked of what falls. The head by itself whips about on its neck: how it is turned is taken
+    // from the hips up to it, and from the lines of the shoulders and of the hips.
     if (!m_ragDoll || !m_ragDoll->m_template)
         return false;
     const std::vector<anim::RagDoll::Particle>& parts = m_ragDoll->m_particles;
-    const int top = m_ragDoll->m_template->findParticleIndex(47), left = m_ragDoll->m_template->findParticleIndex(15), right = m_ragDoll->m_template->findParticleIndex(31);
-    const int count = static_cast<int>(parts.size());
-    if (top < 0 || left < 0 || right < 0 || top >= count || left >= count || right >= count)
-        return false;
-    const Vec3& skull = parts[top].m_position;
-    const Vec3& one = parts[left].m_position;
-    const Vec3& other = parts[right].m_position;
-    Vec3        up = { skull.x - 0.5f * (one.x + other.x), skull.y - 0.5f * (one.y + other.y), skull.z - 0.5f * (one.z + other.z) };
-    Vec3        across = { other.x - one.x, other.y - one.y, other.z - one.z };
+    Vec3 at[5];
+    int  known = 0;
+    for (const int bone : { 47, 15, 31, 6, 1 })             // head; shoulders, left and right; hips, left and right
+    {
+        const int index = m_ragDoll->m_template->findParticleIndex(bone);
+        if (index < 0 || index >= static_cast<int>(parts.size()))
+            return false;
+        at[known++] = parts[index].m_position;
+    }
+    const Vec3& skull = at[0];
+    const Vec3  shoulders = { at[2].x - at[1].x, at[2].y - at[1].y, at[2].z - at[1].z }, hips = { at[4].x - at[3].x, at[4].y - at[3].y, at[4].z - at[3].z };
+    const float same = shoulders.x * hips.x + shoulders.y * hips.y + shoulders.z * hips.z < 0.0f ? -1.0f : 1.0f;
+    Vec3        up = { skull.x - 0.5f * (at[3].x + at[4].x), skull.y - 0.5f * (at[3].y + at[4].y), skull.z - 0.5f * (at[3].z + at[4].z) };
+    Vec3        across = { shoulders.x + same * hips.x, shoulders.y + same * hips.y, shoulders.z + same * hips.z };
     const float high = std::sqrt(up.x * up.x + up.y * up.y + up.z * up.z);
     if (!(high > 0.01f))
         return false;

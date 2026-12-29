@@ -371,8 +371,55 @@ static void whoSits()
     check(!late.step(dead, fall, Manner::Whole, eyeOf(World()), 0.02f, seen), "who has never lived here has nothing to leave");
 }
 
+// An explosion turns him over once and more: the view goes with it, and never springs to the other side.
+static void whoTurnsOver()
+{
+    struct Way { float x, y, z; };
+    for (const Way& way : { Way{ -1.0f, 0.0f, 0.0f }, Way{ 1.0f, 0.0f, 0.0f }, Way{ 0.0f, 0.0f, 1.0f }, Way{ -0.8f, 0.36f, 0.48f }, Way{ 0.6f, 0.64f, -0.48f } })
+        for (const Cause cause : { Cause::Blast, Cause::Shot })
+            for (const float step : { 0.004f, 0.016f, 0.05f })
+            {
+                LastView  view;
+                const Eye eye = eyeOf(World());
+                Stand     seen, last;
+                Moment    now;
+                now.alive = true;
+                now.eyes = last = stand(0.0f, 1.7f, 0.0f, 20.0f, 0.0f);
+                view.step(now, Fall(), Manner::Whole, eye, step, seen);
+                now.down = now.known = true;
+                now.cause = cause;
+                now.strength = 1.0f;
+                float most = 0.0f, high = 0.0f, lean = 0.0f;
+                for (float t = 0.0f; t < 4.0f; t += step)
+                {
+                    const float part = (std::min)(1.0f, t / 1.2f), half = 0.5f * 400.0f * part / 57.29578f;
+                    now.head.turn.x = way.x * std::sin(half);
+                    now.head.turn.y = way.y * std::sin(half);
+                    now.head.turn.z = way.z * std::sin(half);
+                    now.head.turn.w = std::cos(half);
+                    now.head.at = Point{ 0.0f, (std::max)(0.15f, 1.7f + 6.0f * t - 7.4f * t * t), 0.0f };
+                    now.left = 12.0f - t;
+                    view.step(now, Fall(), Manner::Whole, eye, step, seen);
+                    const Turn& a = last.turn;
+                    const Turn& c = seen.turn;
+                    const float same = (std::min)(1.0f, std::fabs(a.x * c.x + a.y * c.y + a.z * c.z + a.w * c.w));
+                    if (t > step)
+                        most = (std::max)(most, 2.0f * std::acos(same) * 57.29578f / step);
+                    const Held held = heldOf(seen.turn);
+                    high = (std::max)(high, std::fabs(held.pitch));
+                    lean = (std::max)(lean, std::fabs(held.roll));
+                    last = seen;
+                }
+                check(most < 750.0f, "no spring when he turns over");
+                check(high < 86.0f && lean < 80.0f, "nor does the view turn over with him");
+                const Held rest = heldOf(seen.turn);
+                check(rest.pitch > 5.0f && rest.pitch < 40.0f && std::fabs(rest.roll) < 40.0f, "and he lies as any other afterwards");
+            }
+}
+
 int main()
 {
+    whoTurnsOver();
     theLines();
     theTurns();
     whoFalls();

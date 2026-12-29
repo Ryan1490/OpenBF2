@@ -84,6 +84,7 @@ private:
     enum State { Lives, Lies, Rises, Holds, Leaves, Stays, Gone };
 
     void begins(const Moment& now);
+    void turns(Turn by, float share);
     void lies(const Moment& now, const Fall& fall, Manner manner, const Eye& eye, float seconds);
     void dies(const Moment& now, const Fall& fall, Manner manner, const Eye& eye);
     void goes(const Moment& now, const Fall& fall, Manner manner, const Eye& eye, float seconds);
@@ -99,9 +100,9 @@ private:
     float m_at = 0.0f;                      // seconds in this state
     Veil  m_veil;
     // while he falls and lies there
-    Turn  m_eyes, m_head;                   // both when he fell
+    Turn  m_eyes, m_head;                   // of his view when that began, and of his body in the last picture
     Held  m_held;                           // without the shock, his breath and where he looks
-    float m_roll = 0.0f, m_unrolled = 0.0f; // of his head, further than half a turn as well
+    Held  m_goes;                           // how far his body has taken him with it; roll: further than half a turn as well
     float m_high = 0.0f, m_speed = 0.0f, m_fastest = 0.0f;
     float m_landed = -1.0f, m_thud = 0.0f;  // seconds since, -1: not yet; how hard
     float m_rests = 0.0f;                   // 0 to 1
