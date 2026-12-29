@@ -437,6 +437,7 @@ void viewsNow()
         view.allLow[0] = low.x; view.allLow[1] = low.y; view.allLow[2] = low.z;
         view.allHigh[0] = high.x; view.allHigh[1] = high.y; view.allHigh[2] = high.z;
         view.wind[0] = volume.windX(); view.wind[1] = volume.windZ();
+        view.rises = 0.55f + 0.5f * cloud.settings.heat;
         // The largest holes, when there are too many.
         std::sort(holes.begin(), holes.end(), [](const Hole& a, const Hole& b) { return a.radius * a.left > b.radius * b.left; });
         view.holes = (std::min)(static_cast<int>(holes.size()), static_cast<int>(SmokeView::Holes));

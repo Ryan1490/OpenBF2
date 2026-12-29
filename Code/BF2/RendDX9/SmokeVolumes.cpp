@@ -354,7 +354,7 @@ int giveSmoke(ID3DXEffect* raw, const SmokeView& view, const Block& block, const
     g_screen.give4("SmokeLow", view.boxLow[0], view.boxLow[1], view.boxLow[2], 0.0f);
     g_screen.give4("SmokeHigh", view.boxHigh[0], view.boxHigh[1], view.boxHigh[2], 0.0f);
     g_screen.give4("SmokeFrom", view.from[0], view.from[1], view.from[2], view.age);
-    g_screen.give4("SmokeWind", view.wind[0], view.wind[1], block.about, 0.0f);
+    g_screen.give4("SmokeWind", view.wind[0], view.wind[1], block.about, view.rises);
     enum { Glows = 4 };
     D3DXVECTOR4 holeA[SmokeView::Holes], holeB[SmokeView::Holes], glowA[Glows], glowB[Glows];
     std::memset(glowA, 0, sizeof(glowA));

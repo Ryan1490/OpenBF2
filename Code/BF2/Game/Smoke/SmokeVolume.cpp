@@ -17,7 +17,8 @@ const int kStepX = 1, kStepY = kAcross, kStepZ = kAcross * kHigh;
 const int kUnits = 10;                                          // of way to one cell straight on
 const unsigned short kNone = 0xFFFF;
 const float kSkyMetres = 2.5f;                                  // into a building, and a third of the sky is left
-const int kInTheOpen = 2, kUnderRoof = 5;                       // smoke gathers in a room: so much of it is in a cell, and that less is left to come out of the windows
+const int kInTheOpen = 2, kInRoom = 5;                          // smoke gathers in a room: so much of it is in a cell, and that less is left to come out of the windows
+const int kCeiling = 16;                                        // cells up to the ceiling of a room, and not of a hangar
 
 inline int at(int x, int y, int z) { return x + y * kStepY + z * kStepZ; }
 
@@ -322,16 +323,14 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     unsigned    found = 0, waiting = 1, last = 0;
     bool        open = false;                                   // it does get out
     std::vector<int>           reached;
-    // What is under a roof, as it is seen from above: in each column the cells below this one.
-    std::vector<unsigned char> roofs(kAcross * kAcross, 0);
+    std::vector<unsigned char> takes(kCells, static_cast<unsigned char>(kInTheOpen));
     for (int z = 0; z < kAcross && !making.room; ++z)
         for (int x = 0; x < kAcross; ++x)
-        {
-            int y = kHigh - 1;
-            while (y > 0 && walls.open(at(x, y - 1, z), 1)) --y;
-            roofs[z * kAcross + x] = static_cast<unsigned char>(y);
-        }
-    const auto takes = [&roofs](int cell) { return cell / kStepY % kHigh < roofs[cell / kStepZ * kAcross + cell % kAcross] ? kUnderRoof : kInTheOpen; };
+            for (int y = kHigh - 1, above = kCeiling; y >= 0; --y)
+            {
+                above = walls.open(at(x, y, z), 1) ? above + 1 : 0;
+                if (above < kCeiling) takes[at(x, y, z)] = static_cast<unsigned char>(kInRoom);
+            }
     for (unsigned way = 0; waiting; ++way)
     {
         std::vector<int>& now = ring[way % ring.size()];
@@ -342,7 +341,7 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
             if (ways[cell] != way)
                 continue;                                       // there was a shorter one
             reached.push_back(cell);
-            found += takes(cell);
+            found += takes[cell];
             last = way;
             const int  x = cell % kAcross, y = cell / kStepY % kHigh, z = cell / kStepZ;
             // Cold smoke runs along a floor and falls where there is none; hot smoke runs along a ceiling and rises where there is none.
@@ -387,7 +386,7 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
         if (!open) known = (std::max)(known, (byte + 1) * kWayStep);
         m_texels[cell * kBytes] = static_cast<unsigned char>(byte);
         m_texels[cell * kBytes + 1] = 255;
-        counts[byte] += takes(cell);
+        counts[byte] += takes[cell];
         Span& span = m_spans[byte];
         for (int axis = 0; axis < 3; ++axis)
         {

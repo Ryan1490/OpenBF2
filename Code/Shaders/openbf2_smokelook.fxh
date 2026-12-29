@@ -43,14 +43,14 @@ float4 SmokeFill(float2 at)
 	float3 from = world - SmokeFrom.xyz, wind = float3(SmokeWind.x, 0.0, SmokeWind.y);
 	float  seconds = SmokeFrom.w;
 	// Slow lobes that roll up and with the wind, on those that its outline has already.
-	float  lobes = (SMOKE_NOISE((from - (0.10 * wind + float3(0.0, 0.22, 0.0)) * seconds) / 6.0 + 0.37).r - 0.5) * 2.0 * saturate(0.25 * SmokeNow.x);
+	float  lobes = (SMOKE_NOISE((from - (0.10 * wind + float3(0.0, 0.4 * SmokeWind.w, 0.0)) * seconds) / 6.0 + 0.37).r - 0.5) * 2.0 * saturate(0.25 * SmokeNow.x);
 	float  behind = saturate((SmokeNow.x + lobes - ways.b * SmokeCells.w) * SmokeNow.y) * smoothstep(0.35, 0.65, ways.g) * SmokeIn(own);
 	float4 result = float4(0.0, 0.0, ways.r, 1.0);
 	[branch] if (behind > 0.001)
 	{
 		// What is finer is carried out of the source, up and with the wind, twice, and each fades out before it is drawn too far.
 		float  away = length(from) + 0.3, turn = seconds / 5.0;
-		float3 flow = from / away * 0.5 / (1.0 + 0.25 * away) + 0.5 * wind + float3(0.0, 0.55, 0.0);
+		float3 flow = from / away * 0.5 / (1.0 + 0.25 * away) + 0.5 * wind + float3(0.0, SmokeWind.w, 0.0);
 		float2 heaps = 0.0;
 		for (int k = 0; k < 2; ++k)
 		{
@@ -97,7 +97,7 @@ float4 SmokeLit(float2 at, float sun)
 // How thick it is there, with what is finer than the cells of the block.
 float SmokeThick(float3 world, float4 block)
 {
-	float3 place = (world - float3(0.5 * SmokeWind.x, 0.55, 0.5 * SmokeWind.y) * SmokeFrom.w) / 0.95;
+	float3 place = (world - float3(0.5 * SmokeWind.x, SmokeWind.w, 0.5 * SmokeWind.y) * SmokeFrom.w) / 0.95;
 	float2 kind = float2(saturate(1.6 * block.a), 0.3), one = SMOKE_NOISE(place).bg, two = SMOKE_NOISE(2.7 * place + 0.4).bg;
 	float  fine = lerp(lerp(one.y, one.x, kind.x), lerp(two.y, two.x, kind.x), kind.y) - 0.5;
 	return saturate(block.r + 0.7 * fine * min(5.0 * block.r, 1.0) * (1.12 - block.r));

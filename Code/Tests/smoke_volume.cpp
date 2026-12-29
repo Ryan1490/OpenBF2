@@ -157,6 +157,15 @@ int main()
         check(over(heavy) < 0.05f, "nothing lies on its roof: " + number(over(heavy)));
         check(over(hot) > 0.15f, "but hot smoke goes over it: " + number(over(hot)));
     }
+    // Under the roof of a hangar there is as much of it as in the open, under a low ceiling less than half.
+    {
+        Place open; open.floor(0.03f);
+        Place hangar = open; hangar.floor(9.0f);
+        Place low = open; low.floor(2.6f);
+        const auto wide = [](const Place& p) { const Volume v = fill(p, { 0, 0.1f, 0 }, 200, -0.5f); int n = 0; for (float x = -13; x < 13; x += 0.25f) for (float y = 0.2f; y < 9; y += 0.25f) for (float z = -13; z < 13; z += 0.25f) n += v.thickAt({ x, y, z }, whole(v)) > 0.5f; return n / 64.0f; };
+        const float outside = wide(open), hall = wide(hangar), room = wide(low);
+        check(std::fabs(hall - outside) < 0.03f * outside && room < 0.62f * outside && room > 0.25f * outside, "cubic metres that are thick, outside, in a hangar and in a low room: " + number(outside) + ", " + number(hall) + ", " + number(room));
+    }
     // Stairs from a floor of 3 m down to the ground: cold smoke gets to the bottom.
     {
         Place p; p.floor(0.03f); p.floor(3.0f, -8, 0, -2, 2); p.wallX(2, -8, 8, 0, 6); p.wallX(-2, -8, 8, 0, 6); p.wallZ(-8, -2, 2, 0, 6);

@@ -42,6 +42,7 @@ struct SmokeView
     float                boxLow[3], boxHigh[3];         // nothing of it is outside now, what rolls out of its cells included
     float                allLow[3], allHigh[3];         // the same when all of it is out
     float                wind[2];                       // metres a second along x and z, in the open
+    float                rises;                         // metres a second that what one sees of it rolls upwards
     int                  holes;
     SmokeHoleView        hole[Holes];
 };
