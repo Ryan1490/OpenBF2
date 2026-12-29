@@ -234,7 +234,11 @@ void psmType0Update(void* self,float dt)
     psmType0Emit(self,elapsed);
     if (const EffectLines* const lines=psmLinesOf(psmInstanceA<void*>(self,0x2C)))                        // [CHOSEN, not recovered] docs/effects.md
     {
-        if (psmInstanceA<unsigned int>(self,0x28)>before) psmTakeGround(*lines,self);
+        if (psmInstanceA<unsigned int>(self,0x28)>before)
+        {
+            psmTakeGround(*lines,self);
+            if (lines->walls>0) psmKeepIn(*lines,self,0.0f,before);
+        }
         if (psmForCard(*lines,psmInstanceA<void*>(self,0x2C))) psmToCard(*lines,self,before);
     }
     descriptor=psmInstanceA<void*>(self,0x2C);
