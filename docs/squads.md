@@ -57,6 +57,8 @@ of the wheel).
 - **What he can ask for**, one line each, in the order of `squad.asks` of `contents.con` (`jam`, `land` and `ship` are what a mod has added of that kind). A press or the key of the line, then a press on the
   map; a scan needs no place. The letters are those of the page of the commander (`command.key.*`), and the jammer has one of its own here (`command.key.jam`). A letter that also opens the line to write in is for
   the request on this page, and the chat has its others.
+- **The chat** is stacked from below, on this page and on the one to come in: the line he writes in is always there, and of the last `chat.shown` lines the oldest go out at the top, each as a
+  whole, where there is no room for all.
 - **What has been said**: what he has asked for, what the commander has answered, and what his squad and his commander say by radio. *Show all* gives it the whole column.
 
 | The line says | When |

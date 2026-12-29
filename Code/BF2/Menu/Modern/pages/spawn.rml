@@ -68,11 +68,11 @@
 
 	<!-- what is said -->
 	<div id="spawnChat" data-class-beside="!tabSquad" data-class-behind="spawnChoosing" data-class-weighed="spawnWeighed">
-		<div class="spawnLine" data-for="one : spawnLines"><div class="spawnSaid" data-class-side="one.from == 1" data-class-enemy="one.from == 2" data-class-squad="one.from == 3">{{one.text}}</div></div>
 		<div id="spawnSay" data-if="spawnTalks">
 			<div class="spawnTo" data-event-click="spawnTalk()">{{spawnTo}}</div><input type="text" id="spawnWords" maxlength="100" data-value="spawnWords"/>
 		</div>
 		<div class="spawnMate act" data-if="!spawnTalks" data-event-click="spawnTalk()"><span>{{spawnTalkKeys}}</span></div>
+		<div class="spawnLine" data-for="one : spawnLines"><div class="spawnSaid" data-class-side="one.from == 1" data-class-enemy="one.from == 2" data-class-squad="one.from == 3">{{one.text}}</div></div>
 	</div>
 
 	<!-- the thing that he has pressed, in three dimensions: the game draws it behind the page -->
