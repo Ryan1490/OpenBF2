@@ -125,7 +125,7 @@ its mark on the map, and lies with the leader until he says yes or no with the s
 is left alone for three minutes, and no answer within `Command.offers` seconds for a minute and a half. He is not asked while something of his own runs, nor when a player has
 the post: what that one orders lies with him in the same way. `Command.offers 0`: never.
 
-What he asks for and is not ready yet he gets as soon as it is, when that is within `Command.promise` seconds; it is spent on nothing else until then.
+What he asks for and is not ready yet he gets as soon as it is, when that is within `Command.promise` seconds; it is spent on nothing else until then, and nothing else goes up that would keep it from him: a drone and a jammer with one trailer (`asset.group`) are one in this.
 A line `ask <asset> x/y/z` asks for any of them, those of the mod included (docs/command-assets.md). Whatever becomes of it goes to him as a refusal, with
 the asset and the reason: `soon` for what he only has to wait for, `comes` for what is on its way. With a player at the post the server keeps what the game has no request for, shows it to him
 (`want <squad> <asset> x z`) and takes his no (`deny <squad> <asset>`): [What he asks for](squads.md#what-he-asks-for).

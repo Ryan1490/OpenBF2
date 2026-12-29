@@ -1513,11 +1513,13 @@ bool isReadyNow(int side, int asset, const char** why = 0)
     return answer.ready;
 }
 
-// It is not ready, and a player who leads a squad gets it as soon as it is.
+// It is not ready, and a player who leads a squad gets it as soon as it is; or what is ready would keep it from him.
 bool isPromised(const Side& side, int asset)
 {
+    const std::vector<command::AssetSheet>& all = desk()->assets();
+    const auto groupOf = [&all](int i) { return i >= 0 && i < static_cast<int>(all.size()) ? all[i].group : std::string(); };
     for (std::size_t i = 0; i < side.requests.size(); ++i)
-        if (side.requests[i].promised && side.requests[i].asset == asset)
+        if (side.requests[i].promised && takesFrom(asset, groupOf(asset), side.requests[i].asset, groupOf(side.requests[i].asset)))
             return true;
     return false;
 }
