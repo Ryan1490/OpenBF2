@@ -76,6 +76,8 @@ namespace brain {
     X(Board, furthest, 110, 0, 400)         /* metres to a vehicle worth the walk */                                 \
     X(Armour, range, 130, 0, 500)           /* metres at which a tank that has him in its sights makes him run */     \
     X(Armour, answer, 2.5f, 0, 100)         /* strength of a weapon worth standing up to it for */                   \
+    X(Armour, hunts, 1, 0, 1)               /* 0: who has a launcher waits behind his cover as the others do */     \
+    X(Armour, perTank, 2, 0, 8)             /* of a side who come back with a launcher for each tank it knows of; 0: as the original has it */ \
     X(Armour, wait, 4, 0, 60)               /* seconds out of its sight before he goes on */                         \
     X(Armour, charge, 45, 0, 200)           /* metres from which he runs at it with a charge, when it looks away */   \
     X(Cover, searchRadius, 20, 4, 60)       /* metres */                                                             \

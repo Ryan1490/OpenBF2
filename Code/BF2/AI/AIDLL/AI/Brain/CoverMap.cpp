@@ -118,6 +118,12 @@ void measure(const CoverQuery& query, const std::vector<Contact>& threats, const
         spot.aside = clamp01(1.0f - ((candidate.at.x - main.place.x) * (own.x - main.place.x) + (candidate.at.z - main.place.z) * (own.z - main.place.z))
                                     / (away * mine));
     }
+    if (query.purpose == PurposeAmbush)
+    {
+        spot.gun = flat(main.place, candidate.at);
+        spot.reach = query.reach;
+        spot.aside = roundGun(query.gun.x, query.gun.y, candidate.at.x - main.place.x, candidate.at.z - main.place.z);
+    }
     spot.suits = spot.threat < 999.0f ? rangeSuits(spot.threat, query.best) : 1.0f;
     spot.height = candidate.at.y - main.place.y;
     spot.solid = true;                      // looked at later

@@ -26,6 +26,7 @@
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../AIUtils/checkPointer.h"
 #include "../Main/InformationManager.h"
+#include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 
 namespace dice {
@@ -79,24 +80,37 @@ struct Feet { const char* how = ""; double at = -1000.0; };
 std::map<unsigned int, Feet> feetOf;
 
 // Whether the ground goes away under him in that direction.
-bool dropsAhead(Information* own, const Vec3& at, float x, float z)
+bool dropsAhead(Information* own, const Vec3& at, float x, float z, bool (*deep)(float, float) = isDrop, float until = 100.0f)
 {
     static const float metres[] = {1.2f, 2.4f};
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < 2 && metres[i] <= until; ++i)
     {
-        const Vec3 over = {at.x + x * metres[i], at.y + 1.0f, at.z + z * metres[i]}, under = {over.x, at.y - 4.0f, over.z};
+        const Vec3 over = {at.x + x * metres[i], at.y + 1.0f, at.z + z * metres[i]}, under = {over.x, at.y - 7.0f, over.z};
         Vec3 hit = under;
         const float terrain = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getTerrainAltitude(over.x, over.z);
         float floor = hitsBefore(over, under, own->getAIObject(), hit) ? hit.y : under.y;
         if (terrain < at.y + 1.0f)
             floor = std::max(floor, terrain);
-        if (isDrop(metres[i], at.y - floor))
+        if (deep(metres[i], at.y - floor))
             return true;
     }
     return false;
 }
 
 } // namespace
+
+bool overTheEdge(Bot* bot, const Vec2& way)
+{
+    Information* const own = selfOf(bot);
+    const float length = std::sqrt(way.x * way.x + way.y * way.y);
+    if (!own || length < 0.1f || own->getPhysical()->isInAir() || own->getPhysical()->isInWater() || bot->getPlayer()->isClimbingLadder()
+        || bot->getBotNavigation()->isCommitted() || bot->getBotNavigation()->takesLadder())
+        return false;
+    const std::map<unsigned int, Feet>::const_iterator it = feetOf.find(bot->getBotId());
+    if (it != feetOf.end() && now() - it->second.at < 0.1)
+        return false;                       // WalkAsTold has seen to it: by the mesh, or with a look ahead
+    return dropsAhead(own, standsAt(own), way.x / length, way.y / length, isCliff);
+}
 
 const char* feetSay(Bot* bot)
 {
@@ -118,8 +132,10 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
         feet.how = m_how;
         feet.at = now();
     }
-    // Straight on without the mesh, not over an edge: beside it, or he waits for a way.
-    if (own && now() - m_refused < 0.7 && !own->getPhysical()->isInAir() && !own->getPhysical()->isInWater())
+    // Straight on without the mesh, not over an edge: beside it, or he waits for a way. By the mesh too he may have been pushed off it, or have run
+    // past a corner: not over a cliff that lies before the next one.
+    const bool blind = now() - m_refused < 0.7, meant = m_who->getBotNavigation()->isCommitted();
+    if (own && !meant && !own->getPhysical()->isInAir() && !own->getPhysical()->isInWater())
     {
         const Vec3 at = standsAt(own);
         const float x = point.x - at.x, z = point.y - at.z, metres = std::max(std::sqrt(x * x + z * z), 0.01f);
@@ -127,7 +143,7 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
         for (int i = 0; i < 5; ++i)
         {
             const float c = std::cos(turns[i]), s = std::sin(turns[i]), wayX = (x * c - z * s) / metres, wayZ = (x * s + z * c) / metres;
-            if (dropsAhead(own, at, wayX, wayZ))
+            if (dropsAhead(own, at, wayX, wayZ, blind ? isDrop : isCliff, blind || i > 0 ? 100.0f : metres + 0.3f))
                 continue;
             m_edge = i == 0 ? -1.0 : m_edge;
             if (i > 0)
@@ -140,7 +156,7 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
         // There for good he is of no use either: after some seconds he takes it.
         if (m_edge < 0.0 || now() - m_edge > 12.0)
             m_edge = now();
-        stop = now() - m_edge < 6.0;
+        stop = !blind || now() - m_edge < 6.0;
     }
     return answer;
 }

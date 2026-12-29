@@ -546,7 +546,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
                 weaponScores[i] = 0.0f;
                 continue;
             }
-            if (weaponType == 4 && targetMobile)
+            if (weaponType == 4 && targetMobile && !brain::goesThrough(bot, info))      // [CHOSEN, not recovered] docs/bot-brain.md
             {
                 // Retail: the skipped weapon's score is left unwritten.
                 const Vec3 faceing = equipment->getFaceing();
@@ -1059,7 +1059,7 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
                 continue;
             if (!brain::plants(bot, targetInfo))        // [CHOSEN, not recovered] docs/bot-brain.md
                 continue;
-            if (targetMobile)
+            if (targetMobile && !brain::goesThrough(bot, targetInfo))       // [CHOSEN, not recovered] docs/bot-brain.md
             {
                 const Vec3 faceing = equipment->getFaceing();
                 const Vec3& speed = targetMobile->getSpeed();
