@@ -36,6 +36,7 @@ struct Settings
     float flash = 1.0f;                 // openbf2.lamps.flash: how strong flashes are
     float reach = 1.0f;                 // openbf2.lamps.reach: and how far they go
     bool  walls = true;                 // openbf2.lamps.walls: walls hold them back
+    bool  ownSky = false;               // openbf2.lamps.ownSky: houses take the sky from the probes, whatever their light map says
     float bounce = 1.0f;                // openbf2.lamps.bounce of the player: how much of the light that walls throw back is shown
     float brighter = 1.25f;             // openbf2.lamps.brighter: so many times as bright at most as the light map has it, and `least` more
     float least = 0.012f;

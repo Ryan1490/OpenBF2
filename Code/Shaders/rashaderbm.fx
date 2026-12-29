@@ -222,7 +222,7 @@ PixelOut SurfacePixel(Surface input)
 			float3 around = Lights[0].color.w;
 		#endif
 		#if OPENBF2_LAMPS
-			around = bf2_lampsRound(position, normal, view, around, DiffuseSampler).rgb;
+			around = bf2_lampsRound(position, normal, view, around, LAMPS_IN_IT_ALREADY, DiffuseSampler);
 		#endif
 		if (WeatherData[8].w > 0.0)
 			around += Lightning(normal) * OpenSky(position);

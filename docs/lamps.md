@@ -50,6 +50,7 @@ of before give to it, so light goes from wall to wall. A probe behind a wall cou
 | `openbf2.lamps.walls` | 0, 1 | Walls hold them back |
 | `openbf2.lamps.flash`, `.reach` | 0 to 10, 0.1 to 4 | How strong flashes are, how far they go |
 | `openbf2.lamps.round` | 0 to 4 | How much of the light that comes back is shown |
+| `openbf2.lamps.ownSky` | 0, 1 | 1: houses take the sky from the probes, whatever their light map says |
 | `openbf2.lamps.brighter`, `.least` | 1 to 100, 0 to 1 | By how much it may make a surface brighter |
 | `openbf2.lamps.night` | 0, 1 | To try them by: the level as if it had no sun, on this computer alone. Bots see as they did. 0: as it was |
 | `openbf2.lamps.log` | 0, 1 | A line a second in stderr: lamps, flashes, faces, probes |

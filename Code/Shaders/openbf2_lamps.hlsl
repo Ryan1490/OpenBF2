@@ -3,8 +3,8 @@
 // This stands before the text of each shader that calls bf2_lamps (openbf2_lamps.fxh): the lists below are the same for all draws of a picture, and an effect of Direct3D 9
 // has no words for them. Geom/Lamps/Lamps.cpp writes them.
 
-// Of the data: [0..2] a corner of each grid, 1 / metres of a cell; [3] how many lamps; [4..6] the grids of the probes; [7] whether there are probes, how much of their light comes, and by how
-// much a surface may get brighter by it; from [8] on four for each lamp. Of the cells: 24 bits where its lamps begin, 8 bits how many; after all cells the numbers of the lamps.
+// Of the data: [0..2] a corner of each grid, 1 / metres of a cell; [3] how many lamps; [4..6] the grids of the probes; [7] whether there are probes (2: a light map does not say how much of the
+// sky there is, they do), how much of their light comes, and by how much a surface may get brighter by it; from [8] on four for each lamp. Of the cells: 24 bits where its lamps begin, 8 bits how many; after all cells the numbers of the lamps.
 #if defined(BF2_LAMPS_IN_PROGRAM)
 	RWStructuredBuffer<float4> bf2_lampData : register(u5);
 	RWStructuredBuffer<uint> bf2_lampCells : register(u6);
@@ -42,13 +42,14 @@ float bf2_lampSees(uint slot, int2 at)
 }
 
 // How much of a lamp comes past the walls about it: four texels, each asked for itself.
-float bf2_lampPasses(uint slot, float3 fromLamp, float reach)
+// The flatter the light falls on the surface, the longer a texel is on it, and the softer it has to be told apart from what is in front.
+float bf2_lampPasses(uint slot, float3 fromLamp, float reach, float facing)
 {
 	float away = length(fromLamp);
 	float2 at = bf2_lampFold(fromLamp / max(away, 0.001)) * BF2_LAMP_SIDE - 0.5;
 	int2 cell = (int2)floor(at);
 	float2 part = at - cell;
-	float soft = reach / (0.03 * away + 0.06), here = away / reach;
+	float soft = reach / (0.022 * away / max(facing, 0.12) + 0.05), here = away / reach;
 	float4 open = float4(bf2_lampSees(slot, cell), bf2_lampSees(slot, cell + int2(1, 0)), bf2_lampSees(slot, cell + int2(0, 1)), bf2_lampSees(slot, cell + int2(1, 1)));
 	open = saturate((open - here) * soft + 1.0);
 	return lerp(lerp(open.x, open.y, part.x), lerp(open.z, open.w, part.x), part.y);
@@ -91,7 +92,7 @@ float3 bf2_lamps(float3 place, float3 normal, float3 view, float3 paint, float g
 				fall *= fall / (1.0 + far * colour.w);
 			uint slot = asuint(more.y);
 			[branch] if (slot > 0)
-				fall *= bf2_lampPasses(slot - 1, normal * (0.025 * away + 0.04) - to, more.x);
+				fall *= bf2_lampPasses(slot - 1, normal * (0.025 * away + 0.04) - to, more.x, facing);
 			float3 back = paint * facing;
 			if (gloss > 0.0)
 				back += gloss * pow(saturate(dot(normal, normalize(light + view))), max(power, 1.0));
@@ -109,17 +110,20 @@ float3 bf2_lamps(float3 place, float3 normal, float3 view, float3 paint, float g
 #define PROBE_GRID(N) bf2_lampData[4 + (N)]
 #include "openbf2_probelook.hlsl"
 
-// The light from all sides in place of `sky`, which the surface has from its light map: with it what walls and ground throw back, in its colour and from its side. No more of it than [7].z and [7].w
-// allow, for a room has to stay as dark as it is with Direct3D 9. a: how much of the sky there is, for what has no light map. `filter`: one that reads between texels, whichever.
-float4 bf2_lampsRound(float3 place, float3 normal, float3 view, float3 sky, sampler filter)
+// The light from all sides: `sky` where nothing is in its way, by how much of it the light map has here (`share`; less than 0: there is none, more than 1.5: it is worked in already), and what walls and
+// ground throw back, in its colour and from its side. No more of that than [7].z and [7].w allow, for a room has to stay as dark as it is with Direct3D 9. `filter`: one that reads between
+// texels, whichever.
+float3 bf2_lampsRound(float3 place, float3 normal, float3 view, float3 sky, float share, sampler filter)
 {
-	float4 all = float4(sky, 1.0), rules = bf2_lampData[7];
+	float4 rules = bf2_lampData[7];
+	float3 all = share > 1.5 || share < 0.0 ? sky : sky * share;
 	[branch] if (rules.x > 0.5)
 	{
 		float4 say = ProbesSay(place, normal, view, filter);
+		sky = share > 1.5 ? sky : sky * (share < 0.0 || rules.x > 1.5 ? max(say.a, 0.03) : share);
 		float3 light = sky + say.rgb * rules.y;
 		float before = dot(sky, float3(0.3, 0.59, 0.11)), after = dot(light, float3(0.3, 0.59, 0.11));
-		all = float4(light * min(1.0, (before * rules.z + rules.w) / max(after, 0.0001)), say.a);
+		all = light * min(1.0, (before * rules.z + rules.w) / max(after, 0.0001));
 	}
 	return all;
 }

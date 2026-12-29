@@ -254,14 +254,15 @@ PixelOut SurfacePixel(Surface input)
 
 		// The sky lights what the sun does not: a little more on the surfaces turned away from it.
 		float turned = saturate((1.0 - saturate(dot(normal, light) * 0.2)) * 0.65);
-		float3 fromSky = StaticSkyColor.rgb * (turned * baked.b * skyShare);
 		#if OPENBF2_LAMPS
-			float4 round = bf2_lampsRound(world, normalize(raised), normalize(mul(toEye, (float3x3)MeshWorld)), fromSky, BaseSampler);
 			#if _LIGHTMAP_
-				fromSky = round.rgb;
+				float known = baked.b;
 			#else
-				fromSky = round.rgb * max(round.a, 0.15);       // nobody has said how much of the sky it sees
+				float known = LAMPS_NO_MAP;
 			#endif
+			float3 fromSky = bf2_lampsRound(world, normalize(raised), normalize(mul(toEye, (float3x3)MeshWorld)), StaticSkyColor.rgb * (turned * skyShare), known, BaseSampler);
+		#else
+			float3 fromSky = StaticSkyColor.rgb * (turned * baked.b * skyShare);
 		#endif
 		float3 arriving = fromSky + flash;
 		arriving += Lights[0].color.rgb * FacingLight(dot(normal, light)) * sun;
