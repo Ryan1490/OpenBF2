@@ -310,6 +310,7 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners, const 
 
     const Walls             walls(m_low, corners);
     const int               first = firstCell(m_low, making.from, corners);
+    m_start = Vec3{ m_low.x + (first / kStepX % kAcross + 0.5f) * kCell, m_low.y + (first / kStepY % kHigh + 0.5f) * kCell, m_low.z + (first / kStepZ % kAcross + 0.5f) * kCell };
     Making                  blown = making;                     // no wind blows under a roof
     for (int over = first; over / kStepY % kHigh < kHigh - 1; over += kStepY)
         if (!walls.open(over, 1)) blown.windX = blown.windZ = 0.0f;

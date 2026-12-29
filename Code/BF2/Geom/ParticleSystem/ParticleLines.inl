@@ -427,7 +427,10 @@ static void psmKeepMeanwhile(const EffectLines& lines, void* self, float dt, uns
     const Vec3& source = psmInstanceA<Vec3>(self, 0xB4);
     float** const list = psmInstanceA<float**>(self, 0x24);
     void* const descriptor = psmInstanceA<void*>(self, 0x2C);
-    const Vec3  above = { source.x, source.y + 0.4f, source.z };
+    // What bursts on a floor is as often as not a finger's breadth below it, and one near a ceiling must not begin over it.
+    const Vec3  hand = { source.x, source.y + 0.1f, source.z };
+    const float clear = psmFreeWay(self, hand, Vec3{ 0.0f, 0.4f, 0.0f });
+    const Vec3  above = { source.x, hand.y + (clear < 1.0f ? (std::max)(0.4f * clear - 0.1f, 0.0f) : 0.3f), source.z };
     const float kFar = 8.0f, up = psmFreeWay(self, above, Vec3{ 0.0f, kFar, 0.0f }), whole = psmScaleOf(self);
     const bool  roofed = up < 1.0f;
     const float ceiling = above.y + kFar * up, high = roofed ? kFar * (up + psmFreeWay(self, above, Vec3{ 0.0f, -kFar, 0.0f })) : 0.0f;
@@ -473,7 +476,7 @@ static void psmKeepIn(const EffectLines& lines, void* self, float dt, unsigned i
     if (!list[0] || psmDescriptor0<unsigned char>(descriptor, 0x21D))                   // it moves with its source
         return;
     const bool born = first > 0 || dt <= 0.0f;
-    EffectRoomAsk ask = { { source.x, source.y, source.z }, lines.walls, 0, { 0.0f, 0.0f, 0.0f }, false };
+    EffectRoomAsk ask = { { source.x, source.y, source.z }, lines.walls, 0, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, false };
     ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kEffectRoomEvent, &ask, 0.0f);
     if (!ask.texels)
     {
@@ -482,7 +485,7 @@ static void psmKeepIn(const EffectLines& lines, void* self, float dt, unsigned i
     }
     const world::smoke::Cells cells = { ask.texels, Vec3{ ask.low[0], ask.low[1], ask.low[2] }, 1.0f };
     const float whole = psmScaleOf(self), push = born ? 100.0f : 6.0f * dt;
-    const Vec3 above = { source.x, source.y + 0.4f, source.z };                         // what bursts on a floor is as often as not a finger's breadth below it
+    const Vec3 above = { ask.inside[0], ask.inside[1], ask.inside[2] };
     for (unsigned int i = first; list[i]; ++i)
     {
         float* const at = list[i] + 18;

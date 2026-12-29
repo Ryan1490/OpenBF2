@@ -88,6 +88,7 @@ public:
     float reach() const { return m_reach; }                     // metres of way, with all the smoke there is
     float full() const { return m_full; }                       // more than 1: a closed room that is smaller than the smoke
     const Vec3& from() const { return m_from; }
+    const Vec3& start() const { return m_start; }               // the middle of the cell that it comes out into
     float windX() const { return m_windX; }                     // none under a roof
     float windZ() const { return m_windZ; }
     // Metres of way that `share` of it (0 to 1) takes.
@@ -106,7 +107,7 @@ public:
 private:
     struct Span { unsigned char low[3], high[3]; };             // cells; none while a low one is larger
 
-    Vec3                       m_low, m_from;
+    Vec3                       m_low, m_from, m_start;
     std::vector<unsigned char> m_texels;
     std::vector<float>         m_amounts;       // cells of whole smoke while the front is at so many kWayStep
     std::vector<Span>          m_spans;         // the same

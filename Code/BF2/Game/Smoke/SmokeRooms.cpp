@@ -64,6 +64,8 @@ void roomFor(EffectRoomAsk& ask)
         const Cells cells = one->volume.cells();
         ask.texels = cells.texels;
         ask.low[0] = cells.low.x; ask.low[1] = cells.low.y; ask.low[2] = cells.low.z;
+        const Vec3& start = one->volume.start();
+        ask.inside[0] = start.x; ask.inside[1] = start.y; ask.inside[2] = start.z;
         return;
     }
     // One new one in each fiftieth of a second.

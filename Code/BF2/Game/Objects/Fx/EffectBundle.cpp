@@ -5,6 +5,7 @@
 #include "../../Effects/EffectRounds.h"
 #include "../Projectiles/SmokeClouds.h"          // [CHOSEN, not recovered] docs/smoke-volume.md
 #include "../../Effects/EffectEngine.h"        // [CHOSEN, not recovered] docs/effects.md
+#include "../../../RendMisc/EffectLines.h"
 #include "../../Lamps/FireLamps.h"             // [CHOSEN, not recovered] docs/lamps.md
 #include "../Base/Wreck.h"
 #include "EffectMotionArithmetic.h"
@@ -261,6 +262,7 @@ void EffectBundleTemplate::addBundleInstances(EffectBundle* bundle) const
             scale *= effects::scaleOf(L::objectTemplate(over)->getName());
         const effects::Large large(scale);
         bundle->scaleLamps(scale);
+        bool walled = false;                                    // fx.walls: some part of it stays on this side of a wall
 #endif
         for (std::vector<TemplateInfo*>::const_iterator i = m_templateInfos.begin(); i != m_templateInfos.end(); ++i)
         {
@@ -286,6 +288,13 @@ void EffectBundleTemplate::addBundleInstances(EffectBundle* bundle) const
 #if !DEDICATED
                         Mat4 place = (*i)->m_transformation;    // [CHOSEN, not recovered] docs/effects.md
                         for (int k = 12; k < 15 && scale != 1.0f; ++k) place.m[k] *= scale;
+                        const EffectLines* const lines = effects::linesOf((*i)->m_templateName);
+                        if (lines && lines->walls > 0.0f)
+                        {
+                            const float share = effects::partOfWay(*bundle, place.m + 12);
+                            for (int k = 12; k < 15 && share != 1.0f; ++k) place.m[k] *= share;
+                            walled = true;
+                        }
                         instance->reserved14(&place);
 #else
                         instance->reserved14(&(*i)->m_transformation);
@@ -304,6 +313,20 @@ void EffectBundleTemplate::addBundleInstances(EffectBundle* bundle) const
                 Debug(DebugTypeError, "Game/Objects/Fx/EffectBundle.cpp", 1274, "")
                     << getName() << " addBundleChilds() template not found:" << (*i)->m_templateName;
         }
+#if !DEDICATED
+        // [CHOSEN, not recovered] docs/effects.md: its light comes from where its fire is.
+        for (IObject* child = walled || scale != 1.0f ? bundle->getChild() : 0; child; child = child->getSibling())
+        {
+            const int id = static_cast<signed char>(child->getChildId());
+            if (L::objectTemplate(child)->getClassID() != CID_LightSourceTemplate || id < 0 || id >= static_cast<int>(m_templateInfos.size()))
+                continue;
+            Mat4 place = m_templateInfos[id]->m_transformation;
+            for (int k = 12; k < 15; ++k) place.m[k] *= scale;
+            const float share = walled ? effects::partOfWay(*bundle, place.m + 12) : 1.0f;
+            for (int k = 12; k < 15; ++k) place.m[k] *= share;
+            child->setRelativeTransformation(place);
+        }
+#endif
     }
 }
 
