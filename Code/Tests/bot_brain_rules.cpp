@@ -159,6 +159,8 @@ static void shells()
         // At a cover: a glance when it is quiet; time to get behind it and look when they shoot at him; longer when he sees one.
         CHECK(pauseAt(0.6f, 0.5f, false, false, false) < 1.3 && pauseAt(0.6f, 0.5f, false, false, true) > 2.2 && pauseAt(0.6f, 0.5f, false, false, true) < 3.2);
         CHECK(pauseAt(0.6f, 0.5f, false, true, true) > pauseAt(0.6f, 0.5f, false, false, true) && pauseAt(0.6f, 0.9f, false, false, true) > pauseAt(0.6f, 0.1f, false, false, true));
+        // Where nobody walks on: down more than some stairs go.
+        CHECK(isDrop(1.2f, 4.0f) && isDrop(2.4f, 2.57f) && !isDrop(2.4f, 1.9f) && !isDrop(1.2f, 1.0f) && !isDrop(2.4f, -1.0f));
         // Stunned, he gropes about: to both sides of where he looked, never round and round. The body follows the look.
         float faces = 1.0f, most = 0.0f;
         Swings blind;

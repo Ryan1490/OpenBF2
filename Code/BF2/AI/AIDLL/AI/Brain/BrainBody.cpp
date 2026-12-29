@@ -2,9 +2,12 @@
 
 #include "BrainBody.h"
 
+#include <map>
+
 #include "BrainRules.h"
 #include "BrainWorld.h"
 #include "SoldierBrain.h"
+#include "ToolUse.h"
 #include "WorkBrain.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotNavigation.h"
@@ -23,6 +26,7 @@
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../AIUtils/checkPointer.h"
 #include "../Main/InformationManager.h"
+#include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 
 namespace dice {
 namespace hfe {
@@ -64,20 +68,92 @@ bool shelledThere(const Vec3& at, const Vec3& next, int side)
 } // namespace
 
 WalkAsTold::WalkAsTold(Bot* bot, const Vec3& from, float speed, unsigned long long controls, int patternId)
-    : BAPAMoveToFinding(bot, from, speed, speed, 0, controls, patternId, 0.0f, 0.0f), m_who(bot), m_refused(-1000.0)
+    : BAPAMoveToFinding(bot, from, speed, speed, 0, controls, patternId, 0.0f, 0.0f), m_who(bot), m_refused(-1000.0), m_how(""), m_edge(-1.0)
 {
     m_way.x = m_way.y = 0.0f;
+}
+
+namespace {
+
+struct Feet { const char* how = ""; double at = -1000.0; };
+std::map<unsigned int, Feet> feetOf;
+
+// Whether the ground goes away under him in that direction.
+bool dropsAhead(Information* own, const Vec3& at, float x, float z)
+{
+    static const float metres[] = {1.2f, 2.4f};
+    for (int i = 0; i < 2; ++i)
+    {
+        const Vec3 over = {at.x + x * metres[i], at.y + 1.0f, at.z + z * metres[i]}, under = {over.x, at.y - 4.0f, over.z};
+        Vec3 hit = under;
+        const float terrain = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getTerrainAltitude(over.x, over.z);
+        float floor = hitsBefore(over, under, own->getAIObject(), hit) ? hit.y : under.y;
+        if (terrain < at.y + 1.0f)
+            floor = std::max(floor, terrain);
+        if (isDrop(metres[i], at.y - floor))
+            return true;
+    }
+    return false;
+}
+
+} // namespace
+
+const char* feetSay(Bot* bot)
+{
+    const std::map<unsigned int, Feet>::const_iterator it = feetOf.find(bot->getBotId());
+    return it != feetOf.end() && now() - it->second.at < 2.0 ? it->second.how : "";
 }
 
 int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
 {
     reached = false;                        // the statement never ends by itself
+    m_how = "";
+    const int answer = goes(point, stop, slice);
+    if (stop || !*m_how)
+        return answer;
+    Information* const own = selfOf(m_who);
+    Feet& feet = feetOf[m_who->getBotId()];
+    if (own && !own->getPhysical()->isInAir())      // what he did before he fell
+    {
+        feet.how = m_how;
+        feet.at = now();
+    }
+    // Straight on without the mesh, not over an edge: beside it, or he waits for a way.
+    if (own && now() - m_refused < 0.7 && !own->getPhysical()->isInAir() && !own->getPhysical()->isInWater())
+    {
+        const Vec3 at = standsAt(own);
+        const float x = point.x - at.x, z = point.y - at.z, metres = std::max(std::sqrt(x * x + z * z), 0.01f);
+        static const float turns[] = {0.0f, 0.7f, -0.7f, 1.4f, -1.4f};
+        for (int i = 0; i < 5; ++i)
+        {
+            const float c = std::cos(turns[i]), s = std::sin(turns[i]), wayX = (x * c - z * s) / metres, wayZ = (x * s + z * c) / metres;
+            if (dropsAhead(own, at, wayX, wayZ))
+                continue;
+            m_edge = i == 0 ? -1.0 : m_edge;
+            if (i > 0)
+            {
+                point.x = at.x + wayX * 3.0f;
+                point.y = at.z + wayZ * 3.0f;
+            }
+            return answer;
+        }
+        // There for good he is of no use either: after some seconds he takes it.
+        if (m_edge < 0.0 || now() - m_edge > 12.0)
+            m_edge = now();
+        stop = now() - m_edge < 6.0;
+    }
+    return answer;
+}
+
+int WalkAsTold::goes(Vec2& point, bool& stop, float slice)
+{
     stop = true;
     Information* const own = selfOf(m_who);
     Vec3 to = {0.0f, 0.0f, 0.0f};
     if (m_who->getBotNavigation()->keepsCourse(point))      // off a roof, docs/navmesh.md
     {
         stop = false;
+        m_how = "off a roof as he meant to";
         return 1;
     }
     if (!own || !own->getMobile() || !walksTo(m_who, to))
@@ -92,7 +168,11 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
     FootNavigator feet(own);
     Vec3 end = at;
     const double time = now();
-    if ((left < 3.0f && feet.straight(at, to, end)) || time - m_refused < 0.7)
+    m_how = "the last steps";
+    if (left < 3.0f && feet.straight(at, to, end))
+        return 1;
+    m_how = "straight on, no way known";
+    if (time - m_refused < 0.7)
         return 1;
     getCoordinate() = to;
     bool there = false, waits = false;
@@ -102,8 +182,10 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
         m_refused = time;                   // no way known: straight on; the brain sees whether he gets anywhere
         return 1;
     }
+    m_how = "his way";
     if (m_who->getBotNavigation()->isCommitted())       // docs/navmesh.md
     {
+        m_how = "a ladder or a leap";
         point = next;
         stop = waits;
         return 1;
@@ -157,6 +239,7 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
             continue;
         point.x = ahead.x;
         point.y = ahead.z;
+        m_how = "straight on for now";
         return 1;
     }
     if (barrage)

@@ -14,6 +14,7 @@
 #include "BrainWorld.h"
 #include "CoverMap.h"
 #include "EarBrain.h"
+#include "BrainBody.h"
 #include "SniperBrain.h"
 #include "HuntBrain.h"
 #include "Detour.h"
@@ -475,6 +476,8 @@ void seeFall(BotMain* bot, Steps& one, double time)
             if (one.at[i].y > one.fellFrom.y)
                 one.fellFrom = one.at[i];
         one.fellDoing = doingWhat(bot);
+        if (*feetSay(bot))
+            one.fellDoing += std::string(", by ") + feetSay(bot);
     }
     if (one.falls && !falls && one.fellFrom.y - one.at[0].y > 4.0f)
     {

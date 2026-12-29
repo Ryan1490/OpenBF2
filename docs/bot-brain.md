@@ -452,6 +452,11 @@ A bot used to look where he meant to at once: 32 degrees in one frame, past it, 
 
 Karkand with 64, 240 s: 642 times a gun went to and fro six times in a second, 121 since; 1.6 turns back a minute for each man, 1.2 since.
 
+### Not over the edge
+
+Where the mesh has no way for him, or not yet, he goes straight on for a moment (`WalkAsTold`). From a wall or a cliff that was straight down: five of eight falls in a match of Dragon Valley. Now he looks 1.2 and 2.4 metres ahead first (`isDrop`): where the ground goes down
+by more than 40 degrees he goes along the edge, or waits for a way, six seconds at most. `BotStats.log`: `fell: team 2 bot 47, 12.2 m down from ..., go to place travel, by straight on, no way known`.
+
 ### On his belly
 
 Where only lying hides him from them and they shoot at him, he crawls the last metres to cover, up to 13 (`crawlsOn`), and keeps to it until it is quiet; further he runs. Pinned down there for two seconds he looks for a place where he can kneel

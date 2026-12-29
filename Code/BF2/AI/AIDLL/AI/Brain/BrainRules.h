@@ -477,6 +477,9 @@ struct Turn
     }
 };
 
+// `down` metres to the ground, so many metres ahead: steeper than some stairs (38 degrees), and he would slide or fall.
+inline bool isDrop(float metres, float down) { return down > 0.85f * metres + 0.25f; }
+
 // A number in 0..1 that stays the same for the same arguments: chances one can replay.
 inline float chance(unsigned int a, unsigned int b, unsigned int c)
 {
