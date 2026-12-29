@@ -647,7 +647,7 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
     if (early && !hangs && !(job.nest && job.line))
     {
         // On his way to a nest he shoots at whom he sees and goes on; only what is close, or a lot of fire, stops him.
-        const bool busy = job.nest && job.step == StepGoes ? pressureOn(bot) > 0.45f || (enemyInSight(bot) >= 0.0f && enemyInSight(bot) < 30.0f) : fights(bot);
+        const bool busy = job.nest ? pressureOn(bot) > 0.45f || (enemyInSight(bot) >= 0.0f && enemyInSight(bot) < 30.0f) : fights(bot);
         if (busy || given.kind == TaskBoard || given.kind == TaskDismount || given.kind == TaskRide)
         {
             drop(bot, mind, "something else to do", time, 10.0);
@@ -891,6 +891,15 @@ bool ropeUpTo(BotMain* bot, const SquadPlan& plan, const Vec3& nest)
         return false;
     mind->askedAt = -1.0;
     return true;
+}
+
+bool hasLedge(const Vec3& roof)
+{
+    const std::vector<NavmeshJoin>& all = NavmeshSystem::instance().store(BodySoldier).joins();
+    for (std::size_t i = 0; i < all.size(); ++i)
+        if (all[i].crossing == CrossLeap && std::fabs(all[i].from.y - roof.y) < 2.5f && all[i].from.y - all[i].to.y > 3.0f && flat(all[i].from, roof) < 32.0f)
+            return true;
+    return false;
 }
 
 bool canThrowNow(BotMain* bot) { return pressureOn(bot) < 0.45f && !(enemyInSight(bot) >= 0.0f && enemyInSight(bot) < 30.0f); }

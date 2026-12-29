@@ -7,6 +7,7 @@
 #include "BrainLog.h"
 #include "BrainSettings.h"
 #include "BrainWorld.h"
+#include "RopeBrain.h"
 #include "../AIBot/BotMain.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/CommonSingletonServer.h"
@@ -275,7 +276,7 @@ void searchNests(Information* own)
     for (int tried = 0; tried < 2 && one.looked < one.up.size(); ++tried)
     {
         Nest nest = one.up[one.looked++];
-        if (!look(one, nest))
+        if ((!nest.walks && !hasLedge(nest.at)) || !look(one, nest))
             continue;
         nest.worth = nestWorth(nest.facts, nearest, furthest);
         if (nest.worth < 0.2f)

@@ -20,6 +20,7 @@ bool hasRopeJob(Bot* bot);
 // A sniper's (docs/bot-snipers.md): up to the roof his nest is on, and off it by a line. False: he cannot from here.
 bool ropeUpTo(BotMain* bot, const SquadPlan& plan, const Vec3& nest);
 bool leavesByLine(BotMain* bot, const Vec3& goes);
+bool hasLedge(const Vec3& roof);            // an edge the mesh knows, over which a hook can come up
 bool canThrowNow(BotMain* bot);             // nobody shoots at him, nobody is close
 int ropeMisses(Bot* bot);                   // hooks of his that did not get him up there, in this life
 bool isAtRope(Bot* bot);                    // his hands are busy with it
