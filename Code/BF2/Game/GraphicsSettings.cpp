@@ -221,6 +221,7 @@ const Setting kSettings[] =
     { "command.key.scan",       "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.key.crate",      "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.key.vehicle",    "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.jam",        "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     // docs/cameras.md
     { "camera.look",             "field",    OwnValue,        "",                                 "full low none",                      "-",                                  AtOnce,     0, 0, 0, false },
     { "camera.filter",           "places",   OwnValue,        "",                                 "day night false",                    "-",                                  AtOnce,     0, 0, 0, false },

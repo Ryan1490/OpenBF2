@@ -531,6 +531,7 @@ command.key.drone | Drone | Se sert de ce moyen. Le lieu se clique ensuite sur l
 command.key.scan | Balayage | Se sert de ce moyen.
 command.key.crate | Ravitaillement | Se sert de ce moyen. Le lieu se clique ensuite sur la carte.
 command.key.vehicle | Véhicule | Se sert de ce moyen. Le lieu se clique ensuite sur la carte.
+command.key.jam | Brouilleur, page Escouade | Un chef le demande au commandant. Le lieu se clique ensuite sur la carte.
 command.page=modern | Le nôtre
 command.page=original | Celui du mod
 command.chief | COMMANDANT
@@ -834,6 +835,84 @@ radio.wants.artillery | Artillerie : #1 ?
 radio.wants.drone | Drone : #1 ?
 radio.wants.vehicle | Véhicule : #1 ?
 radio.wants.crate | Ravitaillement : #1 ?
+radio.wants.own | #1 : #2 ?
+radio.wants.now | #1 ?
+radio.chief | #1 · commandant
+radio.commander | Commandant
+radio.you | Vous
+radio.asks.artillery | Artillerie demandée
+radio.asks.drone | Drone demandé
+radio.asks.vehicle | Véhicule demandé
+radio.asks.crate | Ravitaillement demandé
+radio.asks.scan | Balayage demandé
+radio.asks.own | Demandé : #1
+radio.askedFor | #1 : #2
+radio.askedForOwn | Demandé : #1, #2
+radio.no.artillery | Artillerie refusée
+radio.no.drone | Drone refusé
+radio.no.vehicle | Véhicule refusé
+radio.no.crate | Ravitaillement refusé
+radio.no.scan | Balayage refusé
+radio.no.own | Refusé : #1
+radio.because | #1 : #2
+radio.becauseOwn | Refusé : #1, #2
+radio.soon | #1 : accordé, dès que c'est prêt
+radio.go.artillery | Tir d'artillerie sur #1
+radio.go.drone | Drone envoyé sur #1
+radio.go.vehicle | Véhicule envoyé sur #1
+radio.go.crate | Ravitaillement envoyé sur #1
+radio.go.scan | Balayage en cours
+radio.go.own | #1 : en route vers #2
+radio.goes | #1 : en route
+ask.of | DEMANDER AU COMMANDANT
+ask.show | Voir sur la carte
+ask.said | MESSAGES
+ask.all | tout voir
+ask.fold | replier
+ask.where | cliquez l'endroit sur la carte
+ask.now | pour toute la carte
+ask.ready | prêt chez le commandant
+ask.unknown | à demander
+ask.or | ou
+ask.refusedFor | #1 : #2
+ask.refused | refusé
+ask.refused.artillery | refusée
+ask.promised | accordé, dès que c'est prêt
+ask.promised.artillery | accordée, dès que c'est prêt
+ask.promisedIn | accordé · dans #
+ask.promisedIn.artillery | accordée · dans #
+ask.comes | accepté · en route
+ask.comes.artillery | acceptée · en route
+ask.comes.scan | accepté · en cours
+ask.comesTo | accepté · arrive sur #
+ask.comesTo.artillery | acceptée · tir sur #
+ask.waits | demandé il y a #
+ask.waits.artillery | demandée il y a #
+ask.why.allies | des alliés sont trop près
+ask.why.base | trop près d'une base ennemie
+ask.why.busy | un autre est déjà en route
+ask.why.cooldown | en recharge
+ask.why.cooldown.artillery | canons en recharge
+ask.why.destroyed | installation détruite
+ask.why.destroyed.artillery | canons détruits
+ask.why.destroyed.drone | station détruite
+ask.why.destroyed.scan | antenne détruite
+ask.why.empty | plus rien à envoyer
+ask.why.enemies | des ennemis sont trop près
+ask.why.few | pas assez de joueurs
+ask.why.flag | installation à un drapeau perdu
+ask.why.nobody | escouade inconnue
+ask.why.none | il n'y en a pas sur cette carte
+ask.why.off | pas sur ce serveur
+ask.why.old | son jeu ne connaît pas ce moyen
+ask.why.other | impossible maintenant
+ask.why.place | pas à cet endroit
+ask.why.post | personne au poste
+ask.why.range | trop loin
+ask.why.rank | c'est au chef de le demander
+ask.why.rate | trop de demandes à la suite
+ask.why.sky | pas de ciel ouvert à cet endroit
+ask.why.there | un autre est encore sur la carte
 radio.advice | Conseil de l'IA
 radio.advice.other | Envoyer #1 : #2 ?
 radio.advice.take | Envoyer #1 prendre #2 ?
@@ -853,10 +932,6 @@ radio.told.no | Refuse l'ordre.
 radio.told.abandoned | Abandonne. #1
 radio.told.refused | Refuse. #1
 radio.refused | Refusé
-radio.refusedOf | Refusé (#1)
-radio.promised | Accordé
-radio.promisedOf | Accordé (#1)
-radio.why.soon | Dès que c'est prêt.
 radio.why.busy | Un autre est déjà en route.
 radio.why.flag | Son installation est à un drapeau perdu.
 radio.why.off | Pas sur ce serveur.

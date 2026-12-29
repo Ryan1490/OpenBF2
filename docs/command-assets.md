@@ -179,7 +179,7 @@ circle for that side.
 | Look | |
 |---|---|
 | `lost` | Short lines that jump: of a hole, as delivered |
-| `snow` | It crackles like the map of whoever stands in it |
+| `snow` | It crackles like the map of whoever stands in it; a hole is as with `lost`, for that is what older files mean |
 | `waves` | Waves in pieces go out from the craft |
 | `glitch` | The map itself jumps about in stripes |
 | `dead` | The map goes out: dark, with a torn edge that moves |

@@ -670,7 +670,7 @@ void Spawn::refresh(bool here)
     put(m_toText, Rml::String(m_text(m_to == SpawnLine::All ? "spawn.toAll" : m_to == SpawnLine::Side ? "spawn.toSide" : "spawn.toSquad")), "spawnTo");
     std::string keys;
     for (int i = 0; i < (now.squadless ? 2 : 3); ++i)
-        keys += m_keys[i].empty() ? "" : (keys.empty() ? "" : ", ") + m_keys[i];
+        keys += m_keys[i].empty() || (m_taken && m_taken(m_keys[i])) ? "" : (keys.empty() ? "" : ", ") + m_keys[i];
     put(m_talkKeys, Rml::String(m_text("spawn.talk") + (keys.empty() ? "" : " (" + keys + ")")), "spawnTalkKeys");
 
     put(m_weighed, now.maxWeight > 0.0, "spawnWeighed");

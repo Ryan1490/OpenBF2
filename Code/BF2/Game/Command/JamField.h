@@ -16,7 +16,7 @@ namespace jam {
 
 enum Effect
 {
-    Map = 1,                                // whoever stands in it is told nothing of the enemy that others have found; the drone, the scan and the radars of his side see nothing there
+    Map = 1,                                // a hole in the maps of the enemy; whoever stands in it is told nothing that others have found, and the drone, the scan and the radars of his side see nothing there
     Lock = 2,                               // his missiles find no target
     Cover = 4,                              // nobody's missiles find what is in it of the side that jams
     Decoys = 8,                             // the maps of the other side show men who are not there

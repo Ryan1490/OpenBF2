@@ -586,6 +586,7 @@ body.loading { background-color: $ground; }
 /* the enemy jams his map: docs/command-assets.md. The picture is ours and a mod can put its own in its place */
 .cardSnow { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 6; overflow: hidden; pointer-events: auto; background-color: #090b13fa; animation: 0.6s cubic-in-out 1 snowComes; transition: opacity 0.6s cubic-out; }
 .cardSnow.clears { opacity: 0; pointer-events: none; }
+.cardSnow.atonce { animation: none; }
 @keyframes snowComes { from { opacity: 0; } to { opacity: 1; } }
 /* The picture goes on beyond the edges and is put somewhere else twenty times a second, twice and once the other way round: how far a picture that repeats itself begins from the corner RmlUi does not say */
 .snowField { position: absolute; left: 0; top: 0; right: -256px; bottom: -256px; decorator: image( "images/snow.png" repeat ); }

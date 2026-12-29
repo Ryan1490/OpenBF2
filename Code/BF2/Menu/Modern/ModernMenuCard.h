@@ -10,6 +10,7 @@
 
 #include <functional>
 #include <memory>
+#include <set>
 
 namespace modernmenu {
 
@@ -92,7 +93,7 @@ struct ShownPerson                          // on the page of his squad: where t
 
 // limit: a line alone; foe: what the enemy jams; hole: likewise, and it blinds them there: nothing of the map is seen in it; drone: it looks, and its beam goes round; fire: shells
 // fall there; gone: it fades away; sign: the time that a hole has left
-struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none", look, uv, ground, tint, sign; double share = -1.0, rate = 12.0; int frames = 1; bool hole = false, limit = false, jam = false, foe = false, drone = false, radar = false, swept = false, fire = false, land = false, ship = false, goal = false, asked = false, here = false, gone = false, cone = false, pulse = false, steady = false; };
+struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none", look, uv, ground, tint, sign; double share = -1.0, rate = 12.0; int frames = 1; bool hole = false, atonce = false, limit = false, jam = false, foe = false, drone = false, radar = false, swept = false, fire = false, land = false, ship = false, goal = false, asked = false, here = false, gone = false, cone = false, pulse = false, steady = false; };
 
 struct ShownWay { Rml::String path, left, top, label, colour = "#bfe0ff"; int step = 0; bool faint = false, thin = false, lit = false, air = false, never = false, plan = true, marked = false; };      // left, top: of the label, in its middle
 
@@ -160,6 +161,7 @@ public:
     double tools() const;                           // how much of the frame is covered at its upper edge, in pixels
     void placing(bool on);                  // a press is meant for a place, and not for what is drawn there
     void jammed(bool on);                   // docs/command-assets.md: snow over it
+    void loaded();                          // a page with it has just been loaded: what the enemy hides is hidden from its first picture on, and does not come slowly
     void aims(double metres, bool cone = false);    // a circle goes with the pointer: so wide is what he is about to use. 0: none
     void aimFrom(bool fixed, double x = 0.0, double z = 0.0);
     int  aimHeading() const { return m_aimHeading; }
@@ -378,6 +380,9 @@ private:
     bool pressedAt(double x, double y, bool right);         // 0 to 1 of the plan
     std::vector<ShownRing>        m_rings;
     bool                          m_placing = false;
+    double                        m_loadedAt = -10.0;
+    std::set<std::string>         m_hidden;                             // the holes that were there when the page was loaded
+    bool                          m_snowAtOnce = false;
     bool                          m_jammed = false, m_snows = false;     // m_snows: it is still to be seen, while it fades away
     int                           m_snow = 0;           // which way the snow lies now
     double                        m_snowFor = 0.0, m_clearFor = 0.0;

@@ -208,8 +208,7 @@ void SquadPage::bind(Rml::DataModelConstructor& model)
     model.Bind("squadMayOrder", &m_mayOrder);
     model.Bind("squadArms", &m_arms);
     model.Bind("squadOrders", &m_orders);
-    model.Bind("squadAsks", &m_asks);
-    model.Bind("squadAsksOf", &m_asksOf);
+    model.Bind("squadColumn", &m_column);
     model.Bind("squadWhom", &m_whom);
     model.Bind("squadOrderHint", &m_orderHint);
     const auto place = [](const Rml::VariantList& told) { return told.empty() ? -1 : told[0].Get<int>(); };
@@ -218,10 +217,16 @@ void SquadPage::bind(Rml::DataModelConstructor& model)
         if (at >= 0 && at < static_cast<int>(m_orders.size()))
             orderAt(m_orders[at].id);
     });
-    model.BindEventCallback("squadAsk", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        const int at = place(told);
-        if (at >= 0 && at < static_cast<int>(m_asks.size()) && !m_asks[at].off)
-            askAt(m_asks[at].id);
+    m_asking.bind(model, [this](int id) { askAt(id); }, [this](int what) {
+        m_game.say(what == 2 ? "press" : what == 1 ? "accept" : "decline");
+        if (what == 2)
+        {
+            m_card.goesWith(std::string());
+            m_card.showAt(m_now.fromCommander.x, m_now.fromCommander.z);
+            return;
+        }
+        m_game.squadAnswer(what == 1);
+        m_next = 0.0;
     });
     model.BindEventCallback("squadTo", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         const int at = place(told);
@@ -431,7 +436,6 @@ namespace {
 namespace orders = dice::hfe::orders;
 
 Rml::String pictureOf(const std::string& name) { return "image( \"images/order_" + name + ".png\" contain center center )"; }
-const int kOwnMeans = 100;                      // MenuDeed::id of what the mod has beyond the four of the game: the place in SquadScreen::means
 std::string clock(int seconds) { return std::to_string(seconds / 60) + (seconds % 60 < 10 ? ":0" : ":") + std::to_string(seconds % 60); }
 // These are about him, or about what each of them does where he stands: no place on the map is asked for.
 bool needsPlace(orders::Deed deed) { return deed == orders::Attack || deed == orders::Cover || deed == orders::Go || deed == orders::Destroy; }
@@ -480,51 +484,29 @@ void SquadPage::fillOrders()
                 deeds.push_back(one);
             }
     const bool chief = !m_spawn.commander.empty();
-    for (const std::string& name : contents().list("wheel.asks"))
-        for (int i = 0; i < orders::kMeans; ++i)
-            if (name == orders::nameOf(static_cast<orders::Means>(i)))
-            {
-                MenuDeed one;
-                one.id = i;
-                one.icon = pictureOf(name);
-                one.name = m_text("order." + name);
-                one.off = !may || !chief;
-                one.on = may && m_ask == i;
-                for (const SquadMeans& known : m_now.means)
-                    if (known.id.empty() && known.name == name)
-                    {
-                        one.waits = known.seconds > 0;
-                        one.told = one.waits ? clock(known.seconds) : std::string();
-                    }
-                asks.push_back(one);
-            }
-    for (std::size_t i = 0; i < m_now.means.size(); ++i)        // those of the mod, which only a bot at the post can be asked for
-        if (!m_now.means[i].id.empty())
-        {
-            const SquadMeans& known = m_now.means[i];
-            MenuDeed one;
-            one.id = kOwnMeans + static_cast<int>(i);
-            one.icon = known.icon.empty() ? pictureOf(known.kind) : "image( \"" + known.icon + "\" contain center center )";
-            one.name = m_text(known.name);
-            one.off = !may || !chief || known.gone;
-            one.on = may && m_ask == one.id;
-            one.waits = known.seconds > 0;
-            one.told = one.waits ? clock(known.seconds) : std::string();
-            asks.push_back(one);
-        }
-    put(m_asksOf, Rml::String(chief ? withWord(m_text("squad.askChief"), m_spawn.commander) : m_text("squad.noChief")), "squadAsksOf");
+    for (std::size_t i = 0; i < m_now.means.size(); ++i)        // for the menu on the map: his column says more
+    {
+        const SquadMeans& known = m_now.means[i];
+        MenuDeed one;
+        one.id = AskColumn::idOf(known, i);
+        one.icon = known.icon.empty() ? pictureOf(known.kind) : "image( \"" + known.icon + "\" contain center center )";
+        one.name = m_text(known.name);
+        one.off = !may || !chief || known.gone;
+        one.on = may && m_ask == one.id;
+        one.waits = known.seconds > 0;
+        one.told = one.waits ? clock(known.seconds) : std::string();
+        asks.push_back(one);
+    }
     put(m_arms, m_order >= 0 || m_ask >= 0, "squadArms");
     m_card.placing(m_arms);
     const bool said = !m_said.empty() && m_at - m_sent < contents().number("command.saidSeconds") && m_at >= m_sent;
     put(m_orderHint, !may ? Rml::String(m_text("squad.orderAlive")) : m_arms ? Rml::String(m_text("command.press")) : said ? m_said : Rml::String(m_text("squad.orderHint")), "squadOrderHint");
     if (m_menu.isOpen())
-        m_menu.fill(std::string(), who, deeds, std::string(m_asksOf), asks);
+        m_menu.fill(std::string(), who, deeds, chief ? withWord(m_text("squad.askChief"), m_spawn.commander) : m_text("squad.noChief"), asks);
     if (!same(m_whom, who))
         m_whom.swap(who), m_model.DirtyVariable("squadWhom");
     if (!same(m_orders, deeds))
         m_orders.swap(deeds), m_model.DirtyVariable("squadOrders");
-    if (!same(m_asks, asks))
-        m_asks.swap(asks), m_model.DirtyVariable("squadAsks");
 }
 
 std::string SquadPage::placeAt(double x, double z) const
@@ -573,8 +555,23 @@ void SquadPage::askAt(int means)
         return;
     m_game.say("asset");
     m_order = -1;
-    m_ask = m_ask == means ? -1 : means;
+    const std::size_t own = means >= kOwnMeans ? static_cast<std::size_t>(means - kOwnMeans) : m_now.means.size();
+    if (own < m_now.means.size() && !m_now.means[own].placed)       // a scan is everywhere
+    {
+        m_ask = -1;
+        send(-1, means, m_now.x, m_now.z);
+    }
+    else
+        m_ask = m_ask == means ? -1 : means;
     fill();
+}
+
+bool SquadPage::pressed(int virtualKey)
+{
+    const int id = m_asking.pressed(virtualKey);
+    if (id >= 0)
+        askAt(id);
+    return id != -1;
 }
 
 void SquadPage::send(int deed, int means, double x, double z)
@@ -584,8 +581,8 @@ void SquadPage::send(int deed, int means, double x, double z)
         const std::size_t at = static_cast<std::size_t>(means - kOwnMeans);
         if (at >= m_now.means.size())
             return;
-        m_game.squadAskFor(m_now.means[at].id, x, z);
-        m_said = joined(withWord(m_text("squad.asked2"), m_text(m_now.means[at].name)), placeAt(x, z));
+        m_game.squadAskFor(m_now.means[at].id.empty() ? m_now.means[at].kind : m_now.means[at].id, x, z);
+        m_said = joined(withWord(m_text("squad.asked2"), m_text(m_now.means[at].name)), m_now.means[at].placed ? placeAt(x, z) : std::string());
         m_sent = m_at;
         m_next = 0.0;
         return;
@@ -696,6 +693,7 @@ void SquadPage::fill()
         put(m_sides[side], Rml::String(m_spawn.team[side].empty() ? std::string() : m_card.teamName(m_spawn.team[side])), kSides[side]);
         put(m_tickets[side], Rml::String(m_spawn.card ? Card::ticketsOf(*m_spawn.card, side, 100) : std::string()), kTickets[side]);
     }
+    put(m_column, m_now.leads && m_lives && !m_lists, "squadColumn");
     fillMen();
     fillDeeds();
     const SquadMan* const one = m_lists ? nullptr : man();
@@ -704,6 +702,7 @@ void SquadPage::fill()
     fillDuties();
     fillMap();
     fillOrders();
+    m_asking.fill(m_now, m_spawn.commander, distance(m_now.fromCommander.metres), m_column && !m_hasMan, mayOrder() && !m_lists, m_ask);
     // The lead of a squad that a bot has: it is there to be taken, and he need not look for it.
     const bool may = !m_now.squadless && !m_now.commands && !m_now.leads && m_now.idle && !m_lists;
     put(m_mayTake, may, "squadMayTake");
@@ -883,7 +882,7 @@ void SquadPage::fillDuties()
         shown.z = order.z;
         duties.push_back(shown);
     };
-    if (m_now.fromCommander.kind)
+    if (m_now.fromCommander.kind && !(m_column && !m_hasMan))       // else his column has it
         duty(m_now.fromCommander, "squad.fromCommander");
     duty(m_now.fromLeader, "squad.fromLeader");
     if (!m_now.fromLeader.kind && !m_now.fromCommander.kind)
@@ -944,7 +943,7 @@ void SquadPage::fillMap()
         ring.tone = "asked";
         ring.what = one.name;
         ring.key = one.name;
-        ring.label = m_text("order." + one.name) + " \xC2\xB7 " + withNumber(m_text("squad.askedFor"), one.seconds);
+        ring.label = m_text(one.title.empty() ? "order." + one.name : one.title) + " \xC2\xB7 " + withNumber(m_text("squad.askedFor"), one.seconds);
         air.push_back(ring);
     }
     double from[2] = { m_now.x, m_now.z };

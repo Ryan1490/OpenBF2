@@ -14,6 +14,7 @@
 #include "../../Game/Command/CommandEngine.h"
 #include "../../Game/Command/DropVehicles.h"
 #include "ModernMenuCommanding.h"
+#include "ModernMenuRadio.h"
 #include "../../Game/GameEvents/SquadRights.h"
 #include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
 #include "../../Game/GameLogic/SquadManager/ISquadManager.h"
@@ -265,6 +266,9 @@ void send(world::IPlayer& player, const orders::Act& act, const orders::Aim& aim
                 wish.pick = ridePicked();
                 command::send(wish);
             }
+            static const char* const kAsked[4] = { "artillery", "drone", "vehicle", "crate" };         // by GameOrder
+            if (act.order >= 0 && act.order < 4)
+                radio::asked(kAsked[act.order], at);
             hudManager->requestAt(act.order, at);           // with what the game asks first: a commander, whether the place will do
             return;
         }

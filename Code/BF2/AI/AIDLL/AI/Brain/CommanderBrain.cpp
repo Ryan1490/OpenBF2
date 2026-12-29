@@ -1130,7 +1130,7 @@ void hearLines(double time)
         else if (*why)
         {
             say(LogCommander, "side %d: player %d: '%s' is refused: %s", said.team, said.player, command::write(said.order).c_str(), why);
-            desk()->refuse(said.player, command::orderName(said.order.kind), why);
+            desk()->refuse(said.player, command::refusedName(said.order).c_str(), why);
         }
         else
             say(LogCommander, "side %d: player %d says '%s'", said.team, said.player, command::write(said.order).c_str());
@@ -1647,7 +1647,7 @@ std::string rideFor(Side& side, const Request& request, const std::vector<Known>
     return best;
 }
 
-// The leader who is a player reads what has become of what he asked for: a word of the refusals, or "soon".
+// The leader who is a player reads what has become of what he asked for: a word of the refusals, "soon" or "comes".
 void tellLeader(const Side& side, int squad, int asset, const char* why)
 {
     const std::map<int, Leader>::const_iterator leader = side.leaders.find(squad);
@@ -1671,6 +1671,8 @@ void deny(int side, int squad, int asset, const char* why)
         engine()->denySupplyRequest(side, squad);
     else if (asset == command::AssetVehicle)
         engine()->denyVehicleDropRequest(side, squad);
+    else
+        desk()->answered(side, squad, asset);   // the game has no request for it
 }
 
 // False: he is to wait for it, and the request stays.
@@ -1747,7 +1749,11 @@ bool answer(Side& side, const Request& request, const std::vector<Known>& enemie
     if (kind == command::KindJam && !notchesFor(desk()->assets()[with], "blind", notches))
         notches.clear();
     if (ready && use(side, with, request.at, text, time, notches, 0, std::vector<command::route::Place>(), pick))
+    {
         desk()->answered(side.number, request.squad, request.asset);
+        if (request.player)
+            tellLeader(side, request.squad, request.asset, "comes");
+    }
     else
     {
         say(LogCommander, "side %d: squad %d asks for %s at %.0f/%.0f: refused, %s", side.number, request.squad, calledAsset(request.asset).c_str(),
@@ -2075,7 +2081,8 @@ void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<K
         const bool his = word == SayFills || word == SayProposes || word == SayNothing;
         // A player at the post answers a player's request himself; what he leaves for a while is answered for him.
         const double due = request.answerAt + (his ? 15.0 : 0.0);
-        if (word == SayNothing || (word == SayProposes && !request.player))
+        if (word == SayNothing || (word == SayProposes && !request.player)
+            || (his && request.player && time - request.since > 3.0 && !desk()->isWanted(side.number, request.squad, request.asset)))      // he has said no, or has seen to it
         {
             side.requests.erase(side.requests.begin() + i);
             continue;

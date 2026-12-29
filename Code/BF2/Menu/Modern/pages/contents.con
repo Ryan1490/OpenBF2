@@ -454,6 +454,8 @@ pageBuilder.setList command.drone.keys U
 pageBuilder.setList command.scan.keys N
 pageBuilder.setList command.crate.keys C
 pageBuilder.setList command.vehicle.keys J
+rem only on the page of a squad: the commander has another use for it
+pageBuilder.setList command.jam.keys B P
 rem Seconds: how long what he has sent stands below the map, and that he has asked for the post
 pageBuilder.setValue command.saidSeconds 3
 rem metres between a leader and the place he was sent to, from where on the map has no mark of the order any more
@@ -465,6 +467,8 @@ pageBuilder.setValue command.shellsWithin 50
 rem The wheel: the slices, clockwise from the top; outside of them, on the right from above, what the commander can be asked for
 pageBuilder.setList wheel.orders attack cover go mount hold regroup follow destroy
 pageBuilder.setList wheel.asks artillery drone crate vehicle
+rem what a leader asks his commander for, from above, on the page of his squad: "jam", "land" and "ship" are what the mod has added of that kind
+pageBuilder.setList squad.asks artillery drone jam crate vehicle land ship scan
 rem Steps of the mouse from the middle to the rim, metres that the aim goes, half of the ring in dp (field.rcss), vehicles that are shown at once
 pageBuilder.setValue wheel.mouse 230
 pageBuilder.setValue wheel.reach 1000
