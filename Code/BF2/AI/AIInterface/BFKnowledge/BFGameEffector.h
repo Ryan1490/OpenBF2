@@ -86,6 +86,8 @@ public:
     virtual bool hasRole(InformationType role) = 0;
     // The middle of the head or of the chest of a soldier, as a bullet finds them. False: no soldier.
     virtual bool bodyPoint(IAIObject* soldier, bool head, Vec3& at) = 0;
+    // Metres at which the fog of the level hides a man from a player, whatever he looks through.
+    virtual float furthestSight() = 0;
 };
 
 class BFGameEffector : public IAIGameEffector
@@ -125,6 +127,7 @@ public:
     virtual void echoesFor(IAIPlayer* player, std::vector<Echo>& out);
     virtual bool hasRole(InformationType role);
     virtual bool bodyPoint(IAIObject* soldier, bool head, Vec3& at);
+    virtual float furthestSight();
 
 private:
     // [TEMP] [CHOSEN, not recovered] Only the queue fixture defines this friend;

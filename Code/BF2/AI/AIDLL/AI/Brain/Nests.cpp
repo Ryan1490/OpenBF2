@@ -10,6 +10,7 @@
 #include "../AIBot/BotMain.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/CommonSingletonServer.h"
+#include "../../../AIInterface/BFKnowledge/BFGameEffector.h"
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 
 namespace dice {
@@ -237,7 +238,8 @@ void searchNests(Information* own)
         return;
     Around& one = places[which];
     const int all = one.side * one.side * kLevelCount;
-    const float nearest = tuning().Sniper_nearest, furthest = std::max(tuning().Sniper_furthest, nearest + 20.0f);
+    const float nearest = tuning().Sniper_nearest, sight = static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->furthestSight();
+    const float furthest = std::max(std::min(tuning().Sniper_furthest, sight), nearest + 20.0f);
     for (int asked = 0; asked < 45 && one.step < all; ++one.step)
     {
         const int cell = one.step / kLevelCount, level = one.step % kLevelCount;

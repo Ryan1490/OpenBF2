@@ -54,6 +54,43 @@ inline float throwScore(const std::vector<world::RopePoint>& path, const RopeWal
     return std::max(0.1f, 1.0f - off / 4.0f);
 }
 
+// Which throws have missed, for everybody: a cable, a ledge or a gutter that no line of sight shows stops the hook at the same place
+// each time (of 670 throws, one roof 0 of 12, others 28 of 29). `away`: from where he throws to the edge, level.
+class ThrowMemory
+{
+public:
+    void missed(float x, float z, float up, float away)
+    {
+        if (all.size() >= 200)
+            all.erase(all.begin());
+        const One one = {x, z, up, away};
+        all.push_back(one);
+    }
+    void held(float x, float z, float up, float away)
+    {
+        for (std::size_t i = all.size(); i-- > 0;)
+            if (alike(all[i], up, away) && gap(all[i], x, z) < 3.0f)
+                all.erase(all.begin() + i);
+    }
+    // 0..1
+    float worth(float x, float z, float up, float away) const
+    {
+        float worth = 1.0f;
+        for (std::size_t i = 0; i < all.size(); ++i)
+            if (alike(all[i], up, away) && gap(all[i], x, z) < 16.0f)
+                worth *= gap(all[i], x, z) < 3.0f ? 0.0f : 0.4f;
+        return worth;
+    }
+    std::size_t size() const { return all.size(); }
+    void clear() { all.clear(); }
+
+private:
+    struct One { float x, z, up, away; };
+    static bool alike(const One& one, float up, float away) { return std::fabs(one.up - up) < 1.0f && std::fabs(one.away - away) < 1.2f; }
+    static float gap(const One& one, float x, float z) { return std::sqrt((one.x - x) * (one.x - x) + (one.z - z) * (one.z - z)); }
+    std::vector<One> all;
+};
+
 // ---- a line to slide along
 
 struct LineWay

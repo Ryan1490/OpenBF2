@@ -66,6 +66,8 @@ struct Job
     double swung = 0.0;                     // and how long he did
     int oldRope = -1;                       // the last one of his before this
     bool follows = false;                   // after his leader: up there or down there he goes on with him
+    Vec3 edge = {0.0f, 0.0f, 0.0f};         // of the roof he throws at, and how high and how far off that is
+    float up = 0.0f, away = 0.0f;
     bool nest = false;                      // a sniper's (docs/bot-snipers.md): up to his nest, or out of it, whoever shoots at him
 };
 
@@ -79,6 +81,7 @@ struct Mind
     double wayAt = -1000.0;                 // when his way last led him to one
     Vec3 wayFrom = {0.0f, 0.0f, 0.0f}, wayTo = {0.0f, 0.0f, 0.0f};
     std::size_t turn = 0;                   // which roof he thinks about next
+    int misses = 0;                         // hooks of his that did not get him up there
     Task task;
 };
 
@@ -101,6 +104,7 @@ std::vector<NavmeshJoin> laid;
 std::map<std::string, std::vector<std::vector<world::RopePoint> > > throws;     // by weapon: how the hook flies at each angle
 struct Rope { float length = 0.0f, swing = 1.0f; };
 std::map<std::string, Rope> ropes;
+ThrowMemory memory;
 int lastTask = 0;
 
 const float kFlattest = 48.0f, kFiner = 1.5f;       // degrees
@@ -255,10 +259,11 @@ bool throwFrom(Information* own, const WeaponInfo* weapon, const Vec3& edge, con
         wall.edge = metres;
         wall.height = edge.y - from.y - kHand;
         wall.deep = deep;
-        for (int i = 0; i < kAngles; ++i)
+        const float known = memory.worth(edge.x, edge.z, edge.y - from.y, metres);
+        for (int i = 0; known > 0.0f && i < kAngles; ++i)
         {
             const std::vector<world::RopePoint>& path = (*flights)[i];
-            const float score = throwScore(path, wall, rope.length) * std::max(0.2f, 1.0f - 0.004f * flat(at, from));
+            const float score = known * throwScore(path, wall, rope.length) * std::max(0.2f, 1.0f - 0.004f * flat(at, from));
             if (score <= best)
                 continue;
             // Nothing in its way, and it comes down on that roof.
@@ -286,6 +291,9 @@ bool throwFrom(Information* own, const WeaponInfo* weapon, const Vec3& edge, con
             const float angle = (kFlattest + kFiner * i) * 0.017453293f;
             job.place = from;
             job.land = land;
+            job.edge = edge;
+            job.up = edge.y - from.y;
+            job.away = metres;
             job.along.x = -along.x * std::cos(angle);
             job.along.y = std::sin(angle);
             job.along.z = -along.y * std::cos(angle);
@@ -604,6 +612,9 @@ bool chooses(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, 
     return weapon >= 0 && findRoof(bot, own, mind, plan, weapon, time);
 }
 
+// No time to throw anything.
+bool fights(Bot* bot) { return pressureOn(bot) > 0.2f || (enemyInSight(bot) >= 0.0f && enemyInSight(bot) < 70.0f); }
+
 // The rope his hook has brought up there: it holds, and ends somewhere he can get hold of it.
 bool ropeBy(BotMain* bot, Job& job)
 {
@@ -635,8 +646,7 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
     const bool early = job.step <= StepComes || job.step == StepAims;       // his hands are free, or nearly
     if (early && !hangs && !(job.nest && job.line))
     {
-        const bool fight = pressureOn(bot) > 0.2f || (enemyInSight(bot) >= 0.0f && enemyInSight(bot) < 70.0f);
-        if (fight || given.kind == TaskBoard || given.kind == TaskDismount || given.kind == TaskRide)
+        if (fights(bot) || given.kind == TaskBoard || given.kind == TaskDismount || given.kind == TaskRide)
         {
             drop(bot, mind, "something else to do", time, 10.0);
             return false;
@@ -665,6 +675,7 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
         else if (time - job.stepAt > 12.0)
         {
             sayWhyNot(bot, own, job);
+            ++mind.misses;
             drop(bot, mind, "cannot throw", time, 45.0);
             return false;
         }
@@ -674,6 +685,7 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
         {
             say(LogBot, "bot %u: rope: his hook holds, the rope hangs from %.1f to %.1f m above him at %.0f/%.0f; swing %.2f", id, job.high.y - at.y,
                 job.low.y - at.y, job.low.x, job.low.z, job.swing);
+            memory.held(job.edge.x, job.edge.z, job.up, job.away);
             job.roof.y = std::max(job.roof.y, job.high.y - 1.0f);
             job.place = job.low;
             job.place.y = at.y;
@@ -684,6 +696,8 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
             say(LogBot, "bot %u: rope: his hook %s %.1f m from him, %.1f m above him; it has been %.1f m off and %.1f m up, and was to come down %.1f m off, %.1f m up; "
                 "%.1f m to climb; thrown at %.1f degrees, meant %.1f, swing %.2f", id, job.holds ? "holds" : "lies", flat(job.hook, at), job.hook.y - at.y, job.hookFar, job.hookTop,
                 flat(job.land, at), job.land.y - at.y, job.high.y - job.low.y, job.thrown, std::asin(job.along.y) * 57.29578f, job.swing);
+            memory.missed(job.edge.x, job.edge.z, job.up, job.away);
+            ++mind.misses;
             drop(bot, mind, "his hook does not hold", time, 60.0);
             return false;
         }
@@ -724,6 +738,7 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
         {
             say(LogBot, "bot %u: rope: comes off it %.1f m under its top", id, job.high.y - at.y);
             triedRope(job.rope, false, false, time);
+            ++mind.misses;
             drop(bot, mind, "he is down again", time, 40.0);
             return false;
         }
@@ -874,6 +889,14 @@ bool ropeUpTo(BotMain* bot, const SquadPlan& plan, const Vec3& nest)
         return false;
     mind->askedAt = -1.0;
     return true;
+}
+
+bool canThrowNow(BotMain* bot) { return !fights(bot); }
+
+int ropeMisses(Bot* bot)
+{
+    const std::map<unsigned int, Mind>::const_iterator it = minds.find(bot->getBotId());
+    return it == minds.end() ? 0 : it->second.misses;
 }
 
 bool leavesByLine(BotMain* bot, const Vec3& goes)
@@ -1160,6 +1183,7 @@ void forgetRopes()
     hungAt = laidAt = -1000.0;
     throws.clear();
     ropes.clear();
+    memory.clear();
 }
 
 } // namespace brain

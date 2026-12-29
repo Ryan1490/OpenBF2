@@ -68,7 +68,7 @@ struct Mind
     double strays = -1.0;                   // since when his squad is after something else
     bool left = false;                      // and the last one he had
     Vec3 last = {0.0f, 0.0f, 0.0f};
-    int roped = 0;                          // hooks thrown for it
+    int roped = 0;                          // hooks of his that had missed before it
     bool trapped = false, reported = false;
     double askedAt = -1.0;
     bool answer = false;
@@ -214,7 +214,7 @@ void takeNest(BotMain* bot, Mind& mind, const Vec3& at, const Vec3& middle, bool
 {
     mind.has = true;
     mind.there = mind.trapped = mind.reported = false;
-    mind.roped = 0;
+    mind.roped = ropeMisses(bot);
     mind.near = near;
     mind.nest = at;
     mind.middle = middle;
@@ -354,11 +354,14 @@ bool nestGoesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& pla
         }
         else if (!mind.walks && !hasRopeJob(bot) && !FootNavigator(own).reaches(at, mind.nest))
         {
-            // Nothing leads up there but his hook.
-            if (++mind.roped > 3 || !ropeUpTo(bot, plan, mind.nest))
+            // Nothing leads up there but his hook. Not while he fights; and what misses from one place he throws from another.
+            if (!canThrowNow(bot) && time - mind.since < 60.0)
+                return true;
+            const bool misses = ropeMisses(bot) - mind.roped > 2;
+            if (misses || !ropeUpTo(bot, plan, mind.nest))
             {
                 spoilNest(mind.nest, bot->getSide(), 180.0);
-                leave(bot, mind, mind.roped > 3 ? "his hook does not hold" : "no place to throw his hook from", time, 1.0);
+                leave(bot, mind, misses ? "his hook does not hold" : "no place to throw his hook from", time, 1.0);
                 return false;
             }
             mind.since = time;
@@ -665,7 +668,8 @@ bool marksOne(BotMain* bot, Information* own, float pressure, bool rests, bool t
     const double time = now();
     const Vec3 at = standsAt(own), eyes = above(at, kEyes);
     WeaponInfo* const rifle = weaponOf(own, rifleOf(own));
-    const float reach = rests ? rifle->getMaxRange() * 1.6f : threatened ? rifle->getMaxRange() : mind.has ? 45.0f : 85.0f, close = tuning().Sniper_close;
+    const float sight = static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->furthestSight(), close = tuning().Sniper_close;
+    const float reach = std::min(sight, rests ? rifle->getMaxRange() * 1.6f : threatened ? rifle->getMaxRange() : mind.has ? 45.0f : 85.0f);
     const SniperHand hand = handAt(difficultyOf(bot->getSide()).accuracy);
     if (mind.mark != kNobody)
     {
@@ -679,10 +683,11 @@ bool marksOne(BotMain* bot, Information* own, float pressure, bool rests, bool t
                 mind.clearAt = time;        // when he gets up, at the latest
         }
         const char* const over = !him || isGone(him) ? "he is down" : time - mind.seenAt > 2.5 ? "out of sight" : mind.away < close ? "too close"
-                                 : time - mind.clearAt > 2.2 ? "no clear line" : 0;
+                                 : time - mind.clearAt > 2.2 ? "no clear line"
+                                 : time - std::max(mind.aimsAt, mind.markAt) > 6.0 + aimsFor(hand, mind.away, mind.shotsAt) ? "does not get his sights on him" : 0;
         if (over)
         {
-            if (him && time - mind.clearAt > 2.2)
+            if (him && !isGone(him) && time - mind.seenAt < 2.5 && mind.away >= close)
             {
                 mind.shun = mind.mark;
                 mind.shunUntil = time + 4.0;
@@ -1032,7 +1037,7 @@ float scopeReach(Bot* bot)
     const Mind* const mind = mindOf(bot);
     Information* const own = mind && mind->scoped ? selfOf(bot) : 0;
     WeaponInfo* const rifle = own ? rifleInHand(own) : 0;
-    return rifle && rifle->isZoomed() ? 1.6f : 1.0f;
+    return rifle && rifle->isZoomed() ? reachThrough(bot, 1.6f) : 1.0f;
 }
 
 void forgetSnipers() { minds.clear(); }

@@ -30,6 +30,7 @@ void useGear(Bot* bot);                     // each frame while he is at it
 bool springsTrap(Bot* bot);                 // somebody is on his charge: that comes before anything but his own life
 // How much further he sees with what he holds before his eyes, towards `at`; 1 without it.
 float seesFurther(Bot* bot, const Vec3& at);
+float reachThrough(Bot* bot, float times);  // how much farther he sees through a glass: never through the fog
 float viewReach(Bot* bot);                  // the same for how far his eyes go at all
 void forgetGear();
 

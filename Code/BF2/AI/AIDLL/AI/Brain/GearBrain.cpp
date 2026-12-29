@@ -20,6 +20,7 @@
 #include "../Main/BotManager.h"
 #include "../Main/InformationManager.h"
 #include "../Navmesh/NavmeshSystem.h"
+#include "../../../AIInterface/BFKnowledge/BFGameEffector.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/BFGame.h"
@@ -914,10 +915,16 @@ float seesFurther(Bot* bot, const Vec3& at)
     return metres > 1.0f && (x * camera->m[8] + z * camera->m[10]) / metres > 0.985f ? 2.6f : 0.4f;       // ten degrees to each side
 }
 
+float reachThrough(Bot* bot, float times)
+{
+    const float bare = bot->getPlayer()->getViewDistance();
+    return std::max(1.0f, std::min(times, static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->furthestSight() / std::max(bare, 1.0f)));
+}
+
 float viewReach(Bot* bot)
 {
     const Mind* const mind = mindOf(bot);
-    return mind && mind->job.chore == ChoreWatch && mind->job.step == StepUses && gearToHold(bot) < 0 ? 1.6f : 1.0f;
+    return mind && mind->job.chore == ChoreWatch && mind->job.step == StepUses && gearToHold(bot) < 0 ? reachThrough(bot, 1.6f) : 1.0f;
 }
 
 void forgetGear()

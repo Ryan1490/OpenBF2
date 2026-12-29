@@ -91,6 +91,22 @@ static void throws()
     wall.deep = 5.0f;
     wall.edge += 3.0f;
     CHECK(throwScore(path, wall, 30.0f) == 0.0f);           // before the edge
+
+    // A throw that missed is not made again from there, and seldom from as far off onto the same side of that roof.
+    ThrowMemory memory;
+    CHECK(memory.worth(-201.0f, -140.0f, 11.0f, 14.0f) == 1.0f);
+    memory.missed(-201.0f, -140.0f, 11.0f, 14.0f);
+    CHECK(memory.worth(-201.5f, -141.0f, 10.9f, 13.6f) == 0.0f);
+    CHECK(memory.worth(-201.0f, -151.0f, 11.0f, 13.9f) > 0.0f && memory.worth(-201.0f, -151.0f, 11.0f, 13.9f) < 0.5f);
+    CHECK(memory.worth(-201.0f, -140.0f, 11.0f, 9.5f) == 1.0f);     // from closer: another flight
+    CHECK(memory.worth(-240.0f, -140.0f, 11.0f, 14.0f) == 1.0f);    // another roof
+    memory.missed(-201.0f, -151.0f, 11.0f, 13.9f);
+    CHECK(memory.worth(-201.0f, -146.0f, 11.0f, 14.0f) < 0.2f);
+    memory.held(-201.0f, -140.0f, 11.0f, 14.0f);
+    CHECK(memory.worth(-201.0f, -140.0f, 11.0f, 14.0f) > 0.0f);
+    for (int i = 0; i < 500; ++i)
+        memory.missed(static_cast<float>(i) * 40.0f, 0.0f, 5.0f, 9.0f);
+    CHECK(memory.size() <= 200);                            // a long round
 }
 
 static void slides()

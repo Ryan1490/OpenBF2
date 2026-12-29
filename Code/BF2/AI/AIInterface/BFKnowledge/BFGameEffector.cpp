@@ -435,6 +435,16 @@ void BFGameEffector::echoesFor(IAIPlayer* player, std::vector<Echo>& out)
 }
 
 void BFGameEffector::hangingRopes(std::vector<world::HangingRope>& out) { world::hangingRopes(out); }
+// The curve of BFGame::getRecomendedViewDistance, which stops at 0.8.
+float BFGameEffector::furthestSight()
+{
+    const Vec4& fog = gameLogic->getFogStartEndAndBase();
+    float t = 0.0f;
+    while (t < 1.0f && (fog.w > fog.z * t ? fog.z * t : t * t * t + fog.w) < 0.95f)
+        t += 0.01f;
+    return fog.y > 1.0f ? std::min(1.0f, t) * fog.y : 1.0e6f;
+}
+
 bool BFGameEffector::bodyPoint(IAIObject* soldier, bool head, Vec3& at)
 {
     world::IObject* const object = soldier && soldier->isOfType(ITSoldier) ? soldier->getObject() : 0;

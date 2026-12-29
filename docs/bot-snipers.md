@@ -20,7 +20,7 @@ The type says who may be a sniper, the rifle in his hands whether he is: `weapon
 
 Nests.cpp looks for places 60 to 200 m from what the squad is after: windows, roofs and hills from which one sees the flag and the ways to it. Once for each objective, 45 places and two views a frame. Worth most: much of it in sight, high, a roof over his head or something low before him, few directions from which one sees him. He takes one on the side his squad comes from, not where one of his side lies or was killed lately, nor where an enemy is known.
 
-He gets there by stairs, ladders and slopes. A roof nothing leads to he takes with his grappling hook, when he has one (`weaponTemplate.weaponType Grapple`). With a claymore (`MineAP`) he mines the head of the stairs a few steps from him.
+He gets there by stairs, ladders and slopes. A roof nothing leads to he takes with his grappling hook, when he has one (`weaponTemplate.weaponType Grapple`). A throw that misses is not made again from there, by anybody: he tries from another place. With a claymore (`MineAP`) he mines the head of the stairs a few steps from him.
 
 He leaves it after `Sniper.shots` rounds, when they shoot at him there, when nobody has come for `Sniper.stays` seconds, or when his squad goes elsewhere. From a roof under fire he slides down a line, when he has one (`Zipline`).
 
@@ -45,6 +45,8 @@ Closer than `Sniper.close` metres he fights as any other, with his pistol; steps
 First those who shoot, another sniper, a machine gunner, who carries a launcher, a medic; one near the flag before one far from it. He calls out whom he finds, as a player does.
 
 Through the scope he makes out a man `Sniper.scopeSees` times as far off, within seven degrees to each side, and hardly anything beside that.
+
+Never through the fog: neither the scope nor field glasses reach beyond the distance at which the fog of the level hides a man from a player (114 m on Strike at Karkand), and nests and targets end there too.
 
 ## Settings
 
