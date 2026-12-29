@@ -32,7 +32,9 @@ What is guided along a wire or by a camera goes where its gunner aims; he does n
 ## How it works
 
 - **Walls.** When the round has come to rest, the main thread takes the ground, the water and every face about it that a round does not fly through (collision mesh 0), but for materials that one sees
-  through (`Material.isSeeThrough`: leaves, wire) and for whatever moves. `Code/BF2/Game/Smoke/SmokeWalls.cpp`
+  through (`Material.isSeeThrough`: leaves, wire) and for whatever moves. A vehicle or a wreck that stands is a wall, too. `Code/BF2/Game/Smoke/SmokeWalls.cpp`
+- **What falls or drives off.** When one of these walls is destroyed, comes back or goes, the ways are worked out again from the same place, and what has been held back streams through: up to 0.6 of the whole
+  smoke more than there was. What had filled a room stays as thick as it was where it can go no further.
 - **Ways.** Another thread cuts 28 by 16 by 28 metres into cells of 25 cm, shuts the way between two of them where a face lies, and finds the shortest way to each cell. An opening of one cell in a wall is
   a seam between two models, not a window. This takes some hundredths of a second, once. `Code/BF2/Game/Smoke/SmokeVolume.cpp`, tested by `Code/Tests/smoke_volume.cpp`
 - **The front.** Smoke is wherever the way is shorter than its front has come, and gets thick over four metres behind it: first a veil, then wisps, then all of it. As the front goes on nothing has to be
@@ -40,6 +42,8 @@ What is guided along a wire or by a camera goes where its gunner aims; he does n
   full, and up to twice as thick.
 - **On the network.** A server of ours that has `openbf2.smoke.volume 1` says so when a client joins; on any other server, one of EA too, our client shows the effect of the mod and hides no more than it.
   A client of EA on our server sees the effect of the mod.
+- **Who comes later.** A server of ours tells a client that joins which smokes there are, where, and since when (36 bytes each, `serverSendRoomSmoke`), and the client lets each run ahead to that moment. It hides
+  what it hides for everybody else.
 - **Nothing else is sent.** The server and each computer that shows it have the same walls and the same arithmetic, on a grid of the world. A client that has the round some centimetres beside the place on the
   server has at most its edge a cell further.
 
