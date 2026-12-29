@@ -79,11 +79,12 @@ struct Mind
     unsigned int mark = kNobody;
     double markAt = 0.0, seenAt = -1000.0, chosenAt = -1000.0, aimsAt = 0.0, clearAt = 0.0, spotted = -1000.0;
     Vec3 place = {0.0f, 0.0f, 0.0f}, speed = {0.0f, 0.0f, 0.0f};        // his, as he was seen last
-    int pose = 0;
+    Vec3 point = {0.0f, 0.0f, 0.0f};        // what he aims at of him
     float away = 0.0f;
     bool head = false, clear = false, soldierly = true;
     float wrongX = 0.0f, wrongY = 0.0f, wrongLead = 0.0f;
-    int shotsAt = 0;
+    int shotsAt = 0, vain = 0;              // `vain`: running, without a scratch on him
+    float health = 1.0f;
     unsigned int draws = 0;
     unsigned int shun = kNobody;            // no shot at this one for a while
     double shunUntil = -1.0;
@@ -101,7 +102,8 @@ struct Mind
     bool scoped = false;
     double scanAt = -1000.0;
     int scan = 0;
-    bool eyes = false;
+    bool eyes = false, known = false;
+    Vec3 knownAt = {0.0f, 0.0f, 0.0f};
 };
 
 std::map<unsigned int, Mind> minds;         // by bot
@@ -406,7 +408,7 @@ void draw(Bot* bot, Mind& mind)
 void forgetMark(Mind& mind)
 {
     mind.mark = kNobody;
-    mind.shotsAt = 0;
+    mind.shotsAt = mind.vain = 0;
     mind.yaw.has = mind.pitch.has = false;
 }
 
@@ -420,8 +422,15 @@ bool breaks(WeaponInfo* rifle, Information* info)
     return body && unit && unit->isOccupied() && body->getStrengthType() == 1 && rifle->getStrength(1) >= 3;
 }
 
-float headOf(int pose) { return pose == SPLying ? 0.33f : pose == SPCrouching ? 1.0f : pose == SPSwimming ? 0.15f : 1.5f; }
-float chestOf(int pose) { return pose == SPLying ? 0.2f : pose == SPCrouching ? 0.7f : pose == SPSwimming ? 0.1f : 1.15f; }
+// Where a bullet finds his head or his chest. Neither is above his feet: he leans into his gun, and the head is seven centimetres wide.
+Vec3 bodyOf(Information* him, bool head)
+{
+    Vec3 at = above(standsAt(him), head ? kEyes : 1.1f);
+    static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->bodyPoint(him->getAIObject(), head, at);
+    return at;
+}
+Vec3 headOf(Information* him) { return bodyOf(him, true); }
+Vec3 chestOf(Information* him) { return bodyOf(him, false); }
 
 float acrossOf(const Vec3& from, const Vec3& at, const Vec3& speed)
 {
@@ -448,20 +457,28 @@ MarkFacts factsOf(BotMain* bot, Information* info, const Vec3& from, const Vec3&
     return facts;
 }
 
+// Nothing that stops a bullet: a fence or a railing that a bot sees through does.
+bool passes(Information* own, Information* him, const Vec3& from, const Vec3& to)
+{
+    Vec3 hit = to;
+    if (!clearLine(from, to, own->getAIObject(), him->getAIObject()))
+        return false;
+    return !hitsBefore(from, to, own->getAIObject(), hit) || (flat(hit, to) < 0.9f && std::fabs(hit.y - to.y) < 1.6f);
+}
+
 // Whether he has a clear line to the head or the chest from his eyes, or from where they are when he stands up.
 bool inLine(Information* own, Information* him, const Vec3& eyes, bool& head)
 {
     if (!him->isOfType(ITSoldier))
     {
         head = false;
-        return clearLine(eyes, above(him->getPosition(), kHull), own->getAIObject(), him->getAIObject());
+        Vec3 hit = him->getPosition();
+        return clearLine(eyes, above(him->getPosition(), kHull), own->getAIObject(), him->getAIObject())
+               && (!hitsBefore(eyes, above(him->getPosition(), kHull), own->getAIObject(), hit) || flat(hit, him->getPosition()) < 4.0f);
     }
-    const Vec3 at = standsAt(him);
-    const int pose = him->getSoldierPose();
-    const bool first = clearLine(eyes, above(at, head ? headOf(pose) : chestOf(pose)), own->getAIObject(), him->getAIObject());
-    if (first)
+    if (passes(own, him, eyes, head ? headOf(him) : chestOf(him)))
         return true;
-    if (!clearLine(eyes, above(at, head ? chestOf(pose) : headOf(pose)), own->getAIObject(), him->getAIObject()))
+    if (!passes(own, him, eyes, head ? chestOf(him) : headOf(him)))
         return false;
     head = !head;
     return true;
@@ -708,6 +725,8 @@ bool marksOne(BotMain* bot, Information* own, float pressure, bool rests, bool t
             forgetMark(mind);
             mind.mark = chosen->getHandle();
             mind.markAt = mind.aimsAt = mind.seenAt = mind.clearAt = time;
+            mind.place = standsAt(chosen);
+            mind.point = above(mind.place, 1.1f);
             mind.away = flat(chosen->getPosition(), at);
             mind.head = !chest;
             mind.narrowest = 1000.0f;
@@ -785,21 +804,23 @@ bool aimsNow(Bot* bot, Information* own, Mind& mind, Vec3& aim, float& flies)
     if (sees)
     {
         mind.seenAt = time;
+        if (bot->getPlayer())
+            static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->setBotFireTarget(bot->getPlayer(), him->getAIObject() ? him->getAIObject()->getObject() : 0);
         mind.soldierly = him->isOfType(ITSoldier);
         mind.place = mind.soldierly ? standsAt(him) : him->getPosition();
-        mind.pose = mind.soldierly ? him->getSoldierPose() : SPStanding;
         mind.speed = him->getMobile() ? him->getMobile()->getSpeed() : Vec3();
         mind.away = flat(mind.place, eyes);
         bool head = mind.soldierly && goesForHead(hand, mind.away, acrossOf(eyes, mind.place, mind.speed));
         mind.clear = inLine(own, him, eyes, head);
         mind.head = head;
+        mind.point = !mind.soldierly ? above(mind.place, kHull) : head ? headOf(him) : chestOf(him);
         if (mind.clear)
             mind.clearAt = time;
     }
     else
         mind.clear = false;
     const float left = corrects(mind.shotsAt), wide = hand.still * 0.001f * std::max(mind.away, 5.0f) * left;
-    const Vec3 to = above(mind.place, !mind.soldierly ? kHull : mind.head ? headOf(mind.pose) : chestOf(mind.pose));
+    const Vec3 to = mind.point;
     const Vec3 rests = {0.0f, 0.0f, 0.0f};
     const float gravity = std::fabs(static_cast<IAIPhysics*>(CommonSingletonServer::m_iaiPhysics)->getGravity() * rifle->getGravityModifier());
     // The key goes down now, the round leaves with the next step of the game.
@@ -876,21 +897,29 @@ bool scanLook(Bot* bot, Vec3& direction)
     {
         // Every other look with his own eyes: they see the whole street, the scope one door of it.
         mind->eyes = !mind->eyes;
+        std::vector<Contact> all;
+        teamContacts(bot->getSide(), 12.0, all);
+        const float* const c = cameraOf(bot);
+        const Vec3 from = {c[12], c[13], c[14]};
+        mind->known = false;
+        for (std::size_t i = 0, first = ++mind->draws % std::max(static_cast<int>(all.size()), 1); i < all.size() && !mind->known; ++i)
+        {
+            const Contact& one = all[(first + i) % all.size()];
+            const float away = flat(one.place, from);
+            if (one.fell || away < tuning().Sniper_close || away > 260.0f || !clearLine(from, above(one.place, 1.2f)))
+                continue;
+            mind->known = true;
+            mind->knownAt = one.place;
+        }
         mind->scanAt = time + 2.4 + 2.2 * chance(id, static_cast<unsigned int>(time * 3.0), 193);
         mind->scan = static_cast<int>(chance(id, static_cast<unsigned int>(time * 3.0), 197) * mind->count) % mind->count;
     }
     Vec3 to = above(mind->views[mind->scan], 1.0f);
-    // Where one of theirs was a moment ago, and he knows it: there first.
-    const SquadPlan* const plan = knownPlan(static_cast<BotMain*>(bot));
+    // Where one of theirs was a moment ago, as his side knows: there first, one after the other.
     const float* const m = cameraOf(bot);
     const Vec3 eyes = {m[12], m[13], m[14]};
-    if (plan && (mind->scan & 1) == 0)
-        for (std::size_t i = 0; i < plan->threats.size(); ++i)
-            if (flat(plan->threats[i].place, eyes) > tuning().Sniper_close && clearLine(eyes, above(plan->threats[i].place, 1.2f)))
-            {
-                to = above(plan->threats[i].place, 1.0f);
-                break;
-            }
+    if (mind->known)
+        to = above(mind->knownAt, 1.0f);
     const float x = to.x - eyes.x, y = to.y - eyes.y, z = to.z - eyes.z, level = std::max(std::sqrt(x * x + z * z), 1.0f);
     const float yaw = std::atan2(z, x) + 0.045f * static_cast<float>(std::sin(time * 1.3 + id)), size = std::sqrt(level * level + y * y);
     direction.x = std::cos(yaw) * level / size;
@@ -947,6 +976,18 @@ void worksScope(Bot* bot, bool snipes, bool watches)
         mind->aimsAt = time;
         mind->narrowest = 1000.0f;
         draw(bot, *mind);
+        Information* const him = informationManager->getInformation(mind->mark);
+        const float health = him && him->getPhysical() ? him->getPhysical()->getHealth() : 0.0f;
+        mind->vain = mind->shotsAt > 1 && health >= mind->health - 0.01f ? mind->vain + 1 : 0;
+        mind->health = health;
+        if (mind->vain >= 3)
+        {
+            say(LogBot, "bot %u: sniper: %d rounds for nothing, something stops them", id, mind->vain + 1);
+            mind->shun = mind->mark;
+            mind->shunUntil = time + 10.0;
+            forgetMark(*mind);
+            return;
+        }
     }
     mind->rounds = loaded;
     if (!up && isKey(zoom))
@@ -963,6 +1004,7 @@ void worksScope(Bot* bot, bool snipes, bool watches)
         mind->pressedAt = time;
     }
     input->setInput(fire, mind->fire.at(time, ready || mind->fire.down, 0.1, 0.0) && loaded > 0 ? 1.0f : 0.0f);
+    input->setInput(io::PIReload, loaded == 0 && roundsOf(rifle) > 0 && std::fmod(time, 1.0) < 0.3 ? 1.0f : 0.0f);
     if (tuning().Log_follow == static_cast<float>(id) || tuning().Log_follow >= 1000.0f)
         say(LogBot, "follow %u: aims at %.0f m: off %.2f/%.2f thousandths, %.0f cm, turns %.3f/%.3f, strays %.0f cm, %s%s%s%s%s", id, mind->away, off.yaw * 1000.0f, off.pitch * 1000.0f, miss * 100.0f,
             mind->yaw.rate, mind->pitch.rate, spread * 100.0f, sees ? "sees, " : "", mind->clear ? "clear, " : "", took ? "took his time, " : "",

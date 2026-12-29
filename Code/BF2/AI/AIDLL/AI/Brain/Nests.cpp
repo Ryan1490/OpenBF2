@@ -156,6 +156,7 @@ const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& 
     std::vector<Contact> known;
     teamContacts(bot->getSide(), 30.0, known);
     const Nest* found = 0;
+    std::vector<std::pair<float, const Nest*> > good;
     for (std::size_t i = 0; i < around->best.size(); ++i)
     {
         const Nest& one = around->best[i];
@@ -173,10 +174,24 @@ const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& 
         const float same = (x * (wish.squad.x - around->ground.x) + z * (wish.squad.z - around->ground.z)) / (away * from);
         const float his = nestFor(one.worth, metresTo(at, one.at), from > 25.0f ? same : 1.0f) * (one.walks ? 1.0f : 0.75f)
                           * (0.85f + 0.3f * chance(bot->getBotId(), static_cast<unsigned int>(i), 151));
+        if (his > 0.0f)
+            good.push_back(std::make_pair(his, &one));
+    }
+    // Of the best of them the one from which he sees whom his side has seen lately.
+    std::sort(good.begin(), good.end(), [](const std::pair<float, const Nest*>& a, const std::pair<float, const Nest*>& b) { return a.first > b.first; });
+    for (std::size_t i = 0; i < good.size() && i < 8; ++i)
+    {
+        int seen = 0;
+        for (std::size_t k = 0; k < known.size() && k < 10 && seen < 3; ++k)
+        {
+            const float away = flat(known[k].place, good[i].second->at);
+            seen += !known[k].fell && away > 25.0f && away < 190.0f && clearLine(above(good[i].second->at, kEyes), above(known[k].place, 1.2f)) ? 1 : 0;
+        }
+        const float his = good[i].first * (1.0f + 0.4f * seen);
         if (his > score)
         {
             score = his;
-            found = &one;
+            found = good[i].second;
         }
     }
     return found;

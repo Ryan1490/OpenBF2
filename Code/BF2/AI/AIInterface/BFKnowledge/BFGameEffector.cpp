@@ -17,6 +17,7 @@
 #include "../../../Physics/MaterialManager.h"
 #include "AIPlayer.h"
 #include "AITemplate.h"                                   // [CHOSEN] hasRole
+#include "../../../Game/Objects/Game/Soldier.h"            // [CHOSEN] bodyPoint
 #include "AIPlayerFactory.h"                              // [CHOSEN] AIX autoControllers
 #include "../../../Game/MatchRulesEngine.h"                 // [CHOSEN, not recovered] docs/match-rules.md
 #include "../../../Game/GameServer/AutoControllerSeats.h" // [CHOSEN] AIX autoControllers
@@ -434,6 +435,15 @@ void BFGameEffector::echoesFor(IAIPlayer* player, std::vector<Echo>& out)
 }
 
 void BFGameEffector::hangingRopes(std::vector<world::HangingRope>& out) { world::hangingRopes(out); }
+bool BFGameEffector::bodyPoint(IAIObject* soldier, bool head, Vec3& at)
+{
+    world::IObject* const object = soldier && soldier->isOfType(ITSoldier) ? soldier->getObject() : 0;
+    if (!object || !const_cast<world::IObjectTemplate*>(object->getTemplate())->queryImplementation(world::CID_SoldierTemplate))
+        return false;
+    at = static_cast<world::Soldier*>(object)->getSkeletonRayTestPoint(head ? world::Soldier::SkeletonRayTestPointHead : world::Soldier::SkeletonRayTestPointTorso);
+    return true;
+}
+
 bool BFGameEffector::hasRole(InformationType role) { return role >= ITFirstRole && ((AITemplate::s_roles >> (role - ITFirstRole)) & 1) != 0; }
 bool BFGameEffector::ropeThrowOf(const std::string& weapon, world::RopeThrow& how) { return world::ropeThrowOf(weapon, how); }
 

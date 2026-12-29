@@ -24,7 +24,8 @@ float hits(float accuracy, float away, float speed)
     {
         const float x = strays(draw(), draw()) * hand.still * 0.001f * away + strays(draw(), draw()) * hand.lead * speed;
         const float y = strays(draw(), draw()) * hand.still * 0.001f * away + (head ? 1.5f : 1.15f);
-        hit += (y > 0.0f && y < 1.35f && std::fabs(x) < 0.22f) || (y >= 1.35f && y < 1.65f && std::fabs(x) < 0.12f) ? 1 : 0;
+        // The capsules a bullet is tested against: the head 7 cm round, the trunk with its arms 19 to each side.
+        hit += (y > 0.0f && y < 1.40f && std::fabs(x) < 0.19f) || (y >= 1.40f && y < 1.62f && std::fabs(x) < 0.085f) ? 1 : 0;
     }
     return static_cast<float>(hit) / shots;
 }
@@ -49,7 +50,7 @@ int main()
         CHECK(i == 0 || (handAt(levels[i]).aims < handAt(levels[i - 1]).aims && handAt(levels[i]).still < handAt(levels[i - 1]).still));
     }
     CHECK(handAt(-1.0f).aims == 4.0f && handAt(5.0f).aims == 0.9f);
-    CHECK(goesForHead(handAt(1.0f), 170.0f, 0.0f) && !goesForHead(handAt(0.8f), 150.0f, 0.0f) && goesForHead(handAt(0.8f), 40.0f, 0.0f));
+    CHECK(goesForHead(handAt(1.0f), 160.0f, 0.0f) && !goesForHead(handAt(0.8f), 150.0f, 0.0f) && goesForHead(handAt(0.8f), 25.0f, 0.0f));
     CHECK(!goesForHead(handAt(1.0f), 100.0f, 5.0f));
     CHECK(aimsFor(handAt(1.0f), 150.0f, 0) < 1.0f && aimsFor(handAt(1.0f), 150.0f, 1) < aimsFor(handAt(1.0f), 150.0f, 0));
     CHECK(aimsFor(handAt(0.6f), 40.0f, 0) < aimsFor(handAt(0.6f), 150.0f, 0));

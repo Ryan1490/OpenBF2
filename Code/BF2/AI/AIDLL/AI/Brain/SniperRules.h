@@ -22,8 +22,8 @@ struct SniperHand
 inline SniperHand handAt(float accuracy)
 {
     static const struct { float at; SniperHand hand; } kHands[] = {
-        {0.20f, {2.80f, 0.340f, 4.0f}}, {0.60f, {2.05f, 0.170f, 3.0f}}, {0.80f, {1.45f, 0.090f, 2.2f}},
-        {0.93f, {1.10f, 0.053f, 1.5f}}, {1.00f, {0.42f, 0.038f, 0.9f}}};
+        {0.20f, {2.70f, 0.300f, 4.0f}}, {0.60f, {1.90f, 0.150f, 3.0f}}, {0.80f, {1.30f, 0.077f, 2.2f}},
+        {0.93f, {0.97f, 0.045f, 1.5f}}, {1.00f, {0.215f, 0.033f, 0.9f}}};
     const int count = sizeof(kHands) / sizeof(kHands[0]);
     if (!(accuracy > kHands[0].at))
         return kHands[0].hand;
@@ -45,7 +45,7 @@ inline SniperHand handAt(float accuracy)
 inline bool goesForHead(const SniperHand& hand, float away, float speed)
 {
     const float still = hand.still * 0.001f * away, lead = hand.lead * speed;
-    return still * still + lead * lead < 0.075f * 0.075f;
+    return still * still + lead * lead < 0.036f * 0.036f;          // it is seven centimetres to each side
 }
 
 // Seconds he aims before he presses. The next shot at the same man comes sooner: he has the distance.
