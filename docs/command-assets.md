@@ -165,6 +165,7 @@ ObjectTemplate.asset.range radius 50 500 25 x0.7 x1.6
 - Once, to the east, at 100, for the commander alone: that is the scan of the original to the last second, and it is done by the code of the original.
 - Anything else is measured by the server, as a drone is: it says where the line stands and whom it has just passed, and nobody else is told. A circle that blinds hides from it whoever stands inside.
 - What the line finds is a dot at the place where he was then, without an arrow: it does not follow him.
+- What is measured goes to whoever is in the game: a commander who has fallen is told to spawn first, and nothing is spent. The scan of the original can be asked for all the same.
 - A client of the original game that is told of it sees the line of the original, and none of the marks that the server measures.
 
 `Game/Command/ScanLine.h` says where the line is after so many seconds and whom it has passed (`Code/Tests/scan_line.cpp`), `Scans` does it on the server, `Menu/MapContacts` and `Bf2MenuMapNode::drawScanLine` show it.

@@ -25,7 +25,6 @@ bool scanDiffers(const AssetSheet& sheet, const std::vector<int>& notches);
 float scanTakes(const AssetSheet& sheet, const std::vector<int>& notches);
 // What it cannot do without: "place" for a strip, "nobody" for a squad that has not been named. 0: it has all of it.
 const char* scanMisses(const AssetSheet& sheet, const std::vector<int>& notches, bool hasPlace, int squad);
-bool scanTellsHim(int player);                              // he gets measurements of the server now: he is alive, and his game is one of ours
 // It sets out. `at`: the middle of a strip; `squad`: for whom, when it is for a squad.
 void beginScan(int team, const AssetSheet& sheet, const std::vector<int>& notches, const Vec3& at, int squad);
 // The original goes over the map of the commander alone. A squad that has asked for it is told what it finds, when it finds it; so it is with one that has just set out.
