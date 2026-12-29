@@ -54,8 +54,10 @@ body { left: 0; top: 0; right: 0; bottom: 0; font-family: $font; font-size: 16dp
 .foe .hNose { left: -19dp; top: -19dp; width: 38dp; height: 38dp; image-color: #ff4a3d; }
 .hStar { left: 2dp; top: 2dp; width: 16dp; height: 16dp; decorator: image( "images/order_star.png" contain ); image-color: #07121f; }
 .hSquad { left: -15dp; top: -15dp; width: 30dp; height: 30dp; border-radius: 15dp; border: 1dp #ffffff; font-size: 17dp; line-height: 26dp; font-weight: bold; text-align: center; color: #07121f; background-color: #5ab4ff; }
-.hFlag { position: absolute; z-index: 2; width: 38dp; height: 38dp; border-radius: 19dp; border: 2dp #ffffff; }
-.hFlag .hIcon { position: absolute; left: 7dp; top: 7dp; width: 20dp; height: 20dp; image-color: #ffffff; }
+/* as on the map: the foot of its staff is the place */
+.hPole { position: absolute; z-index: 2; width: 0; height: 0; }
+.hStaff { position: absolute; left: -2dp; top: -46dp; width: 5dp; height: 48dp; border: 1dp #05080c; border-radius: 2dp; background-color: #f2f6fa; }
+.hFlag { position: absolute; left: 3dp; top: -45dp; width: 42dp; height: 28dp; border: 2dp #ffffff; border-radius: 3dp; }
 .hTag { left: -15dp; top: -15dp; width: 30dp; height: 30dp; border-radius: 8dp; border: 1dp #ffffffc0; background-color: #0a0f16f0; }
 .hTag .hIcon { left: 5dp; top: 5dp; width: 18dp; height: 18dp; image-color: #ffd23d; }
 .hTag.good .hIcon { image-color: #72e358; }
@@ -87,6 +89,7 @@ body { left: 0; top: 0; right: 0; bottom: 0; font-family: $font; font-size: 16dp
 .hPill.bad { color: #ff8a80; }
 .hPill.good { color: #a6f58f; }
 .hPill.violet { color: #d8c6ff; }
+.hPill.sea { color: #a5f3e6; }
 .hRail { position: absolute; z-index: 6; width: 48dp; height: 6dp; border-radius: 3dp; background-color: #05080ccc; }
 .hPart { height: 6dp; border-radius: 3dp; background-color: #ff5a4d; }
 .hPart.good { background-color: #72e358; }
@@ -105,6 +108,8 @@ body { left: 0; top: 0; right: 0; bottom: 0; font-family: $font; font-size: 16dp
 .hHidden { left: -8dp; top: -8dp; width: 16dp; height: 16dp; border-radius: 8dp; border: 1dp #ff6a5f90; }
 .hDot { left: -8dp; top: -8dp; width: 16dp; height: 16dp; border-radius: 8dp; border: 1dp #ffffff; background-color: #ff4a3d; }
 .hDot.own { background-color: #5ab4ff; }
+.hBeam.other { left: 0; decorator: horizontal-gradient( #5dffb070 #5dffb000 ); border-right: 0dp #a8ffd6; border-left: 2dp #a8ffd6; }
+.hBand { left: 0; width: 846dp; border-top: 1dp #5dffb0b0; border-bottom: 1dp #5dffb0b0; background-color: #5dffb012; }
 .hBeam { left: -170dp; top: 0; width: 170dp; height: 380dp; decorator: horizontal-gradient( #5dffb000 #5dffb070 ); border-right: 2dp #a8ffd6; }
 .hTurn { decorator: image( "images/sweep.png" fill ); image-color: #5dffb0; }
 .hCone { decorator: image( "images/cone.png" fill ); image-color: #5dffb0; }

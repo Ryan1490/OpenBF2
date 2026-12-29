@@ -124,6 +124,7 @@ void Home::bind()
     AssetDials::bind(model);                    // the pages of the commander and of a leader both show them
     m_card.bind(model);
     m_menu.bind(model);
+    m_match.bind(model);
     m_spawn.bind(model);
     m_squad.bind(model);
     m_spawn.without([this](const std::string& key) { return m_page == Page::Squad ? m_squad.takes(key) : m_page == Page::Command && m_command.takes(key); });
@@ -136,6 +137,8 @@ void Home::bind()
             assets = m_command.seen().assets;
         for (const SquadMeans& one : m_page == Page::Squad ? m_squad.seen().means : std::vector<SquadMeans>())
             assets.push_back(one.asset);
+        if (assets.empty() && m_tabCommand)         // he gives no orders himself: what a commander can do is explained to him all the same
+            assets = m_game.assetsExplained();
         if (m_page == Page::Squad || m_page == Page::Command)
             m_help.open(m_page == Page::Command, assets, m_page == Page::Command ? m_command.held() : m_squad.held());
     });
@@ -883,9 +886,12 @@ void Home::refresh(Page page, bool still)
     if (page == Page::Sheet && m_game.sheet(setup))
         m_card.show(m_game.card(setup), 100);
     m_card.clock(comesIn(page) ? m_game.timeLeft() : 0.0);
+    if (!comesIn(page))
+        m_match.show(m_model, nullptr);
     if (comesIn(page))
     {
         m_spawn.refresh(page == Page::Spawn);
+        m_match.show(m_model, &m_spawn.now());
         put(m_tabSquad, m_game.squadPage(), "tabSquad");
         put(m_tabArsenal, m_game.arsenalPage(), "tabArsenal");
         put(m_tabCommand, m_game.commandPage(), "tabCommand");

@@ -156,6 +156,23 @@ int main(int count, char** words)
     check(handle.blue > 100 && handle.red < 90, "the handle is below");
     check(air.alpha == 0, "nothing where there is nothing");
 
+    // As the picture of the mod has it: from the other side, with the muzzle on the left.
+    const std::string other = drawSide(mesh, { &red, &green, &blue, &white }, 512, 192, true);
+    check(dotOf(other, 511 - x(0.4), y(0.05)).green > 100 && dotOf(other, 511 - x(-0.17), y(-0.08)).blue > 100 && dotOf(other, x(0.4), y(0.05)).red > 100,
+          "from the left its muzzle is on the left, and one sees what was behind");
+    ArtPaint shown;
+    check(readPicture(tga, shown) && shown.wide == 512 && shown.high == 192 && looksRight(mesh, shown), "a picture with the muzzle on the right");
+    check(readPicture(other, shown) && !looksRight(mesh, shown), "one with the muzzle on the left");
+    std::string low = other;                    // the lowest line first, as most files have it
+    low[17] = 0x08;
+    for (int row = 0; row < 192; ++row)
+        low.replace(18 + row * 2048, 2048, other, 18 + (191 - row) * 2048, 2048);
+    check(readPicture(low, shown) && !looksRight(mesh, shown) && shown.dots[4 * (96 * 512 + 100) + 3] == static_cast<unsigned char>(other[18 + 4 * (96 * 512 + 100) + 3]), "whichever line comes first");
+    std::string full = tga;                     // it has a ground: nobody knows
+    for (std::size_t i = 21; i < full.size(); i += 4)
+        full[i] = '\xFF';
+    check(readPicture(full, shown) && !looksRight(mesh, shown) && !readPicture(tga.substr(0, 4000), shown) && !readPicture(std::string(), shown), "no outline, half a file, none");
+
     ArtMesh holed;
     check(readMesh(meshOf({ { 0.0f, 0.0f, 0.0f, 0.1f, 0.2f, "net_c.dds", 2 }, { -0.02f, 0.0f, 0.0f, 0.1f, 0.2f, "wall_c.dds", 0 } }), holed) && holed.pieces[0].holes, "a net is known as one");
     const ArtPaint net = plain(0, 0, 200, 0);

@@ -3,6 +3,7 @@
 #include "ModernMenuDials.h"
 #include "ModernMenuWords.h"
 
+#include "../../Game/Command/ScanLine.h"
 #include "../../Game/Pages/PageContents.h"
 
 #include <algorithm>
@@ -122,6 +123,34 @@ std::string AssetDials::search(const CommandAsset& asset, const std::vector<int>
     return std::string();
 }
 
+std::string AssetDials::stands(const CommandAsset& asset, const std::string& dial) const
+{
+    const std::vector<int> stand = of(asset);
+    for (std::size_t i = 0; i < asset.dials.size() && i < stand.size(); ++i)
+        if (asset.dials[i].name == dial && stand[i] >= 0 && stand[i] < static_cast<int>(asset.dials[i].notches.size()))
+            return asset.dials[i].notches[stand[i]];
+    return std::string();
+}
+
+// Seconds that the line of a scan takes as it is set now (docs/command-assets.md, "The scan").
+double AssetDials::scanLasts(const CommandAsset& asset, const std::vector<int>& stand) const
+{
+    namespace scan = dice::hfe::command::scan;
+    scan::Way way = scan::Pass;
+    scan::wayOf(search(asset, stand), way);
+    double usual = asset.lasts, pace = 100.0;
+    for (std::size_t i = 0; i < asset.dials.size() && i < stand.size(); ++i)
+    {
+        const CommandDial& set = asset.dials[i];
+        const double told = set.goes() ? set.numberAt(stand[i]) : stand[i] >= 0 && stand[i] < static_cast<int>(set.notches.size()) ? std::atof(set.notches[stand[i]].c_str()) : 0.0;
+        if (set.name == "duration" && told > 0.0)
+            usual = told;
+        if (set.name == "pace" && told > 0.0)
+            pace = told;
+    }
+    return scan::lineOf(way, false, 1000.0, usual > 0.0 ? usual : 11.0, pace, 0.0, 0.0, 0.0).takes;
+}
+
 double AssetDials::wide(const CommandAsset& asset, const std::vector<int>& stand) const
 {
     double metres = asset.radius;
@@ -182,14 +211,16 @@ void AssetDials::show(const CommandAsset& asset, const std::vector<int>& stand, 
     {
         const CommandDial& set = asset.dials[i];
         ShownDial dial;
+        const std::string own = "dial." + set.name + "." + asset.name, exact = m_text(own);         // of a scan its pace is that of the line itself
         const std::string key = "dial." + set.name + (asset.name == "drone" && set.name == "targets" ? ".look" : ""), name = m_text(key);
-        dial.name = name == key ? set.name : name;
+        dial.name = exact != own ? exact : name == key ? set.name : name;
         dial.goes = set.goes();
         dial.quiet = contents().lists("command.quiet", set.name) || contents().lists("command.quiet", asset.name + ":" + set.name)
-                  || (set.name == "pace" && search(asset, stand) == "steady");          // that one has no beam
+                  || (set.name == "pace" && search(asset, stand) == "steady")           // that one has no beam
+                  || (asset.number == CommandAsset::Scan && set.name == "radius" && search(asset, stand) != "strip");          // and only a strip has a width
         if (dial.goes)
         {
-            const double number = set.numberAt(stand[i]) * (set.name == "radius" && cone(asset, stand) ? kConeReach : 1.0);
+            const double number = set.numberAt(stand[i]) * (set.name != "radius" ? 1.0 : asset.number == CommandAsset::Scan ? 2.0 : cone(asset, stand) ? kConeReach : 1.0);      // a strip: all of its width
             dial.value = written(set, number, m_text);
             dial.own = stand[i] < 0;
             if (number <= 0.0)
@@ -205,7 +236,8 @@ void AssetDials::show(const CommandAsset& asset, const std::vector<int>& stand, 
             if (!told.empty() && std::isdigit(static_cast<unsigned char>(told[0])))
                 notch.name += set.name == "radius" || set.name == "height" ? " m" : set.name == "duration" ? " s" : "";
             notch.on = static_cast<int>(j) == stand[i];
-            const std::string about = "notch.about." + told, does = notch.on ? m_text(about) : about;           // what the chosen one does, where a word does not say it
+            const std::string only = "notch.about." + set.name + "." + told;                    // what the chosen one does, where a word does not say it
+            const std::string about = m_text(only) != only ? only : "notch.about." + told, does = notch.on ? m_text(about) : about;
             dial.told = does != about ? Rml::String(does) : dial.told;
             notch.quiet = !notch.on && contents().lists("command.quiet", set.name + "/" + told);
             notch.off = set.name == "count" && asset.charges >= 0 && std::atoi(told.c_str()) > asset.charges;       // so many do not fall now
@@ -213,7 +245,8 @@ void AssetDials::show(const CommandAsset& asset, const std::vector<int>& stand, 
                 dial.told = filled(m_text(asset.charges == 1 ? "command.fewer1" : "command.fewer"), "#", std::to_string(asset.charges));
             dial.notches.push_back(notch);
         }
-        seconds *= set.costAt(stand[i]);
+        if (asset.number != CommandAsset::Scan || set.name != "radius" || !dial.quiet)
+            seconds *= set.costAt(stand[i]);
         if (set.name == "duration")
         {
             const bool notched = stand[i] >= 0 && stand[i] < static_cast<int>(set.notches.size());
@@ -222,6 +255,11 @@ void AssetDials::show(const CommandAsset& asset, const std::vector<int>& stand, 
             before = asset.runsFirst ? lasts : 0.0;
         }
         dials.push_back(dial);
+    }
+    if (asset.number == CommandAsset::Scan)
+    {
+        before = scanLasts(asset, stand);
+        least = 5.0;
     }
     cost = filled(m_text("command.cost"), "#", clock(static_cast<int>(before + std::max(least, seconds) + 0.5)));
     if (asset.follow > 0.0)
@@ -234,6 +272,8 @@ std::string AssetDials::summary(const CommandAsset& asset, const std::vector<int
     for (std::size_t i = 0; i < dials.size() && i < asset.dials.size() && i < stand.size(); ++i)
     {
         const std::string& name = asset.dials[i].name;
+        if (asset.number == CommandAsset::Scan && name == "radius" && search(asset, stand) != "strip")
+            continue;
         const bool always = asset.dials[i].goes() && (name == "radius" || name == "duration" || name == "shells" || name == "places");
         if (!always && stand[i] == asset.dials[i].start)
             continue;

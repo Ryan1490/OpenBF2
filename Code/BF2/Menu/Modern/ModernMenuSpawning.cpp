@@ -35,6 +35,7 @@
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IGameLogic.h"
 #include "../../Game/Kits/CameraSound.h"
+#include "../../Game/Music/AmbienceEngine.h"
 #include "../../Game/Kits/KitEngine.h"
 #include "../../Game/Kits/WeaponVariants.h"
 #include "../../Game/Kits/SpawnCamera.h"
@@ -386,8 +387,9 @@ std::string pictureWith(const modernmenu::SpawnSlot& slot, const Help& help)
         seen = weapon;
     // A weapon that can have other colours is shown with those that it has, whichever these are: the picture of the mod has none of them.
     const bool colours = std::any_of(slot.fits.begin(), slot.fits.end(), [](const modernmenu::SpawnFit& fit) { return fit.colours; });
-    const std::string painted = painting::picture(base, seen, with, colours);
-    return !painted.empty() ? painted : other ? itemOf(kits::Offer{ seen, slot.slot, 0, 0, 0, 0, 0.0, true }, help).icon : std::string();
+    const std::string ofTheMod = itemOf(kits::Offer{ seen, slot.slot, 0, 0, 0, 0, 0.0, true }, help).icon;
+    const std::string painted = painting::picture(base, seen, with, colours, ofTheMod);
+    return !painted.empty() ? painted : other ? ofTheMod : std::string();
 }
 
 // The mod has a weapon once more for the sight that is on it, most often as something to unlock. It is one weapon, and the sight a choice.
@@ -489,6 +491,9 @@ void fillKit(modernmenu::SpawnScreen& screen, const Help& help)
         }
         if (!one.fits.empty())
             one.icon = pictureWith(one, help);
+        for (modernmenu::SpawnItem& item : one.items)       // and so it is in the list of what there is for that place
+            if (item.chosen && !one.icon.empty())
+                item.icon = one.icon;
         for (const modernmenu::SpawnItem& item : one.items)
             if (item.chosen)
                 screen.weight += item.weight;
@@ -538,11 +543,20 @@ std::shared_ptr<const modernmenu::MapCard> cardNow(const std::shared_ptr<const m
 {
     if (!card || !gameLogic)
         return card;
-    std::map<int, int> owners;
+    std::map<int, int> owners, states;
+    const int mine = self() ? self()->getTeam() : 0;
     if (const std::map<unsigned int, world::IObject*>* const points = gameLogic->getControlPointMap())
         for (const auto& one : *points)
             if (world::IControlPoint* const point = one.second ? static_cast<world::IControlPoint*>(one.second->queryInterface(world::IID_IControlPoint)) : 0)
-                owners[static_cast<int>(one.first)] = point->getTeam();
+            {
+                const int team = point->getTeam();
+                const float rate = point->getTakeOverChangePerSecond();
+                owners[static_cast<int>(one.first)] = team;
+                // His own that is being lost blinks on the map of the game as well (Bf2MenuMapNode, localCaptureActive). What his own side is doing is no secret;
+                // that the enemy is at a flag of nobody is one.
+                states[static_cast<int>(one.first)] = team == mine ? (point->getTimeUntilTakeOver() > 0.0f ? modernmenu::CardFlag::Lost : modernmenu::CardFlag::Quiet)
+                    : (team ? rate < 0.0f : rate > 0.0f && point->getFlag() == mine) ? modernmenu::CardFlag::Won : modernmenu::CardFlag::Quiet;
+            }
     int tickets[2] = { -1, -1 };
     if (world::IScoreManager* const score = static_cast<world::IScoreManager*>(world::scoreManager))
         for (int team = 1; team <= 2; ++team)
@@ -554,7 +568,7 @@ std::shared_ptr<const modernmenu::MapCard> cardNow(const std::shared_ptr<const m
         armies[t] = gameLogic->getTeamName(t + 1).empty() ? card->team[t] : gameLogic->getTeamName(t + 1);
     std::string key = std::to_string(tickets[0]) + "/" + std::to_string(tickets[1]) + "/" + armies[0] + "/" + armies[1];
     for (const auto& one : owners)
-        key += ":" + std::to_string(one.first) + "=" + std::to_string(one.second);
+        key += ":" + std::to_string(one.first) + "=" + std::to_string(one.second) + "/" + std::to_string(states[one.first]);
     if (s.card && s.from == card && key == s.owners)
         return s.card;
     const std::shared_ptr<modernmenu::MapCard> now(new modernmenu::MapCard(*card));
@@ -570,6 +584,7 @@ std::shared_ptr<const modernmenu::MapCard> cardNow(const std::shared_ptr<const m
         if (owner == owners.end())
             continue;
         flag.team = owner->second == 1 || owner->second == 2 ? owner->second : 0;
+        flag.state = states[flag.told.id];
         flag.icon = help.picture("Ingame/Flags/Icons/Minimap/" + (flag.team ? now->team[flag.team - 1] : std::string("Neutral"))
                                  + (flag.base && flag.team ? "/miniMap_CPBase" : "/miniMap_CP"));
     }
@@ -1102,7 +1117,10 @@ void show(bool on)
 {
     s.shown = on;
     hud::ownSpawnPage().covers = on;
-    const bool hide = on || fighting::covers() || (s.hidden && spawncamera::outside());
+    const bool talks = hudManager && hudManager->isChatActive();       // what he writes stands in the HUD
+    const bool hide = on || (!talks && (fighting::covers() || (s.hidden && spawncamera::outside())));
+    // Out of the picture the HUD takes no key: the one that opens this page did nothing while he looked at who had killed him, and while the view went into his soldier.
+    hud::ownSpawnPage().lets = hide && !on;
     if (hide == s.hidden || !io::mainConsole)
         return;
     s.hidden = hide;
@@ -1365,7 +1383,9 @@ bool frame(bool wanted, bool scores)
 {
     painting::frame();
     const bool there = frameOf(wanted, scores);
-    camerasound::waits(there && self() && !self()->getIsAlive());
+    const bool waits = there && self() && !self()->getIsAlive();
+    camerasound::waits(waits);
+    ambience::frame(waits && !camerasound::ear());          // whoever looks through a mate hears what is there
     if (!there)
         s.mate = -1;
     kits::look(there ? s.mate : fighting::watches());

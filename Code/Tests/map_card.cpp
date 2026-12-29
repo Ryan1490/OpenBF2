@@ -73,6 +73,43 @@ static const CardSpot* spotOf(const MapCard& card, const char* name)
     return 0;
 }
 
+// How much a flag weighs on its map: what it counts in the loss of tickets, the tanks and aircraft that stand there, and whether it is a base.
+static void weights()
+{
+    MapCard card;
+    const auto flag = [&](bool base, int counts) {
+        CardFlag one = CardFlag();
+        one.base = base;
+        one.told.value[0] = one.told.value[1] = counts;
+        one.weight = 1;
+        card.flags.push_back(one);
+    };
+    const auto stands = [&](int where, int team, bool heavy) {
+        CardSpot one = CardSpot();
+        one.flag = where;
+        one.team = team;
+        one.heavy = heavy;
+        one.sort = Driven;
+        card.spots.push_back(one);
+    };
+    flag(false, 10), flag(false, 10), flag(false, 10);
+    weigh(card);
+    check(card.flags[0].weight == 1 && card.flags[1].weight == 1 && card.flags[2].weight == 1 && std::fabs(card.flags[0].share - 1.0 / 3.0) < 1e-9, "flags that are alike are as large as each other");
+    card.flags[1].told.value[1] = 20;                                   // for one side alone
+    weigh(card);
+    check(card.flags[1].weight == 2 && card.flags[0].weight == 0 && std::fabs(card.flags[1].share - 0.5) < 1e-9, "one that counts twice as much is larger, the others smaller");
+    card = MapCard();
+    flag(true, 0), flag(false, 0), flag(false, 0), flag(false, 0);
+    weigh(card);
+    check(card.flags[0].weight == 2 && card.flags[1].weight == 1 && card.flags[0].share == 0.0, "a base, where no flag counts");
+    stands(1, 1, true), stands(1, 2, true), stands(1, 1, true), stands(1, 2, true), stands(2, 0, true), stands(3, 1, false);
+    weigh(card);
+    check(card.flags[1].weight == 2 && card.flags[2].weight == 1 && card.flags[3].weight == 0 && card.flags[0].weight == 1, "the tanks of whoever holds it, and a jeep is none");
+    card = MapCard();
+    weigh(card);
+    check(card.flags.empty(), "a map without flags");
+}
+
 int main()
 {
     const dice::hfe::pages::Contents& shipped = dice::hfe::pages::contents();
@@ -376,6 +413,7 @@ int main()
             check(rests < 5.0 && walks < 2.5, "the number of a leader at a flag stays on its side");
     }
 
+    weights();
     std::printf(s_failed ? "%d FAILED\n" : "map card: all checks passed\n", s_failed);
     return s_failed != 0;
 }

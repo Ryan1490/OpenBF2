@@ -9,6 +9,7 @@
 	<link type="text/template" href="card.rml"/>
 	<link type="text/template" href="record.rml"/>
 	<link type="text/template" href="mapmenu.rml"/>
+	<link type="text/template" href="match.rml"/>
 </head>
 <body class="page spawning squadding" data-model="menu">
 	<div id="spawnSky"></div>
@@ -26,11 +27,9 @@
 		<div class="pageTab" data-if="tabArsenal" data-event-click="pageTab(2)">{{ 'tab.arsenal' | t }}</div>
 		<div class="pageTab" data-if="tabCommand" data-event-click="pageTab(3)">{{ 'tab.command' | t }}</div>
 		<div class="pageHelp" data-event-click="helpOpen()"><div class="pageHelpSign">?</div><div>{{ 'help.title' | t }}</div></div>
+		<div class="pageClock" data-if="cardClock != ''" data-class-hurries="cardHurries"><div class="cardClockIcon"></div><div>{{cardClock}}</div></div>
 	</div>
-	<div id="squadMatch">
-		<div class="squadSide" data-if="squadSide1 != ''"><span>{{squadSide1}}</span><span class="squadTickets">{{squadTickets1}}</span></div>
-		<div class="squadSide" data-if="squadSide2 != ''"><span>{{squadSide2}}</span><span class="squadTickets">{{squadTickets2}}</span></div>
-	</div>
+	<template src="match"></template>
 
 	<!-- his squad, or all of them -->
 	<div id="squadLeft">

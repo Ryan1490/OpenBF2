@@ -35,6 +35,20 @@ Rml::String part(double value)
     return text;
 }
 
+std::string lowered(std::string text)
+{
+    for (char& letter : text)
+        letter = letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
+    return text;
+}
+
+Rml::String times(double size)
+{
+    char text[32];
+    std::snprintf(text, sizeof(text), "scale( %.3f )", size);
+    return size > 0.999 && size < 1.001 ? "none" : text;
+}
+
 Rml::String image(const std::string& file, const char* fit)
 {
     return file.empty() ? Rml::String("none") : "image( \"" + file + "\" " + fit + " center center )";
@@ -99,6 +113,13 @@ void Card::bind(Rml::DataModelConstructor& model)
         flag.RegisterMember("reachTop", &ShownFlag::reachTop);
         flag.RegisterMember("picked", &ShownFlag::picked);
         flag.RegisterMember("nation", &ShownFlag::nation);
+        flag.RegisterMember("cloth", &ShownFlag::cloth);
+        flag.RegisterMember("waves", &ShownFlag::waves);
+        flag.RegisterMember("base", &ShownFlag::base);
+        flag.RegisterMember("weight", &ShownFlag::weight);
+        flag.RegisterMember("grown", &ShownFlag::grown);
+        flag.RegisterMember("tagLeft", &ShownFlag::tagLeft);
+        flag.RegisterMember("tagTop", &ShownFlag::tagTop);
         flag.RegisterMember("place", &ShownFlag::place);
         flag.RegisterMember("at", &ShownFlag::at);
         flag.RegisterMember("things", &ShownFlag::things);
@@ -224,6 +245,8 @@ void Card::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("atonce", &ShownRing::atonce);
         one.RegisterMember("limit", &ShownRing::limit);
         one.RegisterMember("jam", &ShownRing::jam);
+        one.RegisterMember("shield", &ShownRing::shield);
+        one.RegisterMember("decoys", &ShownRing::decoys);
         one.RegisterMember("foe", &ShownRing::foe);
         one.RegisterMember("drone", &ShownRing::drone);
         one.RegisterMember("radar", &ShownRing::radar);
@@ -249,6 +272,10 @@ void Card::bind(Rml::DataModelConstructor& model)
     model.Bind("cardPlacing", &m_placing);
     model.Bind("cardSweeps", &m_sweeps);
     model.Bind("sweepLeft", &m_sweepLeft);
+    model.Bind("sweepTop", &m_sweepTop);
+    model.Bind("sweepWide", &m_sweepWide);
+    model.Bind("sweepHigh", &m_sweepHigh);
+    model.Bind("sweepClasses", &m_sweepClasses);
     model.Bind("cardLinks0", &m_links[0]);
     model.Bind("cardLinks1", &m_links[1]);
     model.Bind("cardLinks2", &m_links[2]);
@@ -260,6 +287,10 @@ void Card::bind(Rml::DataModelConstructor& model)
     model.Bind("aimLeft", &m_aimLeft);
     model.Bind("aimTop", &m_aimTop);
     model.Bind("aimWide", &m_aimWide);
+    model.Bind("aimHigh", &m_aimHigh);
+    model.Bind("aimBand", &m_banded);
+    model.Bind("aimSpotLeft", &m_aimSpotLeft);
+    model.Bind("aimSpotTop", &m_aimSpotTop);
     model.Bind("aimCone", &m_aimCone);
     model.Bind("aimTurn", &m_aimTurn);
     model.Bind("aimTold", &m_aimTold);
@@ -393,6 +424,7 @@ void Card::bind(Rml::DataModelConstructor& model)
     model.Bind("glanceName", &m_glanceName);
     model.Bind("glanceState", &m_glanceState);
     model.Bind("glanceComes", &m_glanceComes);
+    model.Bind("glanceWeighs", &m_glanceWeighs);
     model.Bind("glanceThings", &m_glanceThings);
     for (int side = 0; side < 3; ++side)
     {
@@ -494,7 +526,7 @@ void Card::bind(Rml::DataModelConstructor& model)
             event.StopPropagation();
             return pickPerson(near_);
         }
-        const int beside = !m_dragged && pointed(event, x, y) ? flagAt(x, y, 24.0) : -1;
+        const int beside = !m_dragged && pointed(event, x, y) ? flagAt(x, y, 9.0) : -1;
         if (beside >= 0 && pressFlag(beside))
             return event.StopPropagation();
         if (m_dragged || !m_picked)
@@ -522,7 +554,7 @@ void Card::bind(Rml::DataModelConstructor& model)
         event.StopPropagation();
         // Whoever stands at a flag stood before it: nobody could press it while it was fought for. The next press there means him.
         double x = 0.0, y = 0.0;
-        const int flag = !m_dragged && pointed(event, x, y) ? flagAt(x, y, 15.0) : -1;
+        const int flag = !m_dragged && pointed(event, x, y) ? flagAt(x, y) : -1;
         if (flag >= 0 && flag != m_pick && pressFlag(flag))
             return;
         if (!m_dragged && m_press && place >= 0 && place < static_cast<int>(m_persons.size()) && m_press(m_persons[place].x, m_persons[place].z, false))
@@ -856,14 +888,23 @@ void Card::fill(const MapCard& card)
     int held[3] = { 0, 0, 0 };
     std::string icons[3];                       // of a flag that can be taken, or else of a base
     if (m_sidesOf != card.title)                // another level
+    {
         m_sides.clear();
+        m_tags.clear();
+    }
     m_sidesOf = card.title;
     m_flags.clear();
     m_namesSettled = false;
     int fleet[3] = { 0, 0, 0 };
+    // All of them of one kind: a map on which the flags of one side wave and those of the other do not looks like a mistake.
+    const bool waving = waves("neutral") && waves(card.team[0]) && waves(card.team[1]);
     for (const CardFlag& flag : card.flags)
     {
         ShownFlag shown;
+        shown.waves = waving;
+        shown.base = flag.base && flag.team != 0;
+        shown.weight = flag.weight;
+        shown.cloth = !waving ? Rml::String("none") : Rml::String("image( \"page:/images/flags/" + lowered(flag.team ? card.team[flag.team - 1] : std::string("neutral")) + ".png\" fill )");
         shown.name = shortName(flag.name);              // all of it is in the box about the flag
         // The canton of a flag is on its left: that stays in the round mark.
         shown.nation = flag.team && !card.banner[flag.team - 1].empty() ? "image( \"" + card.banner[flag.team - 1] + "\" cover 20% center )"
@@ -898,6 +939,12 @@ void Card::fill(const MapCard& card)
             shown.turn = "rotate( " + std::to_string(static_cast<int>(flag.told.turn)) + "deg )";
         if (m_flags.size() < m_sides.size() && m_sides[m_flags.size()] >= 0)
             shown.at = m_sides[m_flags.size()];
+        if (m_flags.size() < m_tags.size() && !m_tags[m_flags.size()].first.empty())
+        {
+            shown.tagLeft = m_tags[m_flags.size()].first;
+            shown.tagTop = m_tags[m_flags.size()].second;
+        }
+        shown.grown = times(grownBy(shown));
         m_flags.push_back(shown);
         ++held[flag.team];
         if (icons[flag.team].empty() || !flag.base)
@@ -1202,10 +1249,10 @@ void Card::open(int tab)
     whole();
 }
 
-// Above the flag, or below it where its name stands above; the next ones to the left and to the right of the first.
+// Below the foot of the flag, or to the left of it where its name stands below; the next ones on both sides of the first.
 void Card::beside(double& x, double& y, std::vector<int>& there) const
 {
-    const double scale = m_side * m_zoom, away = 22.0;
+    const double scale = m_side * m_zoom, away = 20.0;
     if (!m_card || !m_poled || scale <= 0.0)
         return;
     for (std::size_t i = 0; i < m_card->flags.size() && i < there.size(); ++i)
@@ -1215,9 +1262,9 @@ void Card::beside(double& x, double& y, std::vector<int>& there) const
         if (wide * wide + high * high >= away * away)
             continue;
         const int number = there[i]++;
-        const double turn = 0.95 * ((number + 1) / 2) * (number % 2 ? -1.0 : 1.0), up = m_flags[i].at == 3 ? -1.0 : 1.0;
+        const double turn = 0.95 * ((number + 1) / 2) * (number % 2 ? -1.0 : 1.0) + 3.14159265358979 * (m_flags[i].at == 2 ? 1.5 : 1.0);
         x = flag.x + std::sin(turn) * away / scale;
-        y = flag.y - std::cos(turn) * up * away / scale;
+        y = flag.y - std::cos(turn) * away / scale;
         return;
     }
 }
@@ -1268,6 +1315,7 @@ void Card::places(const std::vector<SpawnPlace>& places, int chosen, const std::
         if (m_flags[i].place != marks[i])
         {
             m_flags[i].place = marks[i];
+            m_flags[i].grown = times(grownBy(m_flags[i]));
             m_namesSettled = false;
             m_model.DirtyVariable("cardFlags");
         }
@@ -1402,7 +1450,7 @@ void Card::people(const std::vector<CardPerson>& all)
             {
                 one.kind = CardPerson::Mate;
                 one.label.clear();
-                one.icon = image("images/order_star.png", "contain");
+                one.icon = image("images/chief.png", "contain");
                 one.chief = true;
             }
             one.told = person.word.empty() && person.kind == CardPerson::Ride && person.leader && person.squad ? std::to_string(person.squad) : person.word;
@@ -1416,7 +1464,7 @@ void Card::people(const std::vector<CardPerson>& all)
                 one.icon = person.icon.empty() ? Rml::String("none") : Rml::String("image( \"" + person.icon + "\" contain left center )");
                 one.aside = std::to_string(person.beside * 40 - 19) + "dp";
             }
-            if (person.turns && person.icon.empty() && (person.kind == CardPerson::Ally || person.kind == CardPerson::Own || person.kind == CardPerson::Enemy))
+            if (person.turns && !person.chief && person.icon.empty() && (person.kind == CardPerson::Ally || person.kind == CardPerson::Own || person.kind == CardPerson::Enemy))
                 one.icon = image("images/man.png", "contain");
             const bool vehicle = person.kind == CardPerson::Ride || person.kind == CardPerson::Empty;
             if (m_chief && !m_only.empty() && (vehicle || person.kind == CardPerson::Ally || person.kind == CardPerson::Own || person.kind == CardPerson::Troop || person.kind == CardPerson::TroopChosen))
@@ -1673,6 +1721,7 @@ void Card::moveAll()
     step(m_glides);
     step(m_ringGlides);
     step(m_placeGlides);
+    sweepNow();
     Rml::Element* const plan = element("cardMap");
     Rml::Element* const sheet = plan ? plan->GetFirstChild() : nullptr;
     if (!sheet || m_pixels <= 0.0 || (m_glides.empty() && m_ringGlides.empty() && m_placeGlides.empty()))
@@ -1907,11 +1956,13 @@ void Card::makeWay(Rml::Element& sheet)
             all.push_back({ std::atoi(shown.label.c_str()), &place, disc });
     }
     const double pole = 2.0 * contents().number("map.flagSize") * m_context.GetDensityIndependentPixelRatio();
+    double aside = 0.0, above = 0.0;
+    flagMiddle(aside, above);
     for (const CardFlag& flag : m_card->flags)
     {
         MapDisc disc;
-        disc.x = flag.x * size;
-        disc.y = flag.y * size;
+        disc.x = flag.x * size + aside;
+        disc.y = flag.y * size - above;
         disc.size = pole;
         fixed.push_back(disc);
     }
@@ -1955,9 +2006,11 @@ void Card::labels(Rml::Element& sheet)
     std::vector<MapLabel> all, fixed;
     std::vector<std::pair<std::size_t, Rml::Element*>> whose;
     const double pole = contents().number("map.flagSize") * m_context.GetDensityIndependentPixelRatio();
+    double aside = 0.0, above = 0.0;
+    flagMiddle(aside, above);
     for (std::size_t i = 0; m_card && i < m_card->flags.size(); ++i)
     {
-        const double x = m_card->flags[i].x * size + m_sheetAt[0], y = m_card->flags[i].y * size + m_sheetAt[1];
+        const double x = m_card->flags[i].x * size + m_sheetAt[0] + aside, y = m_card->flags[i].y * size + m_sheetAt[1] - above;
         MapLabel box;
         box.x = x - pole;
         box.y = y - pole;
@@ -2115,11 +2168,13 @@ void Card::jammed(bool on)
     m_model.DirtyVariable("cardSnows");
 }
 
-void Card::aims(double metres, bool cone)
+void Card::aims(double metres, bool cone, Band band)
 {
     put(m_aimCone, cone, "aimCone");
-    if (metres == m_aims)
+    if (metres == m_aims && band == m_strip)
         return;
+    m_strip = band;
+    put(m_banded, band != NoBand, "aimBand");
     m_aims = metres;
     aimAt(m_aimAt[0], m_aimAt[1]);              // wider or narrower about where it is
     if (metres <= 0.0)
@@ -2148,6 +2203,8 @@ void Card::rings(const std::vector<CardRing>& rings)
             one.tone = ring.tone;
             one.limit = ring.tone == "limit";
             one.jam = ring.tone == "jam";
+            one.shield = one.jam && ring.what == "shield";      // each thing that it does has a colour of its own
+            one.decoys = one.jam && ring.what == "decoys";
             one.foe = ring.tone == "foe";
             one.drone = ring.tone == "drone";
             one.radar = ring.tone == "radar";
@@ -2185,7 +2242,8 @@ void Card::rings(const std::vector<CardRing>& rings)
                 // A drone that looks one way is its cone, whatever its circle would look like: there is none about it.
                 one.look = look == "rings" || one.cone || (one.drone && look == "beam" && ring.colour.empty()) ? std::string() : look;
                 one.tint = !ring.colour.empty() ? ring.colour
-                         : one.foe ? contents().word("map.jammer.enemy.colour") : one.jam ? contents().word("map.jammer.own.colour") : contents().word("map.drone.colour");
+                         : one.foe ? contents().word("map.jammer.enemy.colour") : one.shield ? contents().word("map.jammer.own.shield.colour") : one.decoys ? contents().word("map.jammer.own.decoys.colour")
+                         : one.jam ? contents().word("map.jammer.own.colour") : contents().word("map.drone.colour");
                 one.frames = ring.frames;
                 one.rate = ring.rate;
                 double& most = m_jams[ring.tone + ring.key];
@@ -2384,11 +2442,20 @@ bool Card::metresAt(Rml::Event& event, double& x, double& z) const
     return true;
 }
 
-void Card::sweep(bool on, double x)
+// From the west to the east it is a line that stands, from the north to the south one that lies; over a strip it is as long as that is wide. On every map that he has, whoever is told of it.
+void Card::sweepNow()
 {
-    put(m_sweeps, on && m_card && m_card->metres > 0.0, "cardSweeps");
-    if (m_sweeps)
-        put(m_sweepLeft, part(m_card->across(x)), "sweepLeft");
+    ScanShow now;
+    const bool on = m_live && m_card && m_card->metres > 0.0 && m_game.scanLine(now);
+    put(m_sweeps, on, "cardSweeps");
+    if (!on)
+        return;
+    const double from = !now.strip ? 0.0 : now.south ? m_card->across(now.low) : m_card->down(now.high), to = !now.strip ? 1.0 : now.south ? m_card->across(now.high) : m_card->down(now.low);
+    put(m_sweepLeft, now.south ? part(from) : part(m_card->across(now.at)), "sweepLeft");
+    put(m_sweepTop, now.south ? part(m_card->down(now.at)) : part(from), "sweepTop");
+    put(m_sweepWide, now.south ? part(to - from) : Rml::String("0px"), "sweepWide");
+    put(m_sweepHigh, now.south ? Rml::String("0px") : part(to - from), "sweepHigh");
+    put(m_sweepClasses, Rml::String(std::string("cardSweep") + (now.south ? " south" : "") + (now.returns ? " returns" : "") + (now.strip ? " strip" : "")), "sweepClasses");
 }
 
 std::string Card::squareAt(double x, double z) const
@@ -2595,16 +2662,42 @@ void Card::letGo()
     put(m_picked, false, "cardPicked");
 }
 
-int Card::flagAt(double x, double y, double within) const
+double Card::grownBy(const ShownFlag& flag) const
+{
+    const double own = flag.weight > 1 ? contents().number("map.flagLarge") : flag.weight < 1 ? contents().number("map.flagSmall") : 1.0;
+    return flag.place == 2 ? std::max(own, contents().number("map.flagChosen")) : own;
+}
+
+bool Card::waves(const std::string& army)
+{
+    const std::string name = lowered(army);
+    const auto known = m_armies.find(name);
+    if (known != m_armies.end())
+        return known->second;
+    Rml::FileInterface* const files = Rml::GetFileInterface();
+    const Rml::FileHandle file = files && !name.empty() ? files->Open("page:/images/flags/" + name + ".png") : Rml::FileHandle(0);
+    if (file)
+        files->Close(file);
+    return m_armies[name] = file != 0;
+}
+
+void Card::flagMiddle(double& aside, double& above) const
+{
+    aside = contents().number("map.flagAside") * m_context.GetDensityIndependentPixelRatio();
+    above = contents().number("map.flagAbove") * m_context.GetDensityIndependentPixelRatio();
+}
+
+int Card::flagAt(double x, double y, double more) const
 {
     const double size = m_pixels * m_zoom;
     if (!m_card || size <= 0.0 || m_wide <= 0.0 || !m_poled)
         return -1;
-    double nearest = within * m_context.GetDensityIndependentPixelRatio();
+    double nearest = (contents().number("map.flagSize") + more) * m_context.GetDensityIndependentPixelRatio(), aside = 0.0, above = 0.0;
+    flagMiddle(aside, above);
     int flag = -1;
     for (std::size_t i = 0; i < m_card->flags.size(); ++i)
     {
-        const double far = std::hypot((m_card->flags[i].x - m_x) * size - x * m_wide * m_pixels, (m_card->flags[i].y - m_y) * size - y * m_high * m_pixels);
+        const double far = std::hypot((m_card->flags[i].x - m_x) * size + aside - x * m_wide * m_pixels, (m_card->flags[i].y - m_y) * size - above - y * m_high * m_pixels);
         if (far < nearest && !lost(m_card->flags[i].x, m_card->flags[i].y))
         {
             nearest = far;
@@ -2692,7 +2785,7 @@ void Card::rounds(bool on, double x, double z)
 
 void Card::nears()
 {
-    const int flag = m_pointed ? flagAt(m_pointAt[0], m_pointAt[1], 15.0) : -1;
+    const int flag = m_pointed ? flagAt(m_pointAt[0], m_pointAt[1]) : -1;
     const int mark = m_pointed && !m_dragged && !m_placing && m_aims <= 0.0 && (flag < 0 || flag == m_pick) ? markAt(m_pointAt[0], m_pointAt[1]) : -1;
     m_nearKey = mark >= 0 ? keyOf(m_persons[mark]) : std::string();
     put(m_nearing, mark >= 0 || m_rounds, "cardNearing");
@@ -2804,9 +2897,18 @@ void Card::aimAt(double across, double down)
     m_aimAt[0] = across;
     m_aimAt[1] = down;
     const double size = m_card && m_card->metres > 0.0 ? m_aims / m_card->metres : 0.0;
-    put(m_aimLeft, part(across - size), "aimLeft");
-    put(m_aimTop, part(down - size), "aimTop");
-    put(m_aimWide, part(2.0 * size), "aimWide");
+    // A strip goes from one end of the level to the other, and only its width goes with the pointer.
+    put(m_aimLeft, part(m_strip == EastBand ? 0.0 : across - size), "aimLeft");
+    put(m_aimTop, part(m_strip == SouthBand ? 0.0 : down - size), "aimTop");
+    put(m_aimWide, part(m_strip == EastBand ? 1.0 : 2.0 * size), "aimWide");
+    put(m_aimHigh, part(m_strip == SouthBand ? 1.0 : 2.0 * size), "aimHigh");
+    if (m_strip != NoBand)
+    {
+        put(m_aimSpotLeft, m_strip == EastBand ? part(across) : Rml::String("50%"), "aimSpotLeft");
+        put(m_aimSpotTop, m_strip == SouthBand ? part(down) : Rml::String("50%"), "aimSpotTop");
+        put(m_aimTold, Rml::String(std::to_string(static_cast<int>(2.0 * m_aims + 0.5)) + " m"), "aimTold");
+        return;
+    }
     put(m_aimTold, m_snapped ? Rml::String(m_snapTold) : Rml::String(std::to_string(static_cast<int>(m_aims + 0.5)) + " m"), "aimTold");
     const double frame = m_high * m_pixels, room = 24.0 * m_context.GetDensityIndependentPixelRatio(), reach = size * m_zoom * m_pixels;
     const double y = (down - m_y) * m_zoom * m_pixels;
@@ -3303,7 +3405,11 @@ void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
     const std::size_t count = std::min(m_flags.size(), m_card->flags.size());
     if (m_sides.size() != count)
         m_sides.assign(count, -1);
-    const double disc = contents().number("map.flagSize"), picked = contents().number("map.chosenSize"), thing = contents().number("map.thingSize");
+    if (m_tags.size() != count)
+        m_tags.assign(count, std::make_pair(Rml::String(), Rml::String()));
+    const double disc = contents().number("map.flagSize"), thing = contents().number("map.thingSize"), broad = contents().number("map.nameWidth");
+    double aside = 0.0, above = 0.0;
+    flagMiddle(aside, above);
     std::vector<Taken> discs(count), words, marks;
     for (const Glide& one : m_placeGlides)      // his leader, or a vehicle that one can come in with: its mark lies over the names
     {
@@ -3316,8 +3422,9 @@ void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
     const auto rank = [&](std::size_t i) { return m_flags[i].place == 2 || static_cast<int>(i) == m_pick ? 0 : m_card->flags[i].base ? 1 : 2; };
     for (std::size_t i = 0; i < count; ++i)
     {
-        const double x = (m_card->flags[i].x - m_toX) * side, y = (m_card->flags[i].y - m_toY) * side;
-        discs[i] = { x - disc * dp, y - disc * dp, x + disc * dp, y + disc * dp };
+        const double grown = grownBy(m_flags[i]), half = grown * disc * dp;         // larger or smaller, but on the same foot
+        const double x = (m_card->flags[i].x - m_toX) * side + grown * aside, y = (m_card->flags[i].y - m_toY) * side - grown * above;
+        discs[i] = { x - half, y - half, x + half, y + half };
         away[i] = x < 0.0 || y < 0.0 || x > size.x || y > size.y;
         order[i] = i;
     }
@@ -3327,7 +3434,7 @@ void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
     {
         ShownFlag& one = m_flags[i];
         const bool chosen = one.place == 2;
-        const double head = tall + (chosen ? 6.0 * dp : 0.0), gap = (chosen ? picked : disc) * dp + 3.0 * dp;
+        const double head = tall + (chosen ? 6.0 * dp : 0.0), gap = (discs[i].x1 - discs[i].x0) / 2.0 + 3.0 * dp;
         const double plain = Rml::ElementUtilities::GetStringWidth(chosen && mark ? mark : name, one.name) + (chosen ? 20.0 : 3.0) * dp;
         const double x = (discs[i].x0 + discs[i].x1) / 2.0, y = (discs[i].y0 + discs[i].y1) / 2.0;
         const bool stocked = stock && !one.things.empty();
@@ -3366,6 +3473,8 @@ void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
         for (int turn = stocked ? 0 : 1; turn < 2 && at < 0 && !away[i]; ++turn)
             for (int way = 0; way < 4 && at < 0; ++way)
                 tries(turn, way);
+        if (second < 0)                         // nowhere in the frame: to the right of it, as one that comes with the mouse
+            taken = { x + gap, y - head / 2.0, x + gap + plain, y + head / 2.0 };
         const bool crowded = !away[i] && at < 0 && !chosen;
         if (!away[i])
             m_sides[i] = at >= 0 ? at : crowded ? -2 : -1;
@@ -3373,10 +3482,23 @@ void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
         if (!away[i] && !crowded)
         {
             words.push_back(taken);
-            m_nameBoxes[i].x = taken.x0 - x;
-            m_nameBoxes[i].y = taken.y0 - y;
+            m_nameBoxes[i].x = taken.x0 - (m_card->flags[i].x - m_toX) * side;          // from its place, not from the middle of the flag
+            m_nameBoxes[i].y = taken.y0 - (m_card->flags[i].y - m_toY) * side;
             m_nameBoxes[i].wide = taken.x1 - taken.x0;
             m_nameBoxes[i].high = taken.y1 - taken.y0;
+        }
+        // Its element is as wide as any name, and lies with that side at the flag which is next to it.
+        const int beside = at >= 0 ? at : std::max(0, second);
+        const auto placed = [dp](double value) { char text[24]; std::snprintf(text, sizeof text, "%.1fdp", value / dp); return Rml::String(text); };
+        const Rml::String left = placed((beside == 0 ? taken.x0 : beside == 1 ? taken.x1 - broad * dp : (taken.x0 + taken.x1 - broad * dp) / 2.0) - (m_card->flags[i].x - m_toX) * side),
+                          top = placed(taken.y0 - (m_card->flags[i].y - m_toY) * side);
+        if (!away[i])
+            m_tags[i] = std::make_pair(left, top);
+        changed = changed || (!away[i] && (left != one.tagLeft || top != one.tagTop));
+        if (!away[i])
+        {
+            one.tagLeft = left;
+            one.tagTop = top;
         }
         changed = changed || at != one.at || away[i] != one.away || crowded != one.crowded || bare != one.bare;
         one.at = at;
@@ -3428,6 +3550,8 @@ void Card::tellFlag(int flag)
     const std::string state = one.team ? with(one.base ? "card.baseOf" : "card.heldBy", teamName(m_card->team[one.team - 1])) : m_text("card.nobody");
     put(m_glanceState, Rml::String(state), "glanceState");
     put(m_glanceComes, m_flags[flag].place != 0, "glanceComes");
+    const int weighs = static_cast<int>(100.0 * one.share + 0.5);
+    put(m_glanceWeighs, weighs > 0 ? Rml::String(with("card.weighs", std::to_string(weighs))) : Rml::String(), "glanceWeighs");
     std::vector<ShownVehicle> things;
     std::vector<int> counts;
     for (const std::pair<int, int>& here : standsAt(flag, true))     // whatever the map itself shows: here he has asked
@@ -3470,14 +3594,15 @@ void Card::tellFlag(int flag)
     bool same = things.size() == m_glanceThings.size();
     for (std::size_t i = 0; same && i < things.size(); ++i)
         same = things[i].name == m_glanceThings[i].name && things[i].count == m_glanceThings[i].count && things[i].icon == m_glanceThings[i].icon && things[i].later == m_glanceThings[i].later;
-    const double high = (m_glanceComes ? 79.0 : 62.0) + 25.0 * static_cast<double>(things.size());
+    const double high = (m_glanceComes ? 79.0 : 62.0) + (m_glanceWeighs.empty() ? 0.0 : 17.0) + 25.0 * static_cast<double>(things.size());
     if (!same)
     {
         m_glanceThings.swap(things);
         m_model.DirtyVariable("glanceThings");
     }
     // On the side where there is room, and never over the flag itself.
-    const double wide = m_side * m_wide, tall = m_side * m_high, x = (one.x - m_x) * m_zoom * m_side, y = (one.y - m_y) * m_zoom * m_side, gap = contents().number("map.chosenSize") + 4.0,
+    const double wide = m_side * m_wide, tall = m_side * m_high, x = (one.x - m_x) * m_zoom * m_side + contents().number("map.flagAside"),
+                 y = (one.y - m_y) * m_zoom * m_side - contents().number("map.flagAbove"), gap = contents().number("map.flagSize") * grownBy(m_flags[flag]) + 4.0,
                  words = contents().number("map.glanceWidth");
     const bool left = x + gap + words > wide - 4.0 && x - gap - words > 0.0;
     const auto dp = [](double value) { return Rml::String(std::to_string(static_cast<int>(std::floor(value + 0.5))) + "dp"); };

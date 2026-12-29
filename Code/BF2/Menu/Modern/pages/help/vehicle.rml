@@ -1,5 +1,5 @@
 <div class="hScene hVehicle">
-	<div class="hFlag a1"><div class="hIcon hold"></div></div>
+	<div class="hPole" style="left: 556dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a1"></div></div>
 	<div class="hAt under a2"><div class="hShade"></div></div>
 	<div class="hAt over a3"><div class="hThing own"><div class="hIcon crate"></div></div></div>
 	<div class="hAt  a4"><div class="hThing own"><div class="hIcon vehicle"></div></div></div>

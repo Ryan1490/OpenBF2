@@ -1,0 +1,17 @@
+<template name="match">
+<head></head>
+<body>
+	<!-- the tickets of both sides, his own to the left, and between them who holds what: docs/modern-menu.md, "How the match stands" -->
+	<div id="squadMatch" class="matchBar" data-if="matchOn">
+		<div class="matchSide own" data-class-low="matchLow1">
+			<div class="matchFlag" data-if="matchBanner1 != 'none'" data-style-decorator="matchBanner1"></div>
+			<div class="matchCount"><div class="matchTickets">{{matchTickets1}}</div><div class="matchRail"><div class="matchPart" data-style-width="matchPart1"></div></div></div>
+		</div>
+		<div class="matchPoints"><div data-for="one : matchHolds" data-attr-class="one.classes"><div class="matchName">{{one.name}}</div></div></div>
+		<div class="matchSide foe" data-class-low="matchLow2">
+			<div class="matchCount"><div class="matchTickets">{{matchTickets2}}</div><div class="matchRail"><div class="matchPart" data-style-width="matchPart2"></div></div></div>
+			<div class="matchFlag" data-if="matchBanner2 != 'none'" data-style-decorator="matchBanner2"></div>
+		</div>
+	</div>
+</body>
+</template>

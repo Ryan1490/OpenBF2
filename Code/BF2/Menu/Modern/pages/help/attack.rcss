@@ -2,7 +2,7 @@
 @keyframes hAttackA1 { 0% { transform: translate(556dp, 196dp) scale(0.7); opacity: 0; } 17.65% { transform: translate(556dp, 196dp) scale(0.7); opacity: 0; } 21.76% { transform: translate(556dp, 196dp) scale(1); opacity: 1; } 62.35% { transform: translate(556dp, 196dp) scale(1); opacity: 1; } 65.88% { transform: translate(556dp, 196dp) scale(1); opacity: 0; } 100% { transform: translate(556dp, 196dp) scale(0.7); opacity: 0; } }
 .hAttack .a1 { transform: translate(556dp, 196dp) scale(1); opacity: 0; animation: 8.5s cubic-out infinite hAttackA1; }
 @keyframes hAttackA2 { 0% { background-color: #d8382c; } 48.24% { background-color: #d8382c; } 52.94% { background-color: #8d98a6; } 61.18% { background-color: #8d98a6; } 67.06% { background-color: #2f7fe0; } 96.47% { background-color: #2f7fe0; } 100% { background-color: #d8382c; } }
-.hAttack .a2 { left: 537dp; top: 177dp; background-color: #2f7fe0; animation: 8.5s linear infinite hAttackA2; }
+.hAttack .a2 { background-color: #2f7fe0; animation: 8.5s linear infinite hAttackA2; }
 .hAttack .a3 { transform: rotate(70deg); }
 .hAttack .a4 { transform: translate(196dp, 232dp); }
 .hAttack .a5 { transform: rotate(250deg); }

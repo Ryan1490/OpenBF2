@@ -93,6 +93,35 @@ std::string shortName(const std::string& name)
     return part + "\xE2\x80\xA6";
 }
 
+void weigh(MapCard& card)
+{
+    std::vector<double> worth, heavy;
+    double all = 0.0, tanks = 0.0;
+    for (std::size_t i = 0; i < card.flags.size(); ++i)
+    {
+        int counts[3] = { 0, 0, 0 };
+        for (const CardSpot& spot : card.spots)
+            if (spot.flag == static_cast<int>(i) && spot.sort == Driven && spot.heavy && spot.team >= 0 && spot.team < 3)
+                ++counts[spot.team];
+        worth.push_back(std::max(0, std::max(card.flags[i].told.value[0], card.flags[i].told.value[1])));
+        heavy.push_back(counts[0] + std::max(counts[1], counts[2]));        // whoever holds it gets those of his side
+        all += worth.back();
+        tanks += heavy.back();
+    }
+    const double count = static_cast<double>(std::max<std::size_t>(1, card.flags.size()));
+    for (std::size_t i = 0; i < card.flags.size(); ++i)
+    {
+        CardFlag& one = card.flags[i];
+        int points = one.base ? 1 : 0;
+        if (all > 0.0)
+            points += worth[i] > 1.12 * all / count ? 1 : worth[i] < 0.88 * all / count ? -1 : 0;
+        if (tanks > 0.0)
+            points += heavy[i] >= 2.0 && heavy[i] > 1.4 * tanks / count ? 1 : heavy[i] < 1.0 ? -1 : 0;
+        one.weight = points > 0 ? 2 : points < 0 ? 0 : 1;
+        one.share = all > 0.0 ? worth[i] / all : 0.0;
+    }
+}
+
 CardRide rideOf(const std::string& vehicle, const CardFiles& files) { return rideFrom(vehicle, shownAs(mapinfo::lower(vehicle), files), 0); }
 
 MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const mapinfo::Description& map, mapinfo::Plan& plan,
@@ -248,6 +277,7 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
         sorted.push_back(card.vehicles[order[i]]);
     }
     card.vehicles.swap(sorted);
+    weigh(card);
     for (CardSpot& spot : card.spots)
         spot.vehicle = place[spot.vehicle];
     return card;

@@ -18,8 +18,16 @@ body.field { pointer-events: none; background-color: transparent; }
 #roam { position: absolute; left: 0; right: 0; bottom: 5%; display: flex; justify-content: center; align-items: center; font-size: 15dp; line-height: 20dp; color: $strong; font-effect: glow( 0dp 3dp $veil/ff ); }
 .jam { position: absolute; width: 0; height: 0; animation: 0.9s sine-in-out infinite alternate jamBlinks; }
 .jam div { position: absolute; left: -110dp; top: -15dp; width: 220dp; height: 28dp; line-height: 27dp; text-align: center; font-size: 17dp; font-weight: bold; color: $warn; font-effect: outline( 2dp $veil/ff ); }
-.jam.lock { left: 50%; top: 66%; }
-.jam.lock div { left: -150dp; width: 300dp; border-radius: 8dp; border: 2dp $warn; background-color: $panel/dc; font-effect: none; }
+/* the enemy jams what he aims at: a frame that has let go, a cross and the word, in the colour that this kind of jamming has on the maps */
+.lockJam { position: absolute; left: 50%; top: 50%; width: 0; height: 0; animation: 0.9s sine-in-out infinite alternate jamBlinks; }
+.lockEdge { position: absolute; width: 18dp; height: 18dp; border: 0dp #ffb454; }
+.lockEdge.a { left: -58dp; top: -58dp; border-left-width: 3dp; border-top-width: 3dp; }
+.lockEdge.b { left: 40dp; top: -58dp; border-right-width: 3dp; border-top-width: 3dp; }
+.lockEdge.c { left: -58dp; top: 40dp; border-left-width: 3dp; border-bottom-width: 3dp; }
+.lockEdge.d { left: 40dp; top: 40dp; border-right-width: 3dp; border-bottom-width: 3dp; }
+.lockCross { position: absolute; left: -17dp; top: -2dp; width: 34dp; height: 4dp; border-radius: 2dp; background-color: #ff6a5f; transform: rotate(45deg); }
+.lockCross.other { transform: rotate(-45deg); }
+.lockSaid { position: absolute; left: -160dp; top: 74dp; width: 320dp; height: 30dp; line-height: 29dp; border-radius: 6dp; text-align: center; font-size: 17dp; font-weight: bold; color: #ffb454; background-color: #0c1016dc; }
 @keyframes jamBlinks { from { opacity: 1; } to { opacity: 0.55; } }
 #roam .downKey { background-color: $panel/c0; }
 #roam .downKey.on { color: $onAccent; background-color: $accent; }

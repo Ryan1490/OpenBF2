@@ -1,5 +1,5 @@
 <div class="hScene hJamShield">
-	<div class="hAt under a1"><jam class="hJam" look="beam" hole="0" share="0.72" style="left: -112dp; top: -112dp; width: 224dp; height: 224dp; color: #b28cff;"></jam></div>
+	<div class="hAt under a1"><jam class="hJam" look="beam" hole="0" share="0.72" style="left: -112dp; top: -112dp; width: 224dp; height: 224dp; color: #ffb454;"></jam></div>
 	<div class="hAt  a2"><div class="hThing own"><div class="hIcon vehicle"></div></div></div>
 	<div class="hAt hMan own a4"><div class="hNose a3"></div><div class="hBody"></div></div>
 	<div class="hAt hMan own a6"><div class="hNose a5"></div><div class="hBody"></div></div>

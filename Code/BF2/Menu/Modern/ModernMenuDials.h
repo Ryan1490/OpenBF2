@@ -46,8 +46,10 @@ public:
     // Every one that he can turn, with all that it can be: "Radius", "30 - 100 m". Of the help.
     std::vector<std::pair<std::string, std::string>> ranges(const CommandAsset& asset) const;
 
-    std::string search(const CommandAsset& asset, const std::vector<int>& stand) const;         // how it looks: all around, one way, ...
+    std::string search(const CommandAsset& asset, const std::vector<int>& stand) const;
+    std::string stands(const CommandAsset& asset, const std::string& dial) const;      // the word at which that one stands now; empty: it has none         // how it looks: all around, one way, ...
     bool        cone(const CommandAsset& asset, const std::vector<int>& stand) const { return search(asset, stand) == "cone"; }
+    double      scanLasts(const CommandAsset& asset, const std::vector<int>& stand) const;
     double      wide(const CommandAsset& asset, const std::vector<int>& stand) const;           // metres about the place
 
 private:

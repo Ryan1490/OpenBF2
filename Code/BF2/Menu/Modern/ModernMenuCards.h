@@ -53,6 +53,10 @@ struct CardFlag
     double      x, y;                       // 0 to 1 from the left upper corner of the frame, as all places here
     double      reach[4];                   // where a soldier takes it: left, top, width and height in sizes of the frame, a circle or told.box
     dice::hfe::mapinfo::Flag told;          // what taking it asks for and brings
+    int         weight = 1;                 // 0: less than the others of this map, 2: more (weigh)
+    enum { Quiet, Lost, Won };              // in a match. Lost: his own side's, and the enemy is taking it; Won: his side is taking it
+    int         state = Quiet;
+    double      share = 0.0;                // of all that the flags of the map count in the loss of tickets
 };
 
 enum CardSort { Driven, Asset, Gun };       // a vehicle, what the commander uses, a weapon that stays where it is
@@ -127,6 +131,10 @@ struct CardFiles
 // `plan` and `legs` are for mapinfo::hatchingOf. The caller fills level, title, mode, ground, hatching and photos.
 MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const dice::hfe::mapinfo::Description& map,
                dice::hfe::mapinfo::Plan& plan, std::vector<dice::hfe::mapinfo::Leg>& legs);
+
+// What each flag of a map weighs beside the others: the tickets that holding it costs the enemy, the tanks and aircraft that come with it, and whether it is somebody's base. On
+// many maps all of them count the same tickets, so these alone say nothing there.
+void weigh(MapCard& card);
 
 // How a vehicle is called and drawn; without a kind: nobody drives it.
 CardRide rideOf(const std::string& vehicle, const CardFiles& files);

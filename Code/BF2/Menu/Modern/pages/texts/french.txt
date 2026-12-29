@@ -307,6 +307,8 @@ sound.camera | Caméra d'un coéquipier | Ce que l'on entend en regardant à tra
 sound.camera.unit | # %
 sound.wait | Combats pendant l'attente | Ce qui reste du bruit des combats quand vous êtes mort et choisissez où revenir. 0 : silence.
 sound.wait.unit | # %
+sound.deploy | Fond sonore du déploiement | L'ambiance que la carte joue pendant que vous choisissez où revenir, quand elle en a une. 0 : les combats au loin, comme sans elle.
+sound.deploy.unit | # %
 sound.spotted.unit | # %
 sound.spottedRepeat.unit | # %
 sound.voipReceive.unit | %%
@@ -623,6 +625,25 @@ dial.height | Hauteur (m)
 dial.places | Places
 dial.kind | Type
 dial.mode | Recherche
+dial.mode.scan | Façon
+notch.mode.pass | passage
+notch.mode.back | aller-retour
+notch.mode.strip | bande
+notch.about.mode.back | Le faisceau revient : on voit qui a bougé entre les deux.
+notch.about.mode.strip | Une bande seulement, deux fois plus vite. La molette change sa largeur, le clic la pose.
+dial.direction | Sens
+notch.direction.east | ouest-est
+notch.direction.south | nord-sud
+dial.radius.scan | Largeur
+dial.pace.scan | Vitesse
+notch.pace.50 | lente
+notch.pace.100 | normale
+notch.pace.200 | rapide
+notch.about.pace.50 | Deux fois plus long, et ses points restent deux fois plus longtemps.
+notch.about.pace.200 | Deux fois plus court, mais les hommes couchés lui échappent.
+command.scanSquad | Choisissez d'abord l'escouade, dans la liste.
+command.pressStrip | Cliquez où passe la bande. Molette : sa largeur.
+command.why.dead | il faut être en vie
 sum.shells | # obus
 sum.places | # places
 sum.count | × #
@@ -734,7 +755,6 @@ command.spottedRide | Véhicule signalé
 mark.whatever | Ce qui est là
 command.wayEnds | il s'arrête là : #
 command.pressTurn | Tournez le cône vers ce qu'il doit voir, puis cliquez. Clic droit : annuler.
-command.pressScan | Cliquez encore sur le balayage pour le lancer. Clic droit : annuler.
 command.again | cliquez encore
 command.pressRight | Tirez une flèche depuis une escouade pour l'envoyer. Avec Maj : après ce qu'elle fait déjà. Clic droit : tous les ordres et moyens.
 command.chooseSquad | Tirez une flèche depuis une escouade pour l'envoyer. Avec Maj : après ce qu'elle fait déjà. Clic droit : tous les ordres et moyens.
@@ -1715,6 +1735,7 @@ card.fleet | # véhicules
 card.fleetOne | 1 véhicule
 card.comeIn | Vous pouvez y apparaître
 card.ready | # prêts
+card.weighs | Pèse # % de la perte de tickets
 card.readyOne | prêt
 card.readyIn | dans # s
 card.away | en service
@@ -2073,6 +2094,7 @@ list.friendly | tirs alliés
 spawn.other | Changer de camp
 spawn.at | APPARAÎTRE À
 spawn.in | dans
+spawn.readyIn | Déploiement dans # s
 spawn.go | Se déployer
 spawn.asked | Déploiement
 spawn.where | Choisir un point d'apparition
@@ -2480,8 +2502,11 @@ help.asset.strike.against | Quitter la zone aussitôt, ou s'abriter. Détruire l
 help.asset.drop | Le matériel tombe en parachute à l'endroit visé, prêt à servir.
 help.asset.drop.seen | Tout le monde peut le voir descendre.
 help.asset.drop.note | Il arrive sans personne : le premier sur place s'en sert, même un ennemi.
-help.asset.scan | Une ligne balaie toute la carte : chaque ennemi apparaît sur la carte de votre camp quand elle passe sur lui.
-help.asset.scan.seen | Tout votre camp. L'ennemi n'est pas prévenu.
+help.asset.scan | Une ligne balaie la carte : chaque ennemi apparaît sur la vôtre quand elle passe sur lui.
+help.asset.scan.pass | Elle traverse toute la carte, une fois.
+help.asset.scan.back | Elle traverse toute la carte, puis revient : vous voyez qui a bougé entre les deux. Plus long à recharger.
+help.asset.scan.strip | Une bande seulement, là où vous cliquez, deux fois plus vite. La molette change sa largeur.
+help.asset.scan.seen | Vous. Le réglage « Pour » y ajoute une escouade ou tout le camp. L'ennemi n'est pas prévenu.
 help.asset.scan.against | Détruire l'antenne, ou se tenir dans le cercle d'un brouilleur.
 help.asset.drone | Un drone surveille un cercle et montre à votre camp les ennemis qu'il y trouve.
 help.asset.drone.sweep | Le faisceau tourne : chaque ennemi est montré quand il passe sur lui.
@@ -2499,10 +2524,10 @@ help.asset.vehicle | Un véhicule tombe en parachute à l'endroit visé, prêt �
 help.asset.vehicle.seen | Tout le monde peut le voir descendre.
 help.asset.vehicle.note | Il arrive vide : le premier qui monte le prend, même un ennemi.
 help.asset.jam | Un drone brouilleur couvre un cercle et gêne l'ennemi, de la façon que vous choisissez.
-help.asset.jam.blind | Un trou dans toutes les cartes ennemies : ni soldats, ni drapeaux, ni repérages. Leurs caméras n'y montrent que de la neige.
-help.asset.jam.shield | Aucun missile ennemi ne trouve de cible dans le cercle, ni depuis le cercle.
+help.asset.jam.blind | Cercle violet. Un trou dans toutes les cartes ennemies : ni soldats, ni drapeaux, ni repérages. Leurs caméras n'y montrent que de la neige.
+help.asset.jam.shield | Cercle orange. Aucun missile ennemi ne trouve de cible dans le cercle, ni depuis le cercle. Un missile déjà parti la perd aussi, et file tout droit.
 help.asset.jam.both | Les cartes ennemies sont aveugles et leurs missiles ne verrouillent plus rien. Plus long à recharger.
-help.asset.jam.decoys | Les cartes ennemies montrent des soldats qui se promènent dans le cercle, et qui n'existent pas.
+help.asset.jam.decoys | Cercle vert d'eau. Les cartes ennemies montrent des soldats qui se promènent dans le cercle, et qui n'existent pas.
 help.asset.jam.seen | Votre camp voit le cercle et le temps qui reste. L'ennemi n'en voit que l'effet.
 help.asset.jam.against | Sortir du cercle, abattre l'appareil, détruire la station de drone, ou s'approcher du centre.
 help.asset.jam.note | Les ordres, le tchat et ce qu'un joueur voit de ses yeux ne changent jamais.

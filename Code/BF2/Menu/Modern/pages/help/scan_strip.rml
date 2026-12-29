@@ -1,0 +1,34 @@
+<div class="hScene hScanStrip">
+	<div class="hAt under a1"><div class="hBand" style="top: -42dp; height: 84dp;"></div></div>
+	<div class="hAt under a2"><div class="hBand" style="top: -72dp; height: 144dp;"></div></div>
+	<div class="hAt over a3"><div class="hBeam" style="top: 118dp; height: 144dp;"></div></div>
+	<div class="hAt under a4"><div class="hHidden"></div></div>
+	<div class="hAt over a5"><div class="hDot"></div></div>
+	<div class="hAt under a6"><div class="hHidden"></div></div>
+	<div class="hAt over a7"><div class="hDot"></div></div>
+	<div class="hAt under a8"><div class="hHidden"></div></div>
+	<div class="hAt over a9"><div class="hDot"></div></div>
+	<div class="hAt under a10"><div class="hHidden"></div></div>
+	<div class="hAt over a11"><div class="hDot"></div></div>
+	<div class="hAt under a12"><div class="hHidden"></div></div>
+	<div class="hAt over a13"><div class="hDot"></div></div>
+	<div class="hAt under a14"><div class="hHidden"></div></div>
+	<div class="hAt over a15"><div class="hDot"></div></div>
+	<div class="hAt under a16"><div class="hHidden"></div></div>
+	<div class="hAt over a17"><div class="hDot"></div></div>
+	<div class="hAt under a18"><div class="hHidden"></div></div>
+	<div class="hAt over a19"><div class="hDot"></div></div>
+	<div class="hAt under a20"><div class="hHidden"></div></div>
+	<div class="hAt over a21"><div class="hDot"></div></div>
+	<div class="hAt under a22"><div class="hHidden"></div></div>
+	<div class="hAt over a23"><div class="hDot"></div></div>
+	<div class="hPole" style="left: 556dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a24"></div></div>
+	<div class="hAt top a25"><div class="hPill ">[[help.wheel]]</div></div>
+	<div class="hAt top a26"><div class="hKey"><div class="hIcon scan"></div><div>[[]]</div></div></div>
+	<div class="hAt top a27"><div class="hKeyLit"></div></div>
+	<div class="hAt top a28"><div class="hHand"></div></div>
+	<div class="hAt over a29"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a30"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt hMan own a32"><div class="hNose a31"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a34"><div class="hNose a33"></div><div class="hBody"></div></div>
+</div>

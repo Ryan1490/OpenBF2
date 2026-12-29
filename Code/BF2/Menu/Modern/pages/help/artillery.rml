@@ -1,5 +1,5 @@
 <div class="hScene hArtillery">
-	<div class="hFlag a1"><div class="hIcon hold"></div></div>
+	<div class="hPole" style="left: 556dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a1"></div></div>
 	<div class="hAt under a2"><div class="hRing fire" style="left: -80dp; top: -80dp; width: 160dp; height: 160dp;"></div></div>
 	<div class="hAt top a3"><div class="hPill ">[[help.wheel]]</div></div>
 	<div class="hAt top a4"><div class="hKey"><div class="hIcon artillery"></div><div>[[]]</div></div></div>

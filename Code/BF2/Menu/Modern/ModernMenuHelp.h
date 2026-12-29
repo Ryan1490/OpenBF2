@@ -40,7 +40,7 @@ public:
 private:
     struct Topic
     {
-        std::string name, icon, key, drawing;       // key: its texts, "help.order.attack"; drawing: help/<drawing>.rml, or help/<drawing>_<facet>.rml
+        std::string name, icon, key, drawing, like;         // key: its texts, "help.order.attack"; drawing: help/<drawing>.rml, or help/<drawing>_<facet>.rml; like: one that says the same
         bool        head = false;
         std::vector<std::string> facets;            // "sweep", "cone" ...
         int         facet = -1, asset = -1;
