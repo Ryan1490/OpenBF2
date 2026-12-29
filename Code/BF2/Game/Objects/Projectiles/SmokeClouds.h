@@ -5,6 +5,8 @@
 #include "SmokeRules.h"
 #include "../../../Math/Vec3.h"
 
+#include <string>
+
 namespace dice {
 namespace hfe {
 namespace openbf2_channel { struct RoomSmokeMessage; }
@@ -21,6 +23,8 @@ void follow(IObject* projectile, const Settings& settings);
 void leave(const IObject* projectile, const Vec3* at);
 // A shell landed: a cloud of its own, there.
 void burst(const Vec3& at, const Settings& settings, unsigned of = 0);         // `of`: the template of the round, if there was one
+// openbf2.smoke.play: as if this round had landed there, for everybody in the match. What comes back is where, or why not.
+std::string place(const std::string& round, const Vec3& at);
 // The server tells somebody who has just come of the smoke that is there, and his game makes it: as old as it is by then.
 void tellPeer(int connection);
 void told(const openbf2_channel::RoomSmokeMessage& message);

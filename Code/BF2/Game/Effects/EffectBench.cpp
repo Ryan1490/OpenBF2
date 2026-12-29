@@ -164,17 +164,6 @@ std::string play(const Trial& trial)
 
 std::string smoke(const std::string& round, const std::string& place)
 {
-    if (!gameLogic || !gameLogic->isServer())
-        return "only in a match of this computer";
-    if (!world::smoke::fillsRooms())
-        return "the mod has no smoke that fills rooms: openbf2.smoke.volume 1";
-    const world::IObjectTemplate* const made = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(round) : 0;
-    if (!made || made->getClassID() != world::CID_GenericProjectileTemplate)
-        return "the mod has no round of the name " + round;
-    world::smoke::Settings settings = static_cast<const world::GenericProjectileTemplate*>(made)->smoke;
-    if (!settings.used())
-        return round + " has no lines ObjectTemplate.smoke";
-    settings.startDelay = 0.0f;
     Vec3 at = { 0.0f, 0.0f, 0.0f };
     float metres = 12.0f;
     if (std::sscanf(place.c_str(), "%f/%f/%f", &at.x, &at.y, &at.z) != 3)
@@ -189,10 +178,7 @@ std::string smoke(const std::string& round, const std::string& place)
         at = Vec3{ eye.m[12] + (flat > 0.001f ? eye.m[8] / flat * metres : 0.0f), eye.m[13], eye.m[14] + (flat > 0.001f ? eye.m[10] / flat : 1.0f) * metres };
         at.y = floorUnder(at) + 0.05f;
     }
-    world::smoke::burst(at, settings);
-    char text[96];
-    std::snprintf(text, sizeof(text), "%.2f/%.2f/%.2f", at.x, at.y, at.z);
-    return text;
+    return world::smoke::place(round, at);
 }
 
 void stop()

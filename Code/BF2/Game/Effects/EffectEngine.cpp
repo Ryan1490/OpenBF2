@@ -308,6 +308,16 @@ public:
             world::smoke::log(std::atoi(m_args[0]->c_str()));
         else if (m_what == SmokeWatch)
             world::smoke::watch(*m_args[0] != "0");
+        else if (m_what == Smoke)
+        {
+#if DEDICATED
+            Vec3 at = { 0.0f, 0.0f, 0.0f };
+            const bool said = m_argCount > 1 && std::sscanf(m_args[1]->c_str(), "%f/%f/%f", &at.x, &at.y, &at.z) == 3;
+            m_answer = said ? world::smoke::place(*m_args[0], at) : std::string("a server has no eyes: say the place, x/y/z");
+#else
+            m_answer = smoke(*m_args[0], m_argCount > 1 ? *m_args[1] : std::string("12"));
+#endif
+        }
         else if (m_what == Cover)
         {
             double depth = 0.0;
@@ -354,8 +364,6 @@ public:
         }
         else if (m_what == Night)
             m_answer = lamps::tryNight(*m_args[0] != "0");
-        else if (m_what == Smoke)
-            m_answer = smoke(*m_args[0], m_argCount > 1 ? *m_args[1] : std::string("12"));
         else
         {
             Trial trial;
@@ -550,13 +558,13 @@ ConsoleObjectList& consoleObjects()
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Replace, "effects.replace", 2, 3)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Barrel, "effects.barrel", 1, 3)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::SmokeLog, "smoke.log", 1, 1)));
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Smoke, "smoke.play", 1, 2)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Cover, "effects.cover", 2, 2)));
 #if !DEDICATED
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Load, "effects.load", 1, 10)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Play, "effects.play", 1, 4)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Stop, "effects.stop", 0, 0)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Tracers, "effects.tracer", 3, 5)));
-        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Smoke, "smoke.play", 1, 2)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::SmokeWatch, "smoke.watch", 1, 1)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Night, "lamps.night", 1, 1)));
 #endif

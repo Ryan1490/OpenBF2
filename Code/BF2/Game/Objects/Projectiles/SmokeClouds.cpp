@@ -85,6 +85,7 @@ struct Cloud
     float    ahead;                 // seconds that it had been out by then: somebody who comes later is told of it
     unsigned number;
     unsigned of;                    // the template of its round, 0: of none
+    bool     placed;                // by hand: nobody has seen a round there, so the server tells them
     std::shared_ptr<Room> room, next;           // `next`: in the making
     double   renewed, looked;       // when `room` took the place of another one, and when it was last seen whether it has to
     int      renewals;
@@ -114,6 +115,7 @@ Cloud cloudOf(IObject* projectile, const Vec3& at, const Settings& settings)
     cloud.ahead = 0.0f;
     cloud.number = ++s_number;
     cloud.of = 0;
+    cloud.placed = false;
     cloud.renewed = cloud.looked = 0.0;
     cloud.renewals = 0;
     cloud.known = -1.0;
@@ -297,6 +299,8 @@ void renew(Cloud& cloud, double now)
     cloud.next = room;
 }
 
+void tellOf(const Cloud& cloud, int connection, double now);
+
 // Those that are gone leave, and those that are there go on.
 void tick()
 {
@@ -313,6 +317,12 @@ void tick()
     {
         wash(now);
         for (Cloud& cloud : all) renew(cloud, now);
+        for (Cloud& cloud : all)
+            if (cloud.placed && cloud.room)
+            {
+                cloud.placed = false;
+                for (const int connection : openbf2_channel::serverPeers(openbf2_channel::CAP_ROOM_SMOKE)) tellOf(cloud, connection, now);
+            }
     }
     if (s_log)
         for (const Cloud& cloud : all)
@@ -594,28 +604,52 @@ unsigned nameSum(const std::string& name)
     return sum;
 }
 
+namespace {
+void tellOf(const Cloud& cloud, int connection, double now)
+{
+    const float out = static_cast<float>(now - cloud.began) + cloud.ahead;
+    const IObjectTemplate* const made = cloud.of ? objectTemplateManager->getTemplate(cloud.of) : 0;
+    if (!cloud.room || cloud.settings.dust || !made || cloud.settings.lifetime() - cloud.settings.startDelay - out < 2.0f)
+        return;
+    openbf2_channel::RoomSmokeMessage message = openbf2_channel::RoomSmokeMessage();
+    message.version = openbf2_channel::kRoomSmokeVersion;
+    message.gas = cloud.settings.gas ? 1 : 0;
+    message.round = cloud.of;
+    message.name = nameSum(made->getName());
+    message.at[0] = cloud.at.x; message.at[1] = cloud.at.y; message.at[2] = cloud.at.z;
+    message.out = out;
+    message.wind[0] = cloud.room->making.windX;
+    message.wind[1] = cloud.room->making.windZ;
+    openbf2_channel::serverSendRoomSmoke(connection, message);
+}
+} // namespace
+
 void tellPeer(int connection)
 {
     if (!fillsRooms() || !objectTemplateManager)
         return;
     const double now = WorldPref::getWorldTime();
-    for (const Cloud& cloud : clouds())
-    {
-        const float out = static_cast<float>(now - cloud.began) + cloud.ahead;
-        const IObjectTemplate* const made = cloud.of ? objectTemplateManager->getTemplate(cloud.of) : 0;
-        if (!cloud.room || cloud.settings.dust || !made || cloud.settings.lifetime() - cloud.settings.startDelay - out < 2.0f)
-            continue;
-        openbf2_channel::RoomSmokeMessage message = openbf2_channel::RoomSmokeMessage();
-        message.version = openbf2_channel::kRoomSmokeVersion;
-        message.gas = cloud.settings.gas ? 1 : 0;
-        message.round = cloud.of;
-        message.name = nameSum(made->getName());
-        message.at[0] = cloud.at.x; message.at[1] = cloud.at.y; message.at[2] = cloud.at.z;
-        message.out = out;
-        message.wind[0] = cloud.room->making.windX;
-        message.wind[1] = cloud.room->making.windZ;
-        openbf2_channel::serverSendRoomSmoke(connection, message);
-    }
+    for (const Cloud& cloud : clouds()) tellOf(cloud, connection, now);
+}
+
+std::string place(const std::string& round, const Vec3& at)
+{
+    if (!gameLogic || !gameLogic->isServer())
+        return "only in a match of this computer";
+    if (!fillsRooms())
+        return "the mod has no smoke that fills rooms: openbf2.smoke.volume 1";
+    const IObjectTemplate* const made = objectTemplateManager ? objectTemplateManager->getTemplate(round) : 0;
+    if (!made || made->getClassID() != CID_GenericProjectileTemplate)
+        return "the mod has no round of the name " + round;
+    Settings settings = static_cast<const GenericProjectileTemplate*>(made)->smoke;
+    if (!settings.used())
+        return round + " has no lines ObjectTemplate.smoke";
+    settings.startDelay = 0.0f;
+    burst(at, settings, made->getId());
+    clouds().back().placed = true;
+    char text[96];
+    std::snprintf(text, sizeof(text), "%.2f/%.2f/%.2f", at.x, at.y, at.z);
+    return text;
 }
 
 void told(const openbf2_channel::RoomSmokeMessage& message)
