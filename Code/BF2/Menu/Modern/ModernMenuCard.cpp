@@ -1964,8 +1964,23 @@ void Card::placing(bool on)
     m_model.DirtyVariable("cardPlacing");
 }
 
+void Card::endsAbove(const char* part)
+{
+    Rml::Element* const list = element("cardList");
+    Rml::Element* const below = m_full ? element(part) : nullptr;
+    const float high = below && below->IsVisible() ? below->GetBox().GetSize(Rml::BoxArea::Border).y : 0.0f;
+    if (!list || high == m_endsAbove)
+        return;
+    m_endsAbove = high;
+    if (high > 0.0f)                            // 24 dp are below that part, 14 between the two
+        list->SetProperty(Rml::PropertyId::Bottom, Rml::Property(high + 38.0f * m_context.GetDensityIndependentPixelRatio(), Rml::Unit::PX));
+    else
+        list->RemoveProperty(Rml::PropertyId::Bottom);
+}
+
 void Card::loaded()
 {
+    m_endsAbove = -1.0f;
     m_fresh = true;
     m_loadedAt = m_clock;
     m_hidden.clear();

@@ -692,6 +692,8 @@ void Spawn::refresh(bool here)
         m_game.say("refused");
     put(m_lost, now.lost, "spawnLost");
     put(m_hint, Rml::String(now.lost ? lost : now.alive ? m_text("spawn.next") : now.asked ? m_text("spawn.change") : now.down ? m_text("spawn.lies") : std::string()), "spawnHint");
+    if (here)
+        m_card.endsAbove("spawnWhere");         // which has a line or two for each kind of place
 }
 
 } // namespace modernmenu

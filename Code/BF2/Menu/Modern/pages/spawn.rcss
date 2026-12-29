@@ -146,7 +146,7 @@
 #spawnSide.filled #spawnWhere { position: fixed; right: 24dp; bottom: 24dp; width: 536dp; height: auto; margin: 0; z-index: 70; }
 #spawnSide.filled #spawnByItself, #spawnSide.filled .spawnHint { display: none; }
 #spawnSide.filled #spawnGo { margin-top: 14dp; }
-.spawning #spawnSide.filled .cardList { bottom: 168dp; }
+.spawning #spawnSide.filled .cardList { bottom: 168dp; }            /* with one line of places; Card::endsAbove knows how many there are */
 #spawnWhere { flex: 1 1 0; margin-top: 14dp; display: flex; flex-direction: column; }
 /* a line for each kind: the places that stay, his leader, vehicles, and men out of the sky */
 .spawnPlaces { flex: 1 1 0; min-height: 40dp; margin-top: 8dp; overflow: hidden auto; }

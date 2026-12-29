@@ -162,6 +162,7 @@ public:
     void placing(bool on);                  // a press is meant for a place, and not for what is drawn there
     void jammed(bool on);                   // docs/command-assets.md: snow over it
     void loaded();                          // a page with it has just been loaded: what the enemy hides is hidden from its first picture on, and does not come slowly
+    void endsAbove(const char* part);       // on the whole screen the list of vehicles ends above that part of the page, as high as it is now
     void aims(double metres, bool cone = false);    // a circle goes with the pointer: so wide is what he is about to use. 0: none
     void aimFrom(bool fixed, double x = 0.0, double z = 0.0);
     int  aimHeading() const { return m_aimHeading; }
@@ -307,6 +308,7 @@ private:
     };
     Strip                          m_strips[3];         // of nobody, and of side 1 and side 2
     bool                           m_full = false;
+    float                          m_endsAbove = -1.0f;     // endsAbove: that height, 0: not on the whole screen, -1: the page has just been loaded
 
     std::vector<ShownPlace>       m_places;
     std::vector<ShownPerson>      m_people;               // the first m_most of m_everyone

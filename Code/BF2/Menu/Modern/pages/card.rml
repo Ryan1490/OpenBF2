@@ -157,7 +157,7 @@
 		<div class="cardPhotos" data-class-open="cardTab == 2">
 			<div class="cardPhoto" data-for="one : cardPhotos" data-style-decorator="one.image" data-event-click="cardPhoto(it_index)"><div class="cardPhotoNumber">{{one.number}}</div></div>
 		</div>
-		<div class="cardList" data-class-open="cardOpen || cardFull">
+		<div class="cardList" id="cardList" data-class-open="cardOpen || cardFull">
 			<div class="cardSide" data-class-first="cardRed == 1" data-class-second="cardRed == 2">
 				<div class="cardArmy">{{cardTeam1}}</div>
 				<div class="cardVehicle" data-for="one : cardList1" data-class-head="one.head" data-class-later="one.later" data-class-lit="!one.head &amp;&amp; one.line == cardLine" data-event-mouseover="cardPoint(one.line)" data-event-mouseout="cardPoint(-1)"><div class="cardIcon" data-if="!one.head" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div><div class="cardCount" data-if="!one.head">× {{one.count}}</div><div class="cardDelay" data-if="cardDelaying &amp;&amp; !one.head">{{one.delay}}</div></div>
