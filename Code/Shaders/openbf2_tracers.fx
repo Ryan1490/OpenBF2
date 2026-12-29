@@ -90,9 +90,9 @@ float2 Burns(TracerOut input, out float there, out float metres)
 float4 Shone(TracerOut input, float2 burns, float metres)
 {
 	float full = max(input.light.r, max(input.light.g, input.light.b));
-	// White in the middle, in its own colour at its edge. What burns stands before the sky, however bright that is; its halo only adds to it.
-	float covers = saturate(burns.x * 1.5) * saturate(full);
-	float3 hot = lerp(input.light.rgb, full, 0.75 * saturate(burns.x * burns.x));
+	// White in the middle, in its own colour at its edge. What burns stands before the sky, however bright that is, and near to it so does its halo: only added to the light of the day it would be white, too.
+	float covers = saturate(burns.x * 1.5 + 1.5 * input.light.w * burns.y) * saturate(full);
+	float3 hot = lerp(input.light.rgb, full, 0.65 * saturate(burns.x * burns.x));
 	float clear = AirClarity(metres);
 	return float4((hot * burns.x * 2.4 + input.light.rgb * input.light.w * burns.y) * clear, covers * clear);
 }
