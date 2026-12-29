@@ -21,6 +21,7 @@ The original draws each mesh once more for each of its three nearest lamps, and 
   calls it (`setSharedText`); the effect only says what the function looks like (`openbf2_lamps.fxh`). `OPENBF2_LAMPS` is a number that changes with the text. It is missing where there are none, and the
   passes of the original go on there.
 - **The same light.** A lamp of the level fades as it did (`PointFalloff`), and lights whom it lit: what has a light map gets the ones that move, `isDynamic`, for the others are in the map already.
+- **By day.** The picture has no exposure of its own. What burns for a moment, flashes, tracers and the fires that the engine finds, is shown as bright beside the light of the day as an eye that is used to that sees it: all of it on a clear night, a third at noon, by `LightManager.sunColor` and `skyColor`. The lamps of the mod are as bright as it says.
 - **Flashes.** A light with `affectingType 1` goes out by itself. Here it burns down in the time that a muzzle or a ball of fire needs (27 ms for 2.5 m, 0.13 s from 20 m on), from white to red, reaches
   further, and fades with the square of the distance.
 - **Walls.** A small picture for each lamp, 128 by 128 ways, says how far it sees in each of them (`openbf2_lampwalls.hlsl`). 64 lamps have one, and it is made anew when the lamp moves or the walls do. The

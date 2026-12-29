@@ -39,7 +39,7 @@ namespace {
 const float    kMetres = 220.0f, kMoves = 60.0f;            // how far about the camera it goes, and how far the camera goes until it is made anew
 const unsigned kMostFaces = 1u << 20;                       // 48 MB of the graphics card, and 32 for the nodes; a dense town has a quarter of it
 const unsigned kPart = 1u << 20;                            // bytes to the card with each picture
-const unsigned kNoWall = 1u << 24;                          // of TreeFace::colour: ground or water
+const unsigned kNoWall = 1u << 24, kWater = 1u << 25;       // of TreeFace::colour: ground or water; water
 
 struct Kept                                                 // on the card
 {
@@ -102,7 +102,7 @@ void build(const float* corners, const unsigned char* kinds, int count, std::vec
     std::vector<unsigned> each(static_cast<std::size_t>(count));
     std::size_t at = 0;
     for (int i = 0; i < count; ++i)
-        each[i] = kinds[i] == LevelFacesAsk::Ground ? (at < ground.size() ? ground[at++] : 0x406070u) | kNoWall : colours[kinds[i] & 63] | (kinds[i] == LevelFacesAsk::Water ? kNoWall : 0u);
+        each[i] = kinds[i] == LevelFacesAsk::Ground ? (at < ground.size() ? ground[at++] : 0x406070u) | kNoWall : colours[kinds[i] & 63] | (kinds[i] == LevelFacesAsk::Water ? kNoWall | kWater : 0u);
     buildFaceTree(corners, each.empty() ? 0 : &each[0], count, s.tree);
     s.buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begins).count();
 }

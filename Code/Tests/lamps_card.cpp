@@ -109,6 +109,22 @@ const char* const kEffect =
     "technique Lamps { pass P { VertexShader = compile vs_3_0 vs(); PixelShader = compile ps_3_0 lamps(); ZEnable = false; CullMode = None; } }\n"
     "technique Round { pass P { VertexShader = compile vs_3_0 vs(); PixelShader = compile ps_3_0 round(); ZEnable = false; CullMode = None; } }\n";
 
+// Where the clods are, written where the colour of the lamp stands: above the ceiling, beside the room, in it.
+const char* const kWhere =
+    "struct Particle { float4 place, speed, turn, rest; };\n"
+    "RWStructuredBuffer<Particle> All : register(u0); RWStructuredBuffer<float4> Data : register(u1);\n"
+    "cbuffer Run : register(b0) { uint4 Many; };\n"
+    "[numthreads(1, 1, 1)] void main(uint3 id : SV_DispatchThreadID)\n"
+    "{\n"
+    "	float3 n = 0.0;\n"
+    "	[loop] for (uint i = 0; i < Many.x; ++i)\n"
+    "	{\n"
+    "		Particle p = All[i];\n"
+    "		if (p.speed.w > 0.0) n += p.place.y > 3.0 ? float3(1, 0, 0) : any(abs(p.place.xz) > 4.0) ? float3(0, 1, 0) : float3(0, 0, 1);\n"
+    "	}\n"
+    "	Data[9] = float4(n, Data[9].w);\n"
+    "}\n";
+
 struct Card
 {
     bf2d9::Device* device = 0;
@@ -379,6 +395,66 @@ int main(int count, char** words)
         check(under[1] > 0.1f && std::fabs(under[0] - under[1]) < 0.02f * under[1] && std::fabs(under[2] - under[1]) < 0.02f * under[1], "a line is as bright all along it");
         bf2gfx11::writeStorage(device, dataBuffer, 0, &data[0], static_cast<unsigned>(data.size() * 4));
         look("with what moves");
+    }
+    // Geom/ParticleSystem/CardParticles.cpp: a shell bursts on the floor of the room, and throws clods to its ceiling, at 20 pictures a second. The run writes where they are; the lamp's buffer is read by nobody just now.
+    {
+        std::unique_ptr<bf2gfx11::CardProgram> clods = bf2gfx11::makeProgram(device, textOf("openbf2_cardparticles.hlsl"), error);
+        std::unique_ptr<bf2gfx11::CardProgram> count_ = bf2gfx11::makeProgram(device, kWhere, error);
+        check(clods && count_, clods && count_ ? "openbf2_cardparticles.hlsl" : error.c_str());
+        if (!clods || !count_) return 1;
+        const unsigned kMade = 16, kAll = 512;
+        struct Run
+        {
+            float view[16], eye[4], rays[3][4], depth[4], pull[4], pullOver[4], airOver[4], round[4], bounce[4], wind[4], source[4], more[4], apart[4];
+            unsigned place[4], born[4], level[4];
+            float off[4], made[kMade][16];
+        };
+        static Run run;
+        std::memset(&run, 0, sizeof(run));
+        for (int i = 0; i < 4; ++i) run.view[5 * i] = 1;
+        const float picture = 0.05f;
+        run.eye[1] = 1; run.eye[2] = -300; run.eye[3] = picture;
+        run.pull[0] = -9.8f; run.pull[3] = 1; run.pullOver[3] = run.airOver[3] = 1;
+        run.round[1] = 1; run.round[3] = 1;
+        run.bounce[0] = 0.22f; run.bounce[1] = 0.55f; run.bounce[2] = 9; run.bounce[3] = -50;
+        run.apart[0] = 0.16f; run.apart[1] = 0.35f; run.apart[2] = 0.12f; run.apart[3] = 0.35f;
+        run.source[1] = 0.05f;
+        run.more[3] = 1;
+        run.place[1] = kAll - 1; run.place[3] = kAll;
+        run.born[0] = kAll; run.born[1] = kMade; run.born[2] = 1;
+        run.level[0] = static_cast<unsigned>(tree.nodes.size());
+        run.off[1] = 0.3f;
+        for (unsigned i = 0; i < kMade; ++i)
+        {
+            const float turn = 6.2831853f * i / kMade, lean = 0.6f * (i % 4) / 3.0f, swift = 9.0f + i % 5;
+            float* const one = run.made[i];
+            one[0] = 0.3f * std::cos(turn); one[1] = 0.1f; one[2] = 0.3f * std::sin(turn); one[3] = 0;
+            one[4] = swift * std::sin(lean) * std::cos(turn); one[5] = swift * std::cos(lean); one[6] = swift * std::sin(lean) * std::sin(turn); one[7] = 6;
+            one[15] = 64;
+        }
+        IDirect3DVertexBuffer9* const all = bf2gfx11::makeStorage(device, kAll * 64);
+        const D3DXVECTOR4 bright = card.at("Lamps", 2, 0.01f, 0, 0, 1, 0);          // of a lamp of 3, 2.5 and 2
+        IDirect3DVertexBuffer9* const buffers[3] = { all, nodes, faces };
+        IDirect3DBaseTexture9* const reads[4] = { 0, 0, 0, 0 };
+        for (int turn = 0; turn < 40; ++turn)
+        {
+            run.round[2] = turn * picture;
+            if (!bf2gfx11::runProgram(device, *clods, buffers, 3u, reads, &run, sizeof(run), kAll / 64, 1)) check(false, "clods in a room");
+            run.born[0] = 0;
+            ++run.born[2];
+            if (turn == 7 || turn == 39)
+            {
+                // How many are above the ceiling, beside the room, in it: as the light of the lamp, which one can read.
+                IDirect3DVertexBuffer9* const both[2] = { all, dataBuffer };
+                const unsigned number[4] = { kAll, 0, 0, 0 };
+                if (!bf2gfx11::runProgram(device, *count_, both, 2u, reads, number, sizeof(number), 1, 1)) check(false, "where the clods are");
+                const D3DXVECTOR4 where = card.at("Lamps", 2, 0.01f, 0, 0, 1, 0);
+                const float above = where.x / bright.x * 3, beside = where.y / bright.y * 2.5f, in = where.z / bright.z * 2;
+                std::printf("     of %u clods after %.1f s: %.0f above the ceiling, %.0f beside the room, %.0f in it\n", kAll, (turn + 1) * picture, above, beside, in);
+                check(above < 1 && in > 0.5f * kAll, "the ceiling holds them");
+            }
+        }
+        bf2gfx11::writeStorage(device, dataBuffer, 0, &data[0], static_cast<unsigned>(data.size() * 4));
     }
     const float room = card.at("Round", -2, 0.01f, 2, 0, 1, 0).x, field = card.at("Round", 9, 0.01f, 9, 0, 1, 0).x;
     // Where light maps count, what comes back is held to them.

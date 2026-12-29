@@ -23,7 +23,7 @@ cbuffer Run : register(b0)
 uint Sees(uint x, uint y)
 {
 	uint face;
-	OverGround = Low != 0;
+	Passes = Low != 0 ? 1 : 2;             // light goes through water, to the bottom
 	float away = Meets(Place.xyz, Unfolded((float2(x, y) - 0.5) / (SIDE - 2.0)), Clear, Reach, 0, NodeCount, false, face);
 	return (uint)(saturate(away / Reach) * 65535.0 + 0.5);
 }

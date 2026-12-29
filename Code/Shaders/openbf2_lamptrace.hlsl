@@ -22,7 +22,7 @@ struct TreeFace
 RWStructuredBuffer<TreeNode> Nodes : register(u1);
 RWStructuredBuffer<TreeFace> Faces : register(u2);
 
-static bool OverGround = false;      // true: the ground and the water are not there. They have fewer corners in the tree than in the picture
+static uint Passes = 0;              // 1: the ground and the water are not there. They have fewer corners in the tree than in the picture. 2: only the water is not
 
 // A way out of its place in a square, that of an octahedron laid flat: bf2_lampFold of openbf2_lamps.hlsl is the way there.
 float3 Unfolded(float2 at)
@@ -65,7 +65,7 @@ float Meets(float3 from, float3 way, float least, float most, uint begins, uint 
 		[loop] for (uint i = node.faces >> 4; i < end; ++i)
 		{
 			TreeFace f = Faces[i];
-			if (OverGround && (f.colour >> 24) != 0)
+			if (((f.colour >> 24) & Passes) != 0)
 				continue;
 			float3 p = cross(way, f.b);
 			float det = dot(f.a, p);

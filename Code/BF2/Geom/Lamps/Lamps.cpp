@@ -56,7 +56,7 @@ const unsigned int kNames = 1u << 16;                               // numbers o
 const unsigned int kSlots = 64;                                     // pictures of the walls about lamps
 const unsigned int kSide = 128;                                     // texels across one of them
 const unsigned int kNewSlots = 8;                                   // made for one picture at most
-const float        kTracer = 0.35f;                                 // how much of its own colour: seen at night, and lost in the light of the day
+const float        kTracer = 1.1f;                                  // how much of its own colour
 const float        kLine = 8.0f;                                    // metres of a tracer that shine on what it flies past
 
 enum { OnMapped = 1, OnMovers = 2, Steady = 4, Line = 8 };          // whom a lamp lights; openbf2_lamps.fxh. Steady: its light comes back from walls. Line: it is one, from `place` along `way`
@@ -178,8 +178,15 @@ float reachOf(const Lamp& lamp)
     return lamp.who & Line ? lamp.reach + 0.5f * std::sqrt(lamp.way.x * lamp.way.x + lamp.way.y * lamp.way.y + lamp.way.z * lamp.way.z) : lamp.reach;
 }
 
+// The picture has no exposure of its own: what burns for a moment is as bright beside the light of the day as an eye that is used to that sees it. 1 on a clear night, 0.3 at noon.
+float besideTheDay()
+{
+    const float day = brightness(g_LightManager->getSunColor()) + brightness(g_LightManager->getSkyColor());
+    return std::min(1.75f / (1.0f + 2.5f * std::max(day, 0.0f)), 1.0f);
+}
+
 // A flash of the original lasts two pictures. This one goes out in the time that a fire ball or a muzzle needs, and turns from white to red on its way.
-bool lampOf(const Flash& flash, Lamp& lamp)
+bool lampOf(const Flash& flash, float shown, Lamp& lamp)
 {
     const float size = std::min(flash.range, 20.0f), tau = 0.006f * size + 0.012f;      // seconds: 27 ms for a muzzle of 2.5 m, 0.13 s for a bomb of 20 m and more
     if (flash.age > 6.0f * tau)
@@ -188,7 +195,7 @@ bool lampOf(const Flash& flash, Lamp& lamp)
     const float full = brightness(flash.colour);
     if (!(full > 0.01f))
         return false;
-    const float strength = (flash.range > 5.5f ? 13.0f : 3.4f) * left * s_settings.flash;
+    const float strength = (flash.range > 5.5f ? 13.0f : 3.4f) * left * s_settings.flash * shown;
     lamp.colour.x = flash.colour.x / full * strength;
     lamp.colour.y = flash.colour.y / full * strength * (1.0f - 0.35f * old);
     lamp.colour.z = flash.colour.z / full * strength * (1.0f - 0.65f * old);
@@ -207,6 +214,7 @@ void gather(float seconds, const Vec3& eye, std::vector<Lamp>& lamps)
 {
     static std::vector<world::LightSource*> lights;
     lights.clear();
+    const float shown = besideTheDay();
     g_LightManager->getLightsByMask(lights, 1u, 0u);        // all that are on
     for (std::unordered_map<const void*, Flash>::iterator i = s.flashes.begin(); i != s.flashes.end(); ++i)
         i->second.age += seconds;
@@ -237,9 +245,9 @@ void gather(float seconds, const Vec3& eye, std::vector<Lamp>& lamps)
         lamp.place.x = fire.place[0] + 0.05f * std::sin(17.3f * t + own);
         lamp.place.y = fire.place[1] + 0.3f + 0.09f * fire.metres * (0.7f + 0.3f * high);
         lamp.place.z = fire.place[2] + 0.05f * std::sin(11.9f * t + 2.0f * own);
-        lamp.colour.x = 6.0f * high;
-        lamp.colour.y = 3.3f * high * high;                 // redder when it is low
-        lamp.colour.z = 1.3f * high * high * high;
+        lamp.colour.x = 6.0f * shown * high;
+        lamp.colour.y = 3.3f * shown * high * high;         // redder when it is low
+        lamp.colour.z = 1.3f * shown * high * high * high;
         lamp.size = 0.09f * fire.metres;
         lamp.reach = 1.7f * fire.metres * s_settings.reach;
         lamp.outer = -2.0f;
@@ -261,7 +269,7 @@ void gather(float seconds, const Vec3& eye, std::vector<Lamp>& lamps)
         lamp.way = Vec3{ view.tail[0] - view.head[0], view.tail[1] - view.head[1], view.tail[2] - view.head[2] };
         const float along = std::sqrt(lamp.way.x * lamp.way.x + lamp.way.y * lamp.way.y + lamp.way.z * lamp.way.z), share = along > kLine ? kLine / along : 1.0f;
         lamp.way = Vec3{ lamp.way.x * share, lamp.way.y * share, lamp.way.z * share };
-        const float shines = kTracer * view.lightBright;
+        const float shines = kTracer * shown * view.lightBright;
         lamp.colour = Vec3{ shines * view.colour[0], shines * view.colour[1], shines * view.colour[2] };
         lamp.size = std::min(std::max(0.25f * view.lights, 0.4f), 2.0f);
         lamp.reach = view.lights * s_settings.reach;
@@ -321,7 +329,7 @@ void gather(float seconds, const Vec3& eye, std::vector<Lamp>& lamps)
         lamp.outer = -2.0f;
         lamp.who = OnMapped | OnMovers;
         lamp.owner = i->first;
-        if (!lampOf(i->second, lamp)) { i = s.flashes.erase(i); continue; }
+        if (!lampOf(i->second, shown, lamp)) { i = s.flashes.erase(i); continue; }
         lamps.push_back(lamp);
         ++i;
     }

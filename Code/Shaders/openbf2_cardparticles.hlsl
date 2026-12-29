@@ -148,7 +148,7 @@ bool Stops(float3 from, float3 move, out float3 surface, out float3 faces)
 		return false;
 	uint face;
 	float3 way = move / far;
-	OverGround = true;
+	Passes = 1;
 	float away = Meets(from, way, 0.0, far + 0.01, 0, Level.x, false, face);
 	if (face == 0xffffffff)
 		return false;
