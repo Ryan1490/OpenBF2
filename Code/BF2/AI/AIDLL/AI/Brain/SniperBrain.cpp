@@ -523,6 +523,8 @@ bool sniperTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& ta
     }
     mind.askedAt = time;
     mind.answer = false;
+    if (mind.mark != kNobody && time - std::max(mind.seenAt, mind.chosenAt) > 4.0)
+        forgetMark(mind);                   // he has gone on to something else, nobody has asked since
     const Told* const told = toldOf(bot);
     const bool byLeader = told && told->rank == RankStance;
     const bool led = ledByPlayer(bot);
