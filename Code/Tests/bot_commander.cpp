@@ -210,6 +210,16 @@ static void leaders()
     CHECK(judge(watch).outcome == OutcomeGoing);
     watch.quiet = watch.there = watch.holds + 1.0;
     CHECK(says(judge(watch), OutcomeDone, "quiet"));
+    MissionFacts roof;
+    roof.kind = MissionTake;
+    roof.rank = RankLeader;
+    roof.men = 3;
+    roof.noWay = true;
+    CHECK(says(judge(roof), OutcomeAbandoned, "place"));
+    roof.there = 5.0;
+    CHECK(judge(roof).outcome == OutcomeGoing);             // on top of a tank that nobody climbs: they are at its foot
+    roof.flag = true;
+    CHECK(says(judge(roof), OutcomeAbandoned, "place"));
     MissionFacts board;
     board.kind = MissionBoard;
     board.rank = RankStance;

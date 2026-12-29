@@ -203,7 +203,8 @@ inline Ending judge(const MissionFacts& in)
         return Ending{OutcomeAbandoned, "lost"};
     if (in.men < 1 && in.without > (ordered ? 60.0 : 25.0))
         return Ending{OutcomeAbandoned, "nobody"};
-    if (in.noWay && !in.along)
+    const bool spot = !in.flag && (in.kind == MissionTake || in.kind == MissionHold || in.kind == MissionWatch || in.kind == MissionRush);
+    if (in.noWay && !in.along && !(spot && in.there >= 0.0))        // they stand beside it: near enough
         return Ending{OutcomeAbandoned, "place"};
     if (in.noTool)
         return Ending{OutcomeAbandoned, "tool"};
