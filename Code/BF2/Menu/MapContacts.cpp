@@ -7,6 +7,7 @@
 #include "../Game/Command/CommandLink.h"
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Objects/IObject.h"
+#include "../Physics/HeightmapCluster.h"
 #include "../Scene/Object/PlayerManager.h"
 
 #include <cstdio>
@@ -16,6 +17,7 @@ namespace dice {
 namespace hfe {
 
 extern hud::BF2HudManager* hudManager;
+namespace world { extern IBase* heightmapCluster; }
 
 namespace contacts {
 namespace {
@@ -25,6 +27,8 @@ struct State
     Show               show;
     std::vector<Shown> now;
     std::vector<Beam>  beams;
+    command::scan::Line line;               // of a scan, and since when it goes
+    double             set = 0.0;
     double             at = -1.0, time = 0.0;
     double             began = 0.0;         // the clock of `now` when the server was at its tick 0
     bool               knows = false;
@@ -35,6 +39,7 @@ State s;
 void readBeams(double now)
 {
     s.beams.clear();
+    s.line = command::scan::Line();
     const command::State& told = command::state();
     const double ticks = world::radar::serverTicks(), step = WorldPref::getTickTime();
     if (ticks < 0.0 || !(step > 0.0))
@@ -48,6 +53,20 @@ void readBeams(double now)
     s.knows = true;
     for (const command::BeamState& it : told.beams)
     {
+        if (it.id == command::kScanZone)
+        {
+            world::IHeightmapCluster* const land = static_cast<world::IHeightmapCluster*>(world::heightmapCluster);
+            for (const command::ZoneState& zone : told.zones)
+                if (zone.id == it.id && zone.effect == "scan" && land)
+                {
+                    command::scan::Way way = command::scan::Pass;
+                    command::scan::wayOf(zone.mode, way);
+                    s.line = command::scan::lineOf(way, zone.heading == 180, land->getWorldSize(), 1.0, 100.0, zone.x, zone.z, zone.radius);
+                    s.line.takes = it.period / 1000.0;
+                    s.set = s.began + it.tick * step;
+                }
+            continue;
+        }
         Beam one;
         one.id = it.id;
         one.since = s.began + it.tick * step;
@@ -196,6 +215,13 @@ bool pulse(int zone, double& way, double& rest)
             return true;
         }
     return false;
+}
+
+bool scan(command::scan::Line& line, double& at, bool& returns)
+{
+    frame();
+    line = s.line;
+    return command::scan::isAt(s.line, s.time - s.show.late() - s.set, at, returns);
 }
 
 int changes()

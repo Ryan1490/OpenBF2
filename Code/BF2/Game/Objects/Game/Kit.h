@@ -52,6 +52,7 @@ public:
     void updateUnlockStatus();                            // see the header note
     void updateGeometry(bool pickedUp);
     void setGeomIndex(int index);                         // -1 means "default"
+    void showOnGround();                                  // the picture of one that nobody carries
     bool checkIfPartExists(IObject* skip, int itemIndex) const;
 
     // The ability meter (the supply/repair/heal budget a kit carries).

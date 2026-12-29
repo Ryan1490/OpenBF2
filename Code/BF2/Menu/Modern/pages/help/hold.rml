@@ -1,5 +1,5 @@
 <div class="hScene hHold">
-	<div class="hFlag a1"><div class="hIcon hold"></div></div>
+	<div class="hPole" style="left: 556dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a1"></div></div>
 	<div class="hAt hMan squad a3"><div class="hNose a2"></div><div class="hBody"><div class="hStar"></div></div></div>
 	<div class="hAt hMan squad a5"><div class="hNose a4"></div><div class="hBody">1</div></div>
 	<div class="hAt  a6"><div class="hTag squad"><div class="hIcon hold"></div></div></div>

@@ -148,6 +148,7 @@ pageBuilder.setList options.rails shadows.farRange shadows.nearRange shadows.sol
 pageBuilder.addToList options.rails sound.spottedRepeat
 pageBuilder.addToList options.rails sound.camera
 pageBuilder.addToList options.rails sound.wait
+pageBuilder.addToList options.rails sound.deploy
 pageBuilder.addToList options.rails view.shake
 pageBuilder.addToList options.rails view.blur
 pageBuilder.addToList options.rails view.ringing
@@ -290,6 +291,9 @@ rem the colours of the maps, those of the map of the game: his side, his own squ
 rem The circles of what jams, of his own side and of the enemy, and of the drone, where the asset itself says nothing (ObjectTemplate.asset.look): snow, waves, glitch, dead, beam or rings
 pageBuilder.setValue map.jammer.own beam
 pageBuilder.setValue map.jammer.own.colour #b28cff
+rem likewise where it keeps missiles away, and where it shows the enemy men who are not there
+pageBuilder.setValue map.jammer.own.shield.colour #ffb454
+pageBuilder.setValue map.jammer.own.decoys.colour #4fd8bf
 pageBuilder.setValue map.jammer.enemy lost
 pageBuilder.setValue map.jammer.enemy.colour #ff5048
 pageBuilder.setValue map.drone beam
@@ -358,9 +362,22 @@ pageBuilder.setValue feed.radio 2
 pageBuilder.setValue feed.seconds 7
 rem How far from the mark of a soldier or of a vehicle a press still means it, in dp
 pageBuilder.setValue map.pressWithin 18
-rem Sizes of card.rml that the names are kept clear of: half a flag, half the chosen one, a thing below a name, the words about a flag
-pageBuilder.setValue map.flagSize 15
-pageBuilder.setValue map.chosenSize 20
+rem Sizes of card.rml that the names are kept clear of: half a flag, a thing below a name, the words about a flag, the room for a name
+pageBuilder.setValue map.flagSize 11
+pageBuilder.setValue map.nameWidth 260
+rem How far to the right of its place and above it the middle of a flag is, for its foot stands there. A mark that lies round its place: 0 and 0
+pageBuilder.setValue map.flagAside 9
+pageBuilder.setValue map.flagAbove 9
+pageBuilder.limitValue map.flagAside -100 100
+pageBuilder.limitValue map.flagAbove -100 100
+rem So many times as large is a flag that weighs little, much, and at least the one where he is going to come in. What it weighs: the tickets that holding it costs the enemy, the
+rem tanks and aircraft that come with it, and whether it is a base. All alike: 1 and 1
+pageBuilder.setValue map.flagSmall 0.8
+pageBuilder.setValue map.flagLarge 1.35
+pageBuilder.setValue map.flagChosen 1.25
+pageBuilder.limitValue map.flagSmall 0.3 4
+pageBuilder.limitValue map.flagLarge 0.3 4
+pageBuilder.limitValue map.flagChosen 0.3 4
 pageBuilder.setValue map.thingSize 36
 pageBuilder.setValue map.glanceWidth 236
 rem How many things stand below a name, and in the words about a flag
@@ -370,6 +387,8 @@ pageBuilder.limitValue map.things 0 20
 pageBuilder.limitValue map.glanced 1 40
 
 rem ---- where to come back, the squad, the arsenal ----
+rem 1: the weapon also stands in the middle of the page of the spawn, in three dimensions, while its list is open there. The arsenal has it in any case
+pageBuilder.setValue spawn.weaponView 0
 
 rem Seconds after a death until the page asks, and with no way to look at oneself falling; and how long it tells who it was
 pageBuilder.setValue spawn.asksAfter 1.8

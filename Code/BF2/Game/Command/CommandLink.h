@@ -129,6 +129,7 @@ struct BeamState { int id = 0; int tick = 0; int period = 0; };
 const float kConeHalf = 35.0f;              // degrees to either side: Flights.cpp
 const float kPulseWave = 0.45f;             // of the time from one pulse to the next: so long its wave takes to the edge
 const int kDroneZone = 900000 + AssetDrone; // its number among the zones: beyond those that are counted, and small enough for link::whole
+const int kScanZone = 900000 + AssetScan;   // likewise the line of a scan, "scan" (ScanLine.h): its beam says since when it goes and how long it takes
 inline bool droneCircle(const std::vector<ZoneState>& zones, float& x, float& z, float& metres)
 {
     for (std::size_t i = 0; i < zones.size(); ++i)

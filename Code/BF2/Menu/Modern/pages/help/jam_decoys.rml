@@ -1,12 +1,12 @@
 <div class="hScene hJamDecoys">
 	<div class="hHalf left"><div class="hHalfGround"></div>
-	<div class="hAt under a1"><div class="hRing none" style="left: -94dp; top: -94dp; width: 188dp; height: 188dp;"></div></div>
-	<div class="hFlag a2"><div class="hIcon hold"></div></div>
-	<div class="hAt top a3"><div class="hPill violet">[[help.nobody]]</div></div>
+	<div class="hAt under a1"><jam class="hJam" look="beam" hole="0" share="0.72" style="left: -94dp; top: -94dp; width: 188dp; height: 188dp; color: #4fd8bf;"></jam></div>
+	<div class="hPole" style="left: 209dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a2"></div></div>
+	<div class="hAt top a3"><div class="hPill sea">[[help.nobody]]</div></div>
 	<div class="hAt hMan own a5"><div class="hNose a4"></div><div class="hBody"></div></div>
 	<div class="hAt hMan own a7"><div class="hNose a6"></div><div class="hBody"></div></div>
 	<div class="hHalfHead">[[help.yourMap]]</div></div><div class="hSplit"></div><div class="hHalf right"><div class="hHalfGround"></div>
-	<div class="hFlag a8"><div class="hIcon hold"></div></div>
+	<div class="hPole" style="left: 209dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a8"></div></div>
 	<div class="hAt hMan own a10"><div class="hNose a9"></div><div class="hBody"></div></div>
 	<div class="hAt hMan own a12"><div class="hNose a11"></div><div class="hBody"></div></div>
 	<div class="hAt hMan own a14"><div class="hNose a13"></div><div class="hBody"></div></div>

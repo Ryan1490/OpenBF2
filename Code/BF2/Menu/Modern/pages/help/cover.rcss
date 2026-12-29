@@ -1,7 +1,7 @@
 /* How help/cover.rml moves: .a1, .a2 ... in the order in which it has them. docs/pages.md, "Help". */
 @keyframes hCoverA1 { 0% { transform: translate(556dp, 196dp) scale(0.7); opacity: 0; } 16.67% { transform: translate(556dp, 196dp) scale(0.7); opacity: 0; } 20.56% { transform: translate(556dp, 196dp) scale(1); opacity: 1; } 96.67% { transform: translate(556dp, 196dp) scale(1); opacity: 1; } 100% { transform: translate(556dp, 196dp) scale(1); opacity: 0; } 100% { transform: translate(556dp, 196dp) scale(0.7); opacity: 0; } }
 .hCover .a1 { transform: translate(556dp, 196dp) scale(1); opacity: 1; animation: 9s cubic-out infinite hCoverA1; }
-.hCover .a2 { left: 537dp; top: 177dp; background-color: #2f7fe0; }
+.hCover .a2 { background-color: #2f7fe0; }
 .hCover .a3 { transform: rotate(70deg); }
 .hCover .a4 { transform: translate(196dp, 232dp); }
 @keyframes hCoverA5 { 0% { transform: rotate(81.1deg); } 21.54% { transform: rotate(81.1deg); } 23.54% { transform: rotate(72.8deg); } 25.37% { transform: rotate(72.8deg); } 27.37% { transform: rotate(70.7deg); } 30.19% { transform: rotate(70.7deg); } 32.19% { transform: rotate(73.3deg); } 36.8% { transform: rotate(73.3deg); } 38.8% { transform: rotate(58.7deg); } 41.22% { transform: rotate(58.7deg); } 43.22% { transform: rotate(-40deg); } 100% { transform: rotate(-40deg); } }

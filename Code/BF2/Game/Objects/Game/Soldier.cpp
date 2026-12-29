@@ -6,6 +6,7 @@
 
 #include "Soldier.h"
 #include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
+#include "KitOnBody.h"                                             // [CHOSEN, not recovered] docs/kits.md
 #include "SoldierPoseBatch.h"                                      // [CHOSEN, not recovered] docs/jobs.md
 #include "CoverPose.h"                                             // [CHOSEN, not recovered] docs/bot-soldiers.md
 #if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
@@ -834,6 +835,9 @@ void Soldier::disableCachedObject()
     dropKit();
     if (m_kit)
         abort();
+#if !DEDICATED
+    onbody::gone(this);                          // [CHOSEN, not recovered] docs/kits.md
+#endif
 
     resetInstance();                             // [FRONTIER]
     reenablePhysicsOnSoldier(this);              // ghost - Physics side, unrecovered
@@ -2027,6 +2031,9 @@ void SoldierTemplate::releaseAnimation()
 Soldier::~Soldier()
 {
     dropKit();
+#if !DEDICATED
+    onbody::gone(this);                          // [CHOSEN, not recovered] docs/kits.md
+#endif
     releaseAnimation();
     m_soldierSound->stopDrowningSound();
 
@@ -2355,6 +2362,10 @@ void Soldier::handleFrameUpdate(float deltaTime)
     }
 
     updateAnimationSystems(deltaTime);
+#if !DEDICATED
+    if (!m_kit)
+        onbody::follow(this);                    // [CHOSEN, not recovered] docs/kits.md
+#endif
 #if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
     // [CHOSEN, not recovered] #19. ObjectDrawer calls handleVisualUpdate
     // after both view matrices have been set. Publish this frame's motion
@@ -3333,6 +3344,9 @@ bool Soldier::pickupKit(IPlayer* player, IObject* kit)
     if (!kit)
         std::abort();                                           // as shipped
 
+#if !DEDICATED
+    onbody::gone(this);                                         // [CHOSEN, not recovered] docs/kits.md
+#endif
     m_kitBeingPickedUp = kit;                                   // +0x1C4 the re-entrancy latch
     IItemObject* const item =
         static_cast<IItemObject*>(kit->queryInterface(IID_IItemObject));

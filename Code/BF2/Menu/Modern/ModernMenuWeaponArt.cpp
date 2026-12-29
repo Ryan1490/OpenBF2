@@ -213,8 +213,107 @@ bool readPaint(const std::string& dds, int most, ArtPaint& paint)
     return true;
 }
 
-std::string drawSide(const ArtMesh& mesh, const std::vector<const ArtPaint*>& paints, int wide, int high)
+namespace {
+
+// How much of each of so many parts of a picture the thing on it covers, from edge to edge of that thing. Empty: there is nothing on it, or no edge can be told.
+const int kAcross = 48, kDown = 14;
+std::vector<float> outlineOf(const unsigned char* dots, int wide, int high)
 {
+    int x0 = wide, x1 = -1, y0 = high, y1 = -1;
+    for (int y = 0; y < high; ++y)
+        for (int x = 0; x < wide; ++x)
+            if (dots[4 * (static_cast<std::size_t>(y) * wide + x) + 3] > 90)
+            {
+                x0 = (std::min)(x0, x), x1 = (std::max)(x1, x);
+                y0 = (std::min)(y0, y), y1 = (std::max)(y1, y);
+            }
+    if (x1 - x0 < 8 || y1 - y0 < 3)
+        return std::vector<float>();
+    std::vector<float> parts(kAcross * kDown), seen(kAcross * kDown);
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x)
+        {
+            const std::size_t part = static_cast<std::size_t>((y - y0) * kDown / (y1 - y0 + 1)) * kAcross + (x - x0) * kAcross / (x1 - x0 + 1);
+            parts[part] += dots[4 * (static_cast<std::size_t>(y) * wide + x) + 3] > 90 ? 1.0f : 0.0f;
+            seen[part] += 1.0f;
+        }
+    float all = 0.0f;
+    for (std::size_t i = 0; i < parts.size(); ++i)
+        all += parts[i] = seen[i] > 0.0f ? parts[i] / seen[i] : 0.0f;
+    return all > 0.95f * parts.size() ? std::vector<float>() : parts;           // it fills all of it: a picture with a ground, and no outline
+}
+
+} // anonymous namespace
+
+bool readPicture(const std::string& file, ArtPaint& paint)
+{
+    if (file.compare(0, 4, "DDS ") == 0)
+        return readPaint(file, 1024, paint);
+    paint = ArtPaint();
+    const auto at = [&file](std::size_t i) { return static_cast<unsigned int>(static_cast<unsigned char>(file[i])); };
+    if (file.size() < 18 || at(1) != 0 || (at(2) != 2 && at(2) != 10) || (at(16) != 24 && at(16) != 32))
+        return false;
+    const unsigned int wide = at(12) | at(13) << 8, high = at(14) | at(15) << 8, each = at(16) / 8;
+    if (!wide || !high || wide > 4096 || high > 4096)
+        return false;
+    paint.dots.assign(static_cast<std::size_t>(wide) * high * 4, 255);
+    std::size_t from = 18 + at(0), dot = 0;
+    const std::size_t dots = static_cast<std::size_t>(wide) * high;
+    const auto put = [&](std::size_t source) {
+        const std::size_t row = dot / wide, to = 4 * ((at(17) & 0x20 ? row : high - 1 - row) * wide + dot % wide);       // most begin with the lowest line
+        for (unsigned int i = 0; i < each; ++i)
+            paint.dots[to + i] = static_cast<unsigned char>(file[source + i]);
+        ++dot;
+    };
+    while (dot < dots)
+    {
+        unsigned int several = 1;
+        bool same = false;
+        if (at(2) == 10)                        // so many alike, or so many one after the other
+        {
+            if (from >= file.size())
+                break;
+            same = (at(from) & 0x80) != 0;
+            several = (at(from++) & 0x7F) + 1;
+        }
+        if (from + (same ? 1 : several) * static_cast<std::size_t>(each) > file.size())
+            break;
+        for (unsigned int i = 0; i < several && dot < dots; ++i)
+            put(from + (same ? 0 : i * static_cast<std::size_t>(each)));
+        from += (same ? 1 : several) * static_cast<std::size_t>(each);
+    }
+    if (dot < dots)
+    {
+        paint = ArtPaint();
+        return false;
+    }
+    paint.wide = static_cast<int>(wide);
+    paint.high = static_cast<int>(high);
+    return true;
+}
+
+bool looksRight(const ArtMesh& mesh, const ArtPaint& picture)
+{
+    if (picture.dots.empty())
+        return false;
+    const std::vector<float> shown = outlineOf(&picture.dots[0], picture.wide, picture.high);
+    const std::string drawn = shown.empty() ? std::string() : drawSide(mesh, std::vector<const ArtPaint*>(), 192, 72);
+    const std::vector<float> own = drawn.empty() ? std::vector<float>() : outlineOf(reinterpret_cast<const unsigned char*>(drawn.data()) + 18, 192, 72);
+    if (own.empty())
+        return false;
+    float right = 0.0f, left = 0.0f;            // how much differs
+    for (int y = 0; y < kDown; ++y)
+        for (int x = 0; x < kAcross; ++x)
+        {
+            right += std::fabs(shown[y * kAcross + x] - own[y * kAcross + x]);
+            left += std::fabs(shown[y * kAcross + x] - own[y * kAcross + kAcross - 1 - x]);
+        }
+    return right < 0.75f * left;                // the magazine of a mesh may hang far below it, or its stock be folded
+}
+
+std::string drawSide(const ArtMesh& mesh, const std::vector<const ArtPaint*>& paints, int wide, int high, bool left)
+{
+    const float side = left ? -1.0f : 1.0f;
     if (wide < 8 || high < 8 || wide > 4096 || high > 4096)
         return std::string();
     float least[2] = { 1.0e9f, 1.0e9f }, most[2] = { -1.0e9f, -1.0e9f };        // ahead and up
@@ -230,12 +329,12 @@ std::string drawSide(const ArtMesh& mesh, const std::vector<const ArtPaint*>& pa
         return std::string();
     const int fine = 3, across = wide * fine, down = high * fine;               // each dot is the middle of nine
     const float scale = fine * (std::min)(0.97f * wide / (most[0] - least[0]), 0.94f * high / (most[1] - least[1]));
-    const float left = 0.5f * (across - (least[0] + most[0]) * scale), top = 0.5f * (down + (least[1] + most[1]) * scale);
+    const float begin = 0.5f * (across - side * (least[0] + most[0]) * scale), top = 0.5f * (down + (least[1] + most[1]) * scale);
     std::vector<float> near_(static_cast<std::size_t>(across) * down, -1.0e9f);
     std::vector<unsigned char> dots(static_cast<std::size_t>(across) * down * 3);
 
     // From over his shoulder, and a little from ahead.
-    const float light[3] = { 0.50f, 0.80f, 0.33f }, between[3] = { 0.866f, 0.462f, 0.191f };
+    const float light[3] = { side * 0.50f, 0.80f, 0.33f }, between[3] = { side * 0.866f, 0.462f, 0.191f };
     for (std::size_t i = 0; i < mesh.pieces.size(); ++i)
     {
         const ArtMesh::Piece& piece = mesh.pieces[i];
@@ -246,7 +345,7 @@ std::string drawSide(const ArtMesh& mesh, const std::vector<const ArtPaint*>& pa
             float x[3], y[3];
             for (int c = 0; c < 3; ++c)
             {
-                x[c] = left + corner[c]->place[2] * scale;
+                x[c] = begin + side * corner[c]->place[2] * scale;
                 y[c] = top - corner[c]->place[1] * scale;
             }
             const float area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
@@ -267,7 +366,7 @@ std::string drawSide(const ArtMesh& mesh, const std::vector<const ArtPaint*>& pa
                     const std::size_t dot = static_cast<std::size_t>(py) * across + px;
                     float depth = 0.0f, uv[2] = { 0.0f, 0.0f }, normal[3] = { 0.0f, 0.0f, 0.0f };
                     for (int c = 0; c < 3; ++c)
-                        depth += part[c] * corner[c]->place[0];
+                        depth += part[c] * side * corner[c]->place[0];
                     if (depth <= near_[dot])
                         continue;
                     for (int c = 0; c < 3; ++c)
@@ -290,7 +389,7 @@ std::string drawSide(const ArtMesh& mesh, const std::vector<const ArtPaint*>& pa
                     }
                     near_[dot] = depth;
                     const float length = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
-                    const float turned = (length > 1.0e-6f ? 1.0f / length : 0.0f) * (normal[0] < 0.0f ? -1.0f : 1.0f);         // the inside of a thing that is open
+                    const float turned = (length > 1.0e-6f ? 1.0f / length : 0.0f) * (side * normal[0] < 0.0f ? -1.0f : 1.0f);  // the inside of a thing that is open
                     float lit = 0.0f, shine = 0.0f;
                     for (int n = 0; n < 3; ++n)
                     {

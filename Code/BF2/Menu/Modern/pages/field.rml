@@ -30,7 +30,7 @@
 
 	<!-- the enemy jams his map, or the missile that he aims. docs/command-assets.md -->
 	<div class="jam" data-if="jamMap" data-style-left="jamLeft" data-style-top="jamTop"><div>{{ 'jam.told.map' | t }}</div></div>
-	<div class="jam lock" data-if="jamLock"><div>{{ 'jam.told.lock' | t }}</div></div>
+	<div class="lockJam" data-if="jamLock"><div class="lockEdge a"></div><div class="lockEdge b"></div><div class="lockEdge c"></div><div class="lockEdge d"></div><div class="lockCross"></div><div class="lockCross other"></div><div class="lockSaid">{{ 'jam.told.lock' | t }}</div></div>
 
 	<!-- over the one whom he hits: how much it was. docs/combat.md -->
 	<div class="hit" data-for="one : fieldHits" data-class-head="one.head" data-class-kill="one.kill" data-class-grows="one.grows" data-style-left="one.left" data-style-top="one.top" data-style-opacity="one.seen">{{one.amount}}</div>

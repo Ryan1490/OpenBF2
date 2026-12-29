@@ -125,10 +125,9 @@ inline bool hides(const std::vector<Zone>& zones, int team, float x, float y, fl
     return false;
 }
 
-// His missile, or the sight that looks for him, does not get that target.
-inline bool refuses(const std::vector<Zone>& zones, const Body& shooter, const Body& target, double now)
+// His missile, or the sight that looks for him, does not get that target. `metres`: how near he is who fires, not what flies: on its last metres any missile would find its target again.
+inline bool refuses(const std::vector<Zone>& zones, const Body& shooter, const Body& target, double now, float metres)
 {
-    const float metres = between(shooter, target);
     for (const Zone& zone : zones)
     {
         if (metres < zone.burn)
@@ -139,6 +138,10 @@ inline bool refuses(const std::vector<Zone>& zones, const Body& shooter, const B
             return true;
     }
     return false;
+}
+inline bool refuses(const std::vector<Zone>& zones, const Body& shooter, const Body& target, double now)
+{
+    return refuses(zones, shooter, target, now, between(shooter, target));
 }
 
 // Whether the whole other side is told where it is: only what makes a hole in all of their maps. Ryan, 29 December 2026: what the commander of the enemy has is not on the map of

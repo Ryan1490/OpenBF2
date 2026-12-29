@@ -1,7 +1,7 @@
 <div class="hScene hJamBlind">
 	<div class="hHalf left"><div class="hHalfGround"></div>
 	<div class="hAt under a1"><jam class="hJam" look="beam" hole="0" share="0.72" style="left: -94dp; top: -94dp; width: 188dp; height: 188dp; color: #b28cff;"></jam></div>
-	<div class="hFlag a2"><div class="hIcon hold"></div></div>
+	<div class="hPole" style="left: 209dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a2"></div></div>
 	<div class="hAt hMan own a4"><div class="hNose a3"></div><div class="hBody"></div></div>
 	<div class="hAt hMan own a6"><div class="hNose a5"></div><div class="hBody"></div></div>
 	<div class="hAt hMan own a8"><div class="hNose a7"></div><div class="hBody"></div></div>

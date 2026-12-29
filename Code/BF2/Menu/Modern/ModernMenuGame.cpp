@@ -875,6 +875,7 @@ public:
         return radio::shown();
     }
     bool commandPage() override { return commanding::offered(); }
+    std::vector<modernmenu::CommandAsset> assetsExplained() override { return commanding::explained(help()); }
     modernmenu::CommandScreen commandScreen() override
     {
         radio::frame(levelCard(), help());
@@ -906,7 +907,7 @@ public:
     }
     bool commandThen(const std::vector<int>& squads, bool holds, double x, double z) override { return commanding::then(squads, holds, x, z); }
     bool shiftHeld() override { return (GetKeyState(VK_SHIFT) & 0x8000) != 0; }
-    bool scanLine(double& x) override { return commanding::scanLine(x); }
+    bool scanLine(modernmenu::ScanShow& now) override { return commanding::scanLine(now); }
     void commandSky(bool on, double x, double z, double wide, double high) override { commanding::sky(on, x, z, wide, high); }
     bool commandShip(bool on) override { return commanding::ship(on); }
     bool commandPoint(double across, double down, double& x, double& z) override { return commanding::pointAt(across, down, x, z); }

@@ -97,6 +97,7 @@ void HelpSheet::open(bool commands, const std::vector<CommandAsset>& assets, con
             one.icon = "images/order_" + name + ".png";
             one.key = (commands ? "help.command." : "help.order.") + name;
             one.drawing = name;
+            one.like = name == "defend" ? "cover" : std::string();
             m_topics.push_back(one);
         }
     };
@@ -112,7 +113,8 @@ void HelpSheet::open(bool commands, const std::vector<CommandAsset>& assets, con
             // What a mod lets fall may be anything that comes down by parachute, and what strikes there need not come out of a gun.
             const bool own = asset.number > CommandAsset::Scan;
             one.key = "help.asset." + (own && asset.name == "crate" ? "drop" : own && asset.name == "artillery" ? "strike" : asset.name);
-            one.drawing = own && asset.name == "crate" ? "vehicle" : asset.name;
+            one.drawing = own && asset.name == "crate" ? "drop" : asset.name;
+            one.like = one.drawing == "drop" ? "vehicle" : std::string();
             one.asset = static_cast<int>(i);
             const std::vector<int> stand = m_dials.of(asset);
             for (std::size_t j = 0; j < asset.dials.size(); ++j)
@@ -215,7 +217,8 @@ void HelpSheet::show(int topic, int facet)
     if (one.asset >= 0)
     {
         const CommandAsset& asset = m_assets[one.asset];
-        m_own = asset.hint.empty() ? std::string() : m_text(asset.hint);        // what the mod says of it goes before that
+        // What the mod says of it goes before that. Our own hints only say what to press on the page.
+        m_own = asset.hint.empty() || asset.hint.compare(0, 8, "command.") == 0 ? std::string() : m_text(asset.hint);
         bool lasts = asset.lasts <= 0.0;
         for (const std::pair<std::string, std::string>& set : m_dials.ranges(asset))
         {
@@ -251,13 +254,14 @@ void HelpSheet::draw(const Topic& topic, const std::string& facet)
     Rml::FileInterface* const files = Rml::GetFileInterface();
     if (!stage || !files)
         return;
-    std::string name = topic.drawing + "_" + facet, rml, rcss;
-    if (facet.empty() || !files->LoadFile("page:/help/" + name + ".rml", rml))
-    {
-        name = topic.drawing;
-        rml.clear();
-        files->LoadFile("page:/help/" + name + ".rml", rml);
-    }
+    std::string name, rml, rcss;
+    for (const std::string& one : { facet.empty() ? std::string() : topic.drawing + "_" + facet, topic.drawing, topic.like })
+        if (rml.empty() && !one.empty())
+        {
+            name = one;
+            if (!files->LoadFile("page:/help/" + name + ".rml", rml))
+                rml.clear();
+        }
     if (!rml.empty())
         files->LoadFile("page:/help/" + name + ".rcss", rcss);
     const Rml::SharedPtr<Rml::StyleSheetContainer> moves = rcss.empty() ? nullptr : Rml::Factory::InstanceStyleSheetString(rcss);

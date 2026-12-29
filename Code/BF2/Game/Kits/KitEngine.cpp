@@ -301,6 +301,7 @@ bool botsChoose() { return functions::on(functions::KitsBots); }
 
 // Somebody else's server: false for the one in this program.
 bool isGuest() { return gameLogic && !gameLogic->isServer(); }
+bool serverIsOurs() { return !isGuest() || s_serverMixing >= 0; }
 
 GameServer* server()
 {

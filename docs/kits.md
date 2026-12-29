@@ -106,6 +106,13 @@ He is dead, and his camera is left where he fell: the battle there goes on. Whil
 options, `openbf2.audio.waitVolume 0` to `100`; 0 is silence), and comes back in half a second as he is in. The radio, the menus and the music stay as loud as they were, and whoever looks
 through a mate hears what is there.
 
+A map can have something else to listen to then, in its `Init.con`: [music.md](music.md), *While he waits*.
+
+### The keys of the HUD while it is hidden
+
+Below a page the HUD is not drawn, and while it is not drawn it takes no key. It stayed so in two moments without a page: while he looks at who has killed him, and while the view goes into his soldier. The key that opens *Deploy* did nothing there
+(`BF2HudManager::filterGameInput`). `OwnSpawnPage::lets` gives it its keys back whenever the HUD is hidden on our account and none of our pages has the screen. A line that he writes then brings the HUD back, for that is where it stands.
+
 ### Never in without a click
 
 Retail asks for the next place as soon as a player has come in: the HUD tells the server the place again with every spawn, and the server puts him back
@@ -126,6 +133,11 @@ counts for the next one.
   giving up or coming in, and Enter brings the page back; who waits for his spawn comes in all the same. Before his first life there is no cross.
 - **The map** has his side on it, on foot and in vehicles, looked at five times a second, and tells about each of them that is pressed. A press on a flag
   chooses it, on the whole screen too: there the place he comes in at and the way in stand below the vehicles, so he need not go back to the page.
+- **A flag is a flag**, its foot where the place is, in the colours of whoever holds it; the round sign and the blue circle are left to what one comes in at. It is small, and there are three sizes: a base, a flag that costs the other side
+  more tickets than those of this map do on average, and one with several tanks or aircraft are larger; one that counts less, or has none of them where others do, is smaller (`weigh`, `Code/Tests/map_card.cpp`). Where all are alike they are
+  all as large as each other. `map.flagSize`, `map.flagSmall`, `map.flagLarge` and `map.flagChosen` of `contents.con`. The cloth is `images/flags/<army>.png` of the pages, 128 x 128 with the foot of the staff in the middle, and
+  `images/flags/neutral.png`; a mod puts those of its armies into `Menu/Pages/images/flags`. An army without one has the flag that the mod has on its scoreboard, on a staff. A lock on it: it cannot be taken.
+- **The time that the match has left** is in the row of the tabs, at the same place on all four pages, where the match has a limit; in its last minutes it is red (`clock.hurries`). The arsenal, which has no button to come in, says there when he can.
 - **Where he comes in** has a ring on the map: the ground of the place that he has chosen, as far as its points lie from its middle and 6 m more
   (`SpawnPlace::wide`), and never drawn smaller than 24 dp to each side. It lies over the flag, which is seldom in the middle of it, and goes along with a leader.
   A vehicle has a mark of its own, which shines instead. A place that is chosen in the list brings the map close to it, so that 600 m of the ground are seen
@@ -171,6 +183,8 @@ behind the page and of two lamps of its own (`WeaponShow`, `kShownField`). It ge
 it turns about its middle, is as large as it is beside other things, and always fits into the block `show` of the page, which a mod or the player can put somewhere else. It takes
 `openbf2.spawn.weaponView`, [a line of the mod](mod-functions.md).
 
+It belongs to the arsenal. The page *Deploy* shows the pictures of the slots alone, for somebody who is in a hurry there; `pageBuilder.setValue spawn.weaponView 1` ([pages.md](pages.md)) has the thing stand there as well.
+
 
 ## Bots
 
@@ -178,6 +192,18 @@ Where a kit may be put together, bots take part (`openbf2.kits.bots`, [a line of
 where he has one anyway, his own twice as often as any other (`drawn`). A gun is a weapon that the bots of the mod know (`aiTemplate`) and whose
 shots neither heal nor stick nor hurt around them when they hit (`detonation.explosionDamage` above 5; mods give bullets a blast without damage,
 to keep heads down). Bags, tools, launchers and grenades stay as they are, because what a bot does with them hangs on his class.
+
+## On who has fallen
+
+The original puts the kit of a man on the ground as soon as his body lies still, although a medic can still help him: his pack, his helmet and most of his clothes are gone at once, and a bag lies beside him. With
+`openbf2.kits.staysOn 1` the kit lies there as before, for whoever takes it (*G*) and for himself when he stands up again, but what he wore is drawn on the body, along its bones:
+
+- until somebody has taken the kit: the body is without it from then on;
+- until the body is away: a kit that still lies there is a bag from then on, as in the original;
+- a kit that nobody has taken is away after 30 seconds, as in the original. The body stays as it is.
+
+A picture of the computer that draws it (`Game/Objects/Game/KitOnBody.*`, an object of its own that nothing runs into): nothing goes over the network, no server has to know it, and whoever plays with the original game
+sees what he always did.
 
 ## Between server and clients
 
@@ -199,6 +225,7 @@ up from the ground becomes the kit of the mod again.
 | `openbf2.kits.unlocks <0 to 2>` | who has the unlocks of the mod: [the career](career.md). They came from a service of EA that is gone: with 0, a match of one's own has none |
 | `openbf2.kits.unlockAll <0 or 1>` | the same in short: everybody has all of them, or 0 |
 | `openbf2.kits.waitAfterDown <0 or 1>` | the wait for the next life begins with the death (1), or when he fell (0, retail: the time that he lay there is taken off) |
+| `openbf2.kits.staysOn <0 or 1>` | who has fallen is still seen with his kit on (1), or his kit is a bag beside him from the moment that he lies still (0, retail) |
 | `openbf2.kits.bots <0 or 1>` | bots choose among the guns that are offered to them |
 | `openbf2.kits.enterSeconds <0.2 to 20>` | how long the view takes from the page into the soldier; 0.75 |
 | `openbf2.kits.offers` | what may go into the kit of the player's class; `*` marks what it has anyway |

@@ -432,9 +432,9 @@ void flying()
     const AssetSheet& jammer = of(book, "jammercontrolobject");
     const std::vector<int> none, chosen = { 1, 11, 2 };
     check(jammer.kind == KindJam && jammer.needs == "uav" && jammer.group == "uav" && of(book, "drone").group == "uav" && of(book, "scan").group.empty(), "one trailer, one drone in the air");
-    check(wordOf(jammer, none, "effect", "") == "blind" && wordOf(jammer, chosen, "effect", "") == "shield" && jammer.dials[0].notches.size() == 4, "its dials have words");
+    check(wordOf(jammer, none, "effect", "") == "blind" && wordOf(jammer, chosen, "effect", "") == "shield" && jammer.dials[0].notches.size() == 3, "its dials have words");
     check(near(valueOf(jammer, none, "radius", 0.0f), 100.0f) && near(valueOf(jammer, chosen, "radius", 0.0f), 150.0f) && near(valueOf(jammer, chosen, "duration", 0.0f), 20.0f), "and numbers");
-    check(near(reloadOf(jammer, none, 60.0f), 60.0f) && near(reloadOf(jammer, { 3, -1, -1 }, 60.0f), 96.0f), "a minute, and more for maps and missiles together");
+    check(near(reloadOf(jammer, none, 60.0f), 60.0f) && near(reloadOf(jammer, { 1, -1, -1 }, 60.0f), 72.0f) && near(reloadOf(jammer, { 2, -1, -1 }, 60.0f), 48.0f), "a minute, more to shield and less to deceive");
     check(near(reloadOf(jammer, none, 60.0f, 0.0f, jammer.follow), 90.0f), "longer if it goes along with a squad");
     const AssetSheet& eye = of(book, "eye");
     check(eye.kind == KindRecon && eye.object[1] == "my_eye" && eye.targets == "foot-air" && eye.share == "commander" && eye.radar.size() == 2 && eye.radar[1].second == "Continuous", "a drone of the mod");
@@ -514,12 +514,20 @@ void menAndShips()
     ours.read(kit("ParadropControlObject.con") + kit("ParadropControlObject.tweak"), "the engine");
     check(ours.finish().empty(), "the dials of the engine are understood");
     const std::vector<int> stands;
-    check(of(ours, "artillery").dials.size() == 3 && of(ours, "drone").dials.size() == 6 && of(ours, "scan").dials.size() == 1 && of(ours, "crate").dials.size() == 1
+    check(of(ours, "artillery").dials.size() == 3 && of(ours, "drone").dials.size() == 6 && of(ours, "scan").dials.size() == 5 && of(ours, "crate").dials.size() == 1
               && of(ours, "vehicle").dials.size() == 1 && of(ours, "paradropcontrolobject").dials.size() == 4, "each of them has some");
     for (const char* const id : { "artillery", "drone", "scan", "crate", "vehicle" })
         check(near(reloadOf(of(ours, id), stands, 100.0f, 0.0f, 1.0f), std::string(id) == "drone" ? 45.0f : 100.0f), "where they stand at first, it is the original");
     check(near(valueOf(of(ours, "crate"), stands, "count", 1.0f), 1.0f) && near(valueOf(of(ours, "crate"), { 2 }, "count", 1.0f), 3.0f) && near(reloadOf(of(ours, "crate"), { 2 }, 60.0f, 0.0f, 1.0f), 168.0f), "three crates take longer");
-    check(near(valueOf(of(ours, "vehicle"), { 1 }, "count", 1.0f), 2.0f) && near(valueOf(of(ours, "scan"), { placeOf(of(ours, "scan").dials[0], 16.0f) }, "duration", 10.0f), 16.0f), "two vehicles; a long scan");
+    check(near(valueOf(of(ours, "vehicle"), { 1 }, "count", 1.0f), 2.0f), "two vehicles");
+    const AssetSheet& sky = of(ours, "scan");                       // mode, radius, pace, direction, share
+    check(sky.dials[0].name == "mode" && sky.dials[1].name == "radius" && sky.dials[2].name == "pace" && sky.dials[3].name == "direction" && sky.dials[4].name == "share", "the dials of the scan");
+    check(wordOf(sky, stands, "mode", "") == "pass" && wordOf(sky, stands, "direction", "") == "east" && wordOf(sky, stands, "share", "") == "commander" && near(valueOf(sky, stands, "pace", 0.0f), 100.0f)
+              && near(sky.lying, 100.0f), "where they stand it goes over the level once, as in the original");
+    const int wide = placeOf(sky.dials[1], 500.0f);
+    check(near(reloadOf(sky, { 0, wide, -1, -1, -1 }, 100.0f, 0.0f, 1.0f), 100.0f) && near(reloadOf(sky, { 1, wide, -1, -1, -1 }, 100.0f, 0.0f, 1.0f), 150.0f), "how wide it is costs nothing where it has no width");
+    check(wordOf(sky, { 2, wide }, "mode", "") == "strip" && near(valueOf(sky, { 2, wide }, "radius", 0.0f), 500.0f) && near(reloadOf(sky, { 2, wide, -1, -1, -1 }, 100.0f, 0.0f, 1.0f), 96.0f), "a strip costs less, a wide one more");
+    check(near(reloadOf(sky, { 0, -1, 2, 1, 2 }, 100.0f, 0.0f, 1.0f), 160.0f) && wordOf(sky, { 0, -1, 2, 1, 2 }, "share", "") == "team" && wordOf(sky, { 0, -1, 2, 1, 2 }, "direction", "") == "south", "a quick one for all of them");
     const AssetSheet& down = of(ours, "paradropcontrolobject");
     const int ten = placeOf(down.dials[0], 10.0f), low = placeOf(down.dials[2], 120.0f);
     check(near(valueOf(down, stands, "places", 1.0f), 6.0f) && near(valueOf(down, { ten, -1, low }, "height", 1.0f), 120.0f) && near(valueOf(down, { ten, -1, low }, "places", 1.0f), 10.0f)

@@ -30,9 +30,10 @@ bool beamAt(int zone, double& degrees);         // where the beam of a CardRing:
 bool swingAt(int zone, double& degrees);        // of a cone: how far from its middle
 bool pulseAt(int zone, double& way, double& rest);      // of pulses: contacts::pulse
 double seenAlpha(unsigned int thing);           // how much of the mark is left that the map of the game has on it
-bool scanLine(double& x);                       // metres: where the line of the scan stands now
+bool scanLine(modernmenu::ScanShow& now);       // where the line of a scan stands now: that of the server, or that of the game
 std::vector<modernmenu::CardPerson> falls(const spawning::Help& help);      // likewise, what comes out of the sky for his side
 modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help);
+std::vector<modernmenu::CommandAsset> explained(const spawning::Help& help);        // what his side has, for whoever is told nothing of how it stands: of the help
 
 const char* kindCalled(int kind);               // an asset of the mod by what it does: "jam", "land" ...
 bool usedLately(const std::string& what);       // that asset of the game, by the commander

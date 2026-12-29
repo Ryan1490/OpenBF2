@@ -28,4 +28,33 @@ Music.none load@strike_at_karkand
 
 Nothing goes over the network, so it is the same on any server, and nothing is delivered with the engine. There is one piece at a time, as in the original (`Sound/SoundEngine/Music.cpp`): a second one ends the first.
 
+## While he waits
+
+Dead, and one of the pages is there: the battle is heard from afar then ([kits.md](kits.md), *Quiet while he chooses*). A map can have something better to listen to, in its own `Init.con`:
+
+```
+rem                           file, or several with commas     how loud    seconds until the next one, from and to
+openbf2.deployAmbience.loop   sound/harbour.ogg                0.6
+openbf2.deployAmbience.loop   sound/wind.ogg                   0.3
+openbf2.deployAmbience.far    sound/far1.ogg,sound/far2.ogg    0.5         5 14
+openbf2.deployAmbience.battle 20
+```
+
+| Line | What it does |
+|---|---|
+| `loop <files> [0 to 1]` | Goes on all the time that he waits. Up to 4 at once |
+| `far <files> [0 to 1] [<from> [<to>]]` | One of them now and then, by chance, from another side and a little louder or quieter each time. Without seconds 6 to 18; with one number up to twice that. Up to 8 of them |
+| `battle <0 to 100>` | How much is left beside it of what would be heard of the battle then. 0 where nobody says it |
+| `none` | This map has none |
+
+- `OpenBF2/GameLogic.con` of the mod is the place for what all of its maps have. A map that says anything itself has only what it says; `none` alone is a map without any.
+- It comes in 1.5 seconds and goes in 0.8 as he is in his soldier, closes the page, or looks through the camera of a mate, where he hears what is there.
+- How loud: the effects of the menus of the player, and *Options, Sound, Sounds of the deployment* (`sound.deploy`, `openbf2.audio.deployVolume 0` to `100`). At 0 it is as if the map had none: the battle from afar.
+- Without a line it is as it was. The engine has no sound of its own for it. A file that is not there, a line that makes no sense: `OpenBF2.log` says so with its number.
+- Everything is played by the computer of the player: a dedicated server reads the lines and plays nothing, and on any server of the original game it is the same.
+
+`Game/Music/AmbienceBook` reads the lines (`Code/Tests/ambience_book.cpp`), `AmbienceEngine` plays.
+
+## In the engine
+
 `Game/Music/MusicBook` reads the lines and chooses (`Code/Tests/music_book.cpp`), `MusicEngine` plays, `Sound/BfSound/MusicPlayer` asks it before it plays what the game has.

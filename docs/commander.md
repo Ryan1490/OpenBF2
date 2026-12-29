@@ -177,7 +177,9 @@ a mark has a number, and no name. Its sign is that of the class, not of the mode
 swim: on the maps of the pages the mark is all there for 0.8 seconds, grows faint in the next four, and is there at 30 per cent until the beam finds him again or the radar forgets him (`contacts::Show`,
 `Code/Tests/map_contacts.cpp`). A man on a ladder, a rope or a zipline, or below his parachute, counts as a man for every radar and drone (`onlyCarries`): he was a vehicle without a class before.
 
-**Each has the arrow of the map of the game**, on that map and on those of the pages, and a vehicle turns likewise. The sign is the same whoever has found him; what its point says is set radar by radar and drone by drone
+**Each has the arrow of the map of the game**, on that map and on those of the pages, and a vehicle turns likewise. So has a soldier whom somebody has told of with the rose or a key: he was a mere dot on the pages until 29 December
+2026, and on the small map his arrow always points up in the original ([retail-fixes.md](retail-fixes.md), *The arrow of a spotted soldier*). Of one who is told of and too far away to be there for this computer the sign is that of the class
+that was told (`MapSeen::type`): a tank, a helicopter, and a dot for a man. The sign is the same whoever has found him; what its point says is set radar by radar and drone by drone
 with `radarDirection` (`docs/ability-radar.md`). Of a drone it is where he looks, as in the original game. Of a radar, which knows no more than places, it is where he goes, from two findings two metres apart: who turns on
 the spot does not turn on the map, and who walks backwards points backwards. Who stands keeps the last one, and who has been found only once is a dot. It is the server that works this out. Of a man whom several have
 found the latest finding says where he is, and the best one which way he points (`addTo` on the server, `Display::merge` on the client). Before 29 December 2026 the latest was kept whole, and as soon as any radar had

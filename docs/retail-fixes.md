@@ -3712,6 +3712,22 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** They show and play the same.
 - **Source:** `Code/BF2/Game/GameEvents/SpottedEvent.cpp`
 
+### No cries as a match is left
+
+- **Retail:** Whoever leaves a match on his own computer hears every soldier on the map cry out at once. `Game::destroyAllPlayers` takes the players away one after the other, `destroyPlayer` kills each of them first
+  (`killPlayer`, PE and ELF), and each death plays its sound.
+- **OpenBF2:** Nobody cries while all of them are taken away. A player who leaves a match that goes on dies as ever.
+- **Applies to:** Client and a client that hosts.
+- **Source:** `Code/BF2/Game/Main/Game.cpp`, `Code/BF2/Sound/SoldierSound.cpp`
+
+### The arrow of a spotted soldier
+
+- **Retail:** A soldier who has been spotted has the picture on the map that his kit has for that, a dot with an arrow (`mini_Soldier`). The arrow always points up. `Bf2MenuMapNode::resolveTimedMarker` takes the turning of the mark
+  away from whoever is on foot (BF2.exe `0x0077A9A0`), while a spotted vehicle, and a soldier whom the drone has found, turn as they do.
+- **OpenBF2:** It points where he looks. A mod that has another picture for it, without that arrow, sees no difference.
+- **Applies to:** Client, in a match on this computer and on a server of OpenBF2. On a server of the original game it is as there.
+- **Source:** `Code/BF2/Menu/Bf2MenuMapNode.cpp`
+
 ### A place that a client sends is a number
 
 - **Retail:** The places of artillery, a drone, a supply crate, a vehicle drop, the commander's camera and a squad order come from the packet as

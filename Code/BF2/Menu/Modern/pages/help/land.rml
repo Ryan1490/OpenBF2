@@ -1,5 +1,5 @@
 <div class="hScene hLand">
-	<div class="hFlag a1"><div class="hIcon hold"></div></div>
+	<div class="hPole" style="left: 556dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a1"></div></div>
 	<div class="hAt under a2"><div class="hRing land" style="left: -70dp; top: -70dp; width: 140dp; height: 140dp;"></div></div>
 	<div class="hAt over a3"><div class="hThing own small"><div class="hIcon land"></div></div></div>
 	<div class="hAt hMan own a5"><div class="hNose a4"></div><div class="hBody"></div></div>

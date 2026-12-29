@@ -6,6 +6,7 @@
 	<link type="text/rcss" href="spawn.rcss"/>
 	<link type="text/rcss" href="squad.rcss"/>
 	<link type="text/rcss" href="arsenal.rcss"/>
+	<link type="text/template" href="match.rml"/>
 </head>
 <body class="page arsenal" data-model="menu">
 	<div id="armSky"></div>
@@ -19,7 +20,11 @@
 		<div class="pageTab" data-if="tabSquad" data-event-click="pageTab(1)">{{ 'tab.squad' | t }}</div>
 		<div class="pageTab chosen">{{ 'tab.arsenal' | t }}</div>
 		<div class="pageTab" data-if="tabCommand" data-event-click="pageTab(3)">{{ 'tab.command' | t }}</div>
+		<div class="pageClock" data-if="cardClock != ''" data-class-hurries="cardHurries"><div class="cardClockIcon"></div><div>{{cardClock}}</div></div>
+		<div class="pageClock wait" data-if="spawnWaits != ''"><div>{{spawnWaits}}</div></div>
 	</div>
+
+	<template src="match"></template>
 
 	<!-- the classes: those of the page where he comes in -->
 	<div id="armClasses">

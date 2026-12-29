@@ -149,7 +149,7 @@ private:
     std::map<int, double> m_asked;              // whom he has asked to come, and when
     double               m_at = 0.0;
 
-    Rml::String m_number, m_name, m_full, m_lock, m_sides[2], m_tickets[2];
+    Rml::String m_number, m_name, m_full, m_lock;
     bool        m_squadless = false, m_leads = false, m_locked = false, m_lives = false, m_live = false, m_hasMan = false, m_lists = false, m_none = false;
     Rml::String m_title, m_manName, m_manIcon = "none", m_hint, m_listHint, m_unfolds;
     bool        m_mayCreate = false;

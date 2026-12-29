@@ -17,6 +17,7 @@
 
 #include "GameLogic.h"
 #include "VoiceMessages.h"
+#include "../Main/Game.h"
 #include "../IGame.h"
 #include "../IGameLogic.h"
 #include "../Objects/IObject.h"
@@ -260,6 +261,8 @@ namespace { bool sayChecked(world::IPlayer* bot, const std::string& message, wor
 
 bool say(world::IPlayer* bot, const std::string& message, world::IPlayer* target)
 {
+    if (Game::everybodyGoes())
+        return false;                               // docs/retail-fixes.md, "No cries as a match is left"
     const char* why = "sent";
     const bool sent = sayChecked(bot, message, target, why);
     logLine("bot %d %s: %s", bot ? bot->getId() : -1, message.c_str(), why);

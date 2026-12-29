@@ -102,6 +102,10 @@ void missiles()
     check(!refuses(one, bodyOf(1, Ground, 400.0f, 21.0f, -50.0f), bodyOf(2, Air, 150.0f, 120.0f, -50.0f), 20.0), "it does not cover the enemy");
     one[0].who = Ground;
     check(!refuses(one, far, covered, 20.0), "cover: only what it means");
+    one[0] = zoneOf(Cover);                 // a missile that has been locked before he drove in, and is at his heels
+    const Body missile = bodyOf(2, Ground, covered.x + 5.0f, covered.y, covered.z + 5.0f);
+    check(!refuses(one, missile, covered, 20.0) && refuses(one, missile, covered, 20.0, between(far, covered)), "on its last metres a missile does not find him again: who has fired it is far");
+    check(!refuses(one, missile, covered, 20.0, 15.0f), "and it does if he stands next to him");
 }
 
 void known()

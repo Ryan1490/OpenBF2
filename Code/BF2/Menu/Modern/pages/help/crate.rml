@@ -1,5 +1,5 @@
 <div class="hScene hCrate">
-	<div class="hFlag a1"><div class="hIcon hold"></div></div>
+	<div class="hPole" style="left: 556dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a1"></div></div>
 	<div class="hAt under a2"><div class="hShade"></div></div>
 	<div class="hAt over a3"><div class="hThing squad"><div class="hIcon crate"></div></div></div>
 	<div class="hAt  a4"><div style="left: -15dp; top: -13dp; width: 28dp; height: 24dp; border-radius: 4dp; border: 1dp #ffffff; background-color: #3a8f4a;"></div><div style="left: -8dp; top: -2dp; width: 16dp; height: 4dp; background-color: #ffffff;"></div><div style="left: -2dp; top: -8dp; width: 4dp; height: 16dp; background-color: #ffffff;"></div></div>

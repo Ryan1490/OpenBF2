@@ -60,14 +60,16 @@
 				<links class="cardLinks lit" wide="2.2" data-attr-path="cardLinksLit"></links>
 				<div class="cardSpot" data-for="one : cardSpots" data-style-left="one.left" data-style-top="one.top" data-class-first="one.team == cardRed" data-class-second="one.team != 0 &amp;&amp; one.team != cardRed" data-class-later="one.later" data-class-held="one.held" data-class-asset="one.sort == 1" data-class-gun="one.sort == 2" data-class-light="!one.heavy" data-class-lit="one.lit"><div data-style-decorator="one.icon" data-event-click="cardPickVehicle(one.vehicle)"></div></div>
 				<div data-if="cardPoled">
-				<div class="cardFlag" data-for="one : cardFlags" data-style-left="one.left" data-style-top="one.top" data-class-first="one.team == cardRed" data-class-second="one.team != 0 &amp;&amp; one.team != cardRed" data-class-lit="one.lit" data-class-away="one.away" data-class-crowded="one.crowded" data-class-bare="one.bare" data-class-comes="one.place &gt; 0" data-class-chosen="one.place == 2" data-class-left="one.at == 1" data-class-below="one.at == 2" data-class-above="one.at == 3">
+				<div class="cardFlag" data-for="one : cardFlags" data-style-left="one.left" data-style-top="one.top" data-class-first="one.team == cardRed" data-class-second="one.team != 0 &amp;&amp; one.team != cardRed" data-class-lit="one.lit" data-class-away="one.away" data-class-crowded="one.crowded" data-class-bare="one.bare" data-class-waves="one.waves" data-class-base="one.base" data-class-comes="one.place &gt; 0" data-class-chosen="one.place == 2" data-class-left="one.at == 1" data-class-below="one.at == 2" data-class-above="one.at == 3">
 					<div class="cardGlow"></div>
-					<div class="cardPole" data-event-mouseover="cardHover(it_index)" data-event-mouseout="cardHover(-1)" data-event-click="cardPick(it_index)">
+					<div class="cardPole" data-style-transform="one.grown" data-event-mouseover="cardHover(it_index)" data-event-mouseout="cardHover(-1)" data-event-click="cardPick(it_index)">
+						<div class="cardCloth rim"></div><div class="cardCloth edge"></div><div class="cardCloth" data-style-decorator="one.cloth"></div><div class="cardCloth lock"></div>
+						<div class="cardStaff"></div>
 						<div class="cardNation" data-style-decorator="one.nation"></div>
 						<div class="cardRing"></div>
 						<div class="cardHalo"></div>
 					</div>
-					<div class="cardTag">
+					<div class="cardTag" data-style-left="one.tagLeft" data-style-top="one.tagTop">
 						<div class="cardName" data-if="cardNamed">{{one.name}}</div>
 						<div class="cardStock" data-if="one.things.size &gt; 0"><div class="cardThings"><div class="cardThing" data-for="thing : one.things"><div class="cardIcon" data-style-decorator="thing.icon"></div><div>{{thing.count}}</div></div></div></div>
 					</div>
@@ -85,16 +87,16 @@
 					<div class="markRing" data-if="one.ringed" data-style-left="one.ringLeft" data-style-top="one.ringTop" data-style-width="one.wide" data-style-height="one.wide"></div>
 					<div class="markPlace" data-style-left="one.left" data-style-top="one.top"><div class="markIcon" data-style-decorator="one.icon"></div><div class="markLabel" data-if="one.label != ''">{{one.label}}</div></div>
 				</div>
-				<div class="cardAir" data-for="one : cardRings" data-class-limit="one.limit" data-class-jam="one.jam" data-class-drawn="one.look != ''" data-class-foe="one.foe" data-class-hole="one.hole" data-class-atonce="one.atonce" data-class-drone="one.drone" data-class-radar="one.radar" data-class-swept="one.swept" data-class-fire="one.fire" data-class-land="one.land" data-class-goal="one.goal" data-class-asked="one.asked" data-class-here="one.here" data-class-spot="one.spot" data-class-impact="one.impact" data-class-twin="one.twin" data-class-ship="one.ship" data-class-cone="one.cone" data-class-pulse="one.pulse" data-class-steady="one.steady" data-class-gone="one.gone" data-style-width="one.wide" data-style-height="one.high">
+				<div class="cardAir" data-for="one : cardRings" data-class-limit="one.limit" data-class-jam="one.jam" data-class-shield="one.shield" data-class-decoys="one.decoys" data-class-drawn="one.look != ''" data-class-foe="one.foe" data-class-hole="one.hole" data-class-atonce="one.atonce" data-class-drone="one.drone" data-class-radar="one.radar" data-class-swept="one.swept" data-class-fire="one.fire" data-class-land="one.land" data-class-goal="one.goal" data-class-asked="one.asked" data-class-here="one.here" data-class-spot="one.spot" data-class-impact="one.impact" data-class-twin="one.twin" data-class-ship="one.ship" data-class-cone="one.cone" data-class-pulse="one.pulse" data-class-steady="one.steady" data-class-gone="one.gone" data-style-width="one.wide" data-style-height="one.high">
 					<div class="airBody"></div><waves class="airWaves"></waves><jam class="airJam" data-if="one.look != ''" data-style-color="one.tint" data-attr-look="one.look" data-attr-uv="one.uv" data-attr-ground="one.ground" data-attr-share="one.share" data-attr-hole="one.hole ? 1 : 0" data-attr-frames="one.frames" data-attr-rate="one.rate"></jam>
 					<div class="jamTold" data-if="one.hole"><div class="jamSign">{{ 'jam.lost' | t }}</div><div class="jamTime" data-if="one.sign != ''">{{one.sign}}</div></div>
 					<nose data-if="one.cone" data-style-image-color="one.tint"></nose><div class="airPulse" data-if="one.pulse"></div><div class="airBeam" data-style-image-color="one.tint"></div>
 					<div class="cardAirTold" data-if="one.label != ''"><div class="airPill"><div class="airIcon" data-style-decorator="one.icon"></div><div>{{one.label}}</div></div></div>
 				</div>
-				<div class="cardSweep" data-if="cardSweeps" data-style-left="sweepLeft"><div></div></div>
+				<div class="cardSweep" data-if="cardSweeps" data-attr-class="sweepClasses" data-style-left="sweepLeft" data-style-top="sweepTop" data-style-width="sweepWide" data-style-height="sweepHigh"><div></div></div>
 				<div class="cardNear" data-if="cardNearing"><div></div></div>
 				<div class="cardTagged" data-if="cardTagging"><div class="tagRing"></div><div class="tagRing late"></div><div class="tagEdge"></div><div class="tagTold"><div class="tagName">{{cardTagName}}</div></div></div>
-				<div class="cardAim" data-if="cardAiming" data-style-left="aimLeft" data-style-top="aimTop" data-style-width="aimWide" data-style-height="aimWide" data-class-cone="aimCone" data-class-snapped="aimSnapped" data-class-above="aimAbove" data-class-inside="aimInside"><div class="airBody"></div><div class="airCone" data-style-transform="aimTurn"></div><div class="aimDot"></div><div class="aimTold">{{aimTold}}</div></div>
+				<div class="cardAim" data-if="cardAiming" data-style-left="aimLeft" data-style-top="aimTop" data-style-width="aimWide" data-style-height="aimHigh" data-class-band="aimBand" data-class-cone="aimCone" data-class-snapped="aimSnapped" data-class-above="aimAbove" data-class-inside="aimInside"><div class="airBody"></div><div class="airCone" data-style-transform="aimTurn"></div><div class="aimDot"></div><div class="aimTold">{{aimTold}}</div><div class="aimSpot" data-if="aimBand" data-style-left="aimSpotLeft" data-style-top="aimSpotTop"><div>{{aimTold}}</div></div></div>
 				<div class="cardPerson" data-for="one : cardPeople" data-attr-class="one.classes" data-style-margin-left="one.aside"><nose class="view" data-if="one.turns &amp;&amp; one.kind == 3"></nose><nose data-if="one.turns" data-style-image-color="one.colour"></nose><div class="personMark" data-if="one.kind != 8 &amp;&amp; one.kind != 9" data-style-decorator="one.icon" data-style-image-color="one.colour" data-event-click="cardPickPerson(it_index)">{{one.label}}</div><div class="personBadge" data-if="one.kind == 8 || one.kind == 9" data-style-background-color="one.colour">{{one.label}}</div><div class="personWord" data-if="one.told != ''" data-style-color="one.colour">{{one.told}}</div></div>
 			</div>
 			<div class="cardSnow" data-if="cardSnows" data-class-clears="!cardJammed" data-class-atonce="cardSnowAtOnce" data-class-n1="cardSnow == 1" data-class-n2="cardSnow == 2" data-class-n3="cardSnow == 3" data-class-n4="cardSnow == 4" data-class-n5="cardSnow == 5" data-class-n6="cardSnow == 6" data-class-n7="cardSnow == 7"><div class="snowField"></div><div class="snowField far"></div><div class="snowBand"></div><div class="snowBand late"></div><div class="cardSnowTold">{{ 'jam.told.map' | t }}</div><div class="cardPerson himself" id="cardSelf"><nose></nose><div class="personMark"></div></div></div>
@@ -116,7 +118,7 @@
 			<!-- while the pointer is on a flag -->
 			<div class="cardGlance" data-class-open="cardGlancing" data-style-left="glanceLeft" data-style-top="glanceTop">
 				<div class="glanceName">{{glanceName}}</div>
-				<div class="glanceSaid"><div class="glanceState">{{glanceState}}</div><div class="glanceState comes" data-if="glanceComes">{{ 'card.comeIn' | t }}</div></div>
+				<div class="glanceSaid"><div class="glanceState">{{glanceState}}</div><div class="glanceState" data-if="glanceWeighs != ''">{{glanceWeighs}}</div><div class="glanceState comes" data-if="glanceComes">{{ 'card.comeIn' | t }}</div></div>
 				<div class="glanceThing" data-for="one : glanceThings" data-class-later="one.later"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div><div class="glanceCount">{{one.count}}</div></div>
 			</div>
 		</div>
@@ -181,6 +183,7 @@
 			</div>
 		</div>
 		</div>
+		<div class="matchPoints" data-if="matchOn &amp;&amp; cardTab == 0 &amp;&amp; !cardFull"><div data-for="one : matchHolds" data-attr-class="one.classes"><div class="matchName">{{one.name}}</div></div></div>
 		<div class="cardBand one" data-class-first="cardRed == 1" data-class-second="cardRed == 2" data-if="cardTeam1 != '' &amp;&amp; cardTab == 0 &amp;&amp; !cardFull">
 			<div class="cardOwner"><div class="cardBanner" data-style-decorator="cardBanner1"></div><div class="cardTickets">{{cardTickets1}}</div></div>
 			<div class="cardHeld" data-if="cardHeld1 != ''"><div class="cardIcon" data-style-decorator="cardHeldIcon1"></div><div class="cardCount">{{cardHeld1}}</div></div>

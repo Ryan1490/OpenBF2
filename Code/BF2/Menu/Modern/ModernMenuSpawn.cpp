@@ -228,6 +228,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     model.Bind("spawnTalkKeys", &m_talkKeys);
     model.Bind("spawnQuestion", &m_question);
     model.Bind("spawnGoText", &m_go);
+    model.Bind("spawnWaits", &m_waits);
     model.Bind("spawnHint", &m_hint);
     model.Bind("spawnReady", &m_ready);
     model.Bind("spawnAsked", &m_asked);
@@ -266,7 +267,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         const int slot = told.empty() ? -1 : told[0].Get<int>();
         // One thing alone opens only to be looked at.
         if (slot < 0 || slot >= static_cast<int>(m_now.slots.size())
-            || (m_now.slots[slot].items.size() < 2 && m_now.slots[slot].fits.empty() && !m_game.spawnViews()))
+            || (m_now.slots[slot].items.size() < 2 && m_now.slots[slot].fits.empty() && !shows()))
             return;
         m_game.say("press");
         open(m_now.slots[slot].slot == m_open ? -1 : slot);
@@ -408,9 +409,12 @@ void Spawn::opened()
         m_card.comesTo(m_near = 0, 0.0, 0.0, 0.0);
 }
 
+bool Spawn::shows() { return contents().whole("spawn.weaponView") != 0 && m_game.spawnViews(); }
+
 void Spawn::view()
 {
-    put(m_views, m_open >= 0 && m_game.spawnViews(), "spawnViews");
+    // The arsenal is where he turns a weapon. Here it came and went behind the list each time that this was opened or closed; a mod that wants it here says so.
+    put(m_views, m_open >= 0 && shows(), "spawnViews");
     Rml::Element* const area = m_views ? m_find("spawnShow") : nullptr;
     if (!area || !area->IsVisible(true))
         return;
@@ -524,7 +528,7 @@ void Spawn::fillItems()
             fits.back().fits.push_back({ fit.id, worded("fit.is." + fit.id, fit.name) + (fit.why.empty() ? std::string() : " \xC2\xB7 " + (fit.why[0] == '\x1f' ? spoken(m_text, fit.why) : m_text(opening(fit.opens, fit.why)))), fit.chosen, !fit.why.empty(), fit.opens });
             fits.back().fits.front().chosen = fits.back().fits.front().chosen && !fit.chosen;
         }
-    if (items.empty() || (items.size() < 2 && fits.empty() && !m_game.spawnViews()))       // his other class has nothing to choose there
+    if (items.empty() || (items.size() < 2 && fits.empty() && !shows()))       // his other class has nothing to choose there
         m_open = -1;
     put(m_choosing, m_open >= 0, "spawnChoosing");
     if (m_open >= 0)                            // what is seen while it closes stays
@@ -758,6 +762,10 @@ void Spawn::refresh(bool here)
 
     const int seconds = static_cast<int>(std::ceil(now.wait - 0.05));
     const std::string left = seconds > 0 ? " " + m_text("spawn.in") + " " + std::to_string(seconds) + " s" : std::string();
+    std::string waits = seconds > 0 && !now.alive ? m_text("spawn.readyIn") : std::string();
+    if (waits.find('#') != std::string::npos)
+        waits.replace(waits.find('#'), 1, std::to_string(seconds));
+    put(m_waits, Rml::String(waits), "spawnWaits");
     put(m_alive, now.alive, "spawnAlive");
     put(m_asked, now.asked && !now.alive, "spawnAsked");
     put(m_ready, now.alive || now.asked || now.place != 0, "spawnReady");

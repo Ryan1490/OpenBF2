@@ -40,6 +40,7 @@ FRENCH = {
     'kits.bots': 'Les bots choisissent parmi les armes permises dans leur kit',
     'kits.unlocks': 'Armes à débloquer : 0 à qui les a gagnées, 1 à tout le monde, 2 selon la carrière',
     'kits.waitAfterDown': "L'attente avant de revenir part de la mort, et non de la chute",
+    'kits.staysOn': "Un soldat à terre garde son kit et sa tenue à l'image, tant que personne ne l'a ramassé",
     'squads.nameAgain': 'Un chef peut nommer le suivant, pas plus souvent que toutes les tant de secondes',
     'squads.idleLeader': "L'escouade peut remplacer un chef qui n'a rien fait pendant tant de secondes",
     'squads.spawnAfter': "Personne n'apparaît sur un chef nommé depuis moins de tant de secondes",

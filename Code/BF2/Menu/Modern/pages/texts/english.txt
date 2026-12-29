@@ -307,6 +307,8 @@ sound.camera | Camera of a mate | What is heard while one looks through the came
 sound.camera.unit | # %
 sound.wait | The battle while you wait | What is left of its noise while you are dead and choose where to come in. 0: silence.
 sound.wait.unit | # %
+sound.deploy | Sounds of the deployment | What the map lets you hear while you choose where to come in, if it has something for that. 0: the battle from afar, as without it.
+sound.deploy.unit | # %
 sound.spotted.unit | # %
 sound.spottedRepeat.unit | # %
 sound.voipReceive.unit | %%
@@ -621,6 +623,25 @@ dial.count | Number
 dial.places | Places
 dial.height | Height (m)
 dial.mode | Search
+dial.mode.scan | How
+notch.mode.pass | pass
+notch.mode.back | there and back
+notch.mode.strip | strip
+notch.about.mode.back | The beam comes back: you see who has moved in between.
+notch.about.mode.strip | Only a strip, twice as fast. The wheel sets its width, a click puts it there.
+dial.direction | Direction
+notch.direction.east | west to east
+notch.direction.south | north to south
+dial.radius.scan | Width
+dial.pace.scan | Speed
+notch.pace.50 | slow
+notch.pace.100 | normal
+notch.pace.200 | fast
+notch.about.pace.50 | Twice as long, and its marks stay twice as long.
+notch.about.pace.200 | Half as long, but men who lie down escape it.
+command.scanSquad | Choose the squad first, in the list.
+command.pressStrip | Press where the strip goes. Wheel: its width.
+command.why.dead | you have to be alive
 sum.shells | # shells
 sum.places | # men
 sum.count | × #
@@ -734,7 +755,6 @@ command.spottedRide | Vehicle spotted
 mark.whatever | Whatever is there
 command.wayEnds | it stops there: #
 command.pressTurn | Turn the cone to what it has to see, then click. Right click: never mind.
-command.pressScan | Click the scan once more to start it. Right click: never mind.
 command.again | click once more
 command.pressRight | Pull an arrow from a squad to send it there. With Shift: after what it does already. Right button: all orders and assets.
 command.chooseSquad | Pull an arrow from a squad to send it there. With Shift: after what it does already. Right button: all orders and assets.
@@ -1709,6 +1729,7 @@ card.fleet | # vehicles
 card.fleetOne | 1 vehicle
 card.comeIn | You can spawn here
 card.ready | # ready
+card.weighs | Counts # % of the loss of tickets
 card.readyOne | ready
 card.readyIn | in # s
 card.away | in use
@@ -2068,6 +2089,7 @@ list.friendly | friendly fire
 spawn.other | Change sides
 spawn.at | SPAWN AT
 spawn.in | in
+spawn.readyIn | Deployment in # s
 spawn.go | Deploy
 spawn.asked | Deploying
 spawn.where | Choose where to spawn
@@ -2475,8 +2497,11 @@ help.asset.strike.against | Leave at once, or take cover. Destroy the installati
 help.asset.drop | The equipment comes down by parachute at that place, ready to be used.
 help.asset.drop.seen | Everybody can see it come down.
 help.asset.drop.note | It comes without a crew: whoever is there first has it, an enemy as well.
-help.asset.scan | A line sweeps the whole map: every enemy appears on the maps of your side as it passes over him.
-help.asset.scan.seen | Your whole side. The enemy is not told.
+help.asset.scan | A line goes over the map: each enemy appears on yours as it passes him.
+help.asset.scan.pass | It goes over the whole map, once.
+help.asset.scan.back | It goes over the whole map and comes back: you see who has moved in between. Takes longer to be ready again.
+help.asset.scan.strip | Only a strip, where you click, twice as fast. The wheel changes its width.
+help.asset.scan.seen | You. The setting "For" adds a squad or your whole side. The enemy is not warned.
 help.asset.scan.against | Destroy the radar, or stand in the circle of a jammer.
 help.asset.drone | A drone watches a circle and shows your side the enemies that it finds there.
 help.asset.drone.sweep | The beam goes round: each enemy is shown as it passes over him.
@@ -2494,10 +2519,10 @@ help.asset.vehicle | A vehicle comes down by parachute at that place, ready to b
 help.asset.vehicle.seen | Everybody can see it come down.
 help.asset.vehicle.note | It comes empty: whoever gets in first has it, an enemy as well.
 help.asset.jam | A jamming drone covers a circle and troubles the enemy, in the way that you choose.
-help.asset.jam.blind | A hole in all of the enemy's maps: no soldiers, no flags, nothing spotted. Their cameras show snow there.
-help.asset.jam.shield | No missile of the enemy finds a target in the circle, nor out of it.
+help.asset.jam.blind | Violet circle. A hole in all maps of the enemy: no soldiers, no flags, nobody spotted. Their cameras show nothing but snow there.
+help.asset.jam.shield | Orange circle. No enemy missile finds a target inside the circle, nor from inside it. One that is already on its way loses it as well, and flies straight on.
 help.asset.jam.both | The enemy's maps are blind and his missiles find nothing. It takes longer until the next one.
-help.asset.jam.decoys | The enemy's maps show soldiers who walk about in the circle and do not exist.
+help.asset.jam.decoys | Sea green circle. The maps of the enemy show soldiers who walk about in the circle and who are not there.
 help.asset.jam.seen | Your side sees the circle and how long it lasts. The enemy sees only what it does to him.
 help.asset.jam.against | Leave the circle, shoot the craft down, destroy the UAV station, or go near the middle.
 help.asset.jam.note | Orders, the chat and what a player sees with his own eyes never change.

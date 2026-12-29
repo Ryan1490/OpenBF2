@@ -1,6 +1,6 @@
 /* How help/jam_blind.rml moves: .a1, .a2 ... in the order in which it has them. docs/pages.md, "Help". */
 .hJamBlind .a1 { transform: translate(209dp, 196dp); }
-.hJamBlind .a2 { left: 190dp; top: 177dp; background-color: #2f7fe0; }
+.hJamBlind .a2 { background-color: #2f7fe0; }
 .hJamBlind .a3 { transform: rotate(60deg); }
 .hJamBlind .a4 { transform: translate(168dp, 166dp); }
 .hJamBlind .a5 { transform: rotate(75deg); }

@@ -83,9 +83,9 @@ In `OpenBF2\Bots.ai`:
 
 It is declared like the artillery of the game: templates in `Objects\Weapons\common\RemoteControlledObjects`. `OpenBF2\Objects_server.zip` has three things:
 
-- `Weapons\ZZ_OpenBF2\Commander.con`: what the commander can set of the five things of the original game (how many shells, how wide, how long the drone flies, how it searches...). Folders are read in the order of their names: this one comes after all those that make these objects;
+- `Weapons\ZZ_OpenBF2\Commander.con`: what the commander can set of the five things of the original game (how many shells, how wide, how long the drone flies, how it searches...). For the satellite: once, there and back or a strip, how fast, which way, and who sees what it finds. Folders are read in the order of their names: this one comes after all those that make these objects;
 - `Weapons\ZZ_OpenBF2\Bots.ai`: what bots do with charges, mines, grenades that blind, tear gas, glasses, grappling hooks and ziplines, for which the original game has no line. It counts with `aiSettings.botSystem Advanced`. The names are those of the original game and its add-on: put those of your mod in their place. A line about something your mod does not have changes nothing.
-- `JammerControlObject`: a drone that jams. The commander chooses: blind (a hole in the maps of the enemy), protect (their missiles find nothing) or deceive (men on their maps who are not there);
+- `JammerControlObject`: a drone that jams. The commander chooses: blind (a hole in the maps of the enemy), protect (their missiles find nothing) or deceive (men on their maps who are not there). The circle is violet, orange or sea green by what it does. A missile on its way loses its target as soon as that is in a circle that protects, and flies straight on;
 - `ParadropControlObject`: a place to come in by parachute.
 
 Another one takes a `.con` and a `.tweak`:
@@ -126,6 +126,16 @@ All lines `ObjectTemplate.asset.*`: `docs/command-assets.md` of the repository.
 - **Weather**: `openbf2.weather.mode original` in `openbf2.con` offers it and changes nothing. A level can have its own in `openbf2_weather.con`, beside its `Init.con` (`docs/weather.md`).
 - **Healing**: `ObjectTemplate.armor.regenEnabled 1` in the template of a soldier or a vehicle (`docs/armor-regeneration.md`).
 - **Sound**: `OpenBF2\Sound.con` turns our mix on; walls and rooms can be taken out one by one.
+- **Sounds of the deployment**: what a dead player hears while he chooses where to come in. Each map has it in its `Init.con`, or the mod for all of them in `OpenBF2\GameLogic.con`; a map that writes a line has only its own (`docs/music.md`):
+
+```
+rem                           file, or several with commas               how loud  seconds until the next one
+openbf2.deployAmbience.loop   sound/harbour.ogg                          0.6
+openbf2.deployAmbience.far    sound/far1.ogg,sound/far2.ogg              0.5       5 14
+openbf2.deployAmbience.battle 20
+```
+
+  `loop` goes on all the time (up to 4), `far` comes now and then, from one side or the other (up to 8), `battle` is how much is left of the noise of the battle, in percent (0 without this line), `none`: this map has none. Without any line one hears the battle from afar, as before.
 
 ## DirectX 12
 
@@ -240,6 +250,12 @@ Our pages take the place of the menus of the mod if `openbf2.con` says so. All o
 | A text | `setText key "text" english` |
 | What is listed, and in which order | `setList`, `addToList`, `removeFromList` |
 | A time, a number, an icon, a key | `setValue name value` |
+
+**Help.** The button `?` of the pages Squad and Command explains each order and each asset, with a moving picture and the settings of your server. For assets of your own it takes their name, their picture and their `.hint`;
+the rest is changed like any text: `help.asset.strike`, `help.asset.drop`, `help.order.attack`... A picture of your own: `Menu/Pages/help/<name>.rml` and `.rcss`. Without the button: `pageBuilder.showBlock help 0`.
+
+**The flags on the map.** An army of your own has its flag with `Menu/Pages/images/flags/<army>.png`: 128 x 128, transparent, the foot of the staff in the middle of the picture. Without it the map takes the flag of your scoreboard.
+How large they are depends on what the place is worth (a base, tickets, tanks and aircraft): `map.flagSize`, `map.flagSmall`, `map.flagLarge`. For the small map of the game: `Ingame\Flags\Icons\Minimap\<army>\miniMap_CP` and `miniMap_CPBase`, as in Battlefield 2.
 
 **The names of your mod.** The map sorts vehicles by `vehicleHud.vehicleType` in their `.tweak`, else by their names: `pageBuilder.addToList vehicles.named buggy=jeep`. An army of your own counts for the awards of the game as one of theirs: `pageBuilder.setValue career.army.ru mec`.
 

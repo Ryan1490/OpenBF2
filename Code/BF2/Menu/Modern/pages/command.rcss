@@ -241,6 +241,7 @@
 	.cmdFrame.right { width: 286dp; }
 	.cmdFrame.top, .cmdFrame.bottom { left: 280dp; right: 286dp; }
 	#cmdSky { left: 292dp; top: 134dp; }
+	.commanding .cardFeed { top: 48dp; }
 	.commanding #spawnSide.told .cardFeed { top: 80dp; }
 	#cmdViews { left: 280dp; margin-left: 12dp; justify-content: flex-start; }
 	#cmdZoom { right: 298dp; }

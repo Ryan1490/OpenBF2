@@ -1,5 +1,5 @@
 /* How help/crate.rml moves: .a1, .a2 ... in the order in which it has them. docs/pages.md, "Help". */
-.hCrate .a1 { left: 537dp; top: 177dp; background-color: #2f7fe0; }
+.hCrate .a1 { background-color: #2f7fe0; }
 @keyframes hCrateA2 { 0% { transform: translate(420dp, 248dp) scale(0.3); opacity: 0; } 14.44% { transform: translate(420dp, 248dp) scale(0.3); opacity: 0; } 36.67% { transform: translate(420dp, 248dp) scale(1); opacity: 1; } 95.56% { transform: translate(420dp, 248dp) scale(1); opacity: 1; } 98.89% { transform: translate(420dp, 248dp) scale(1); opacity: 0; } 100% { transform: translate(420dp, 248dp) scale(1); opacity: 0; } }
 .hCrate .a2 { transform: translate(420dp, 248dp) scale(1); opacity: 1; animation: 9s linear infinite hCrateA2; }
 @keyframes hCrateA3 { 0% { transform: translate(374dp, 42dp) scale(1.7); opacity: 0; } 14.44% { transform: translate(374dp, 42dp) scale(1.7); opacity: 0; } 17.22% { transform: translate(374dp, 42dp) scale(1.7); opacity: 1; } 36.67% { transform: translate(420dp, 224dp) scale(1); opacity: 1; } 40% { transform: translate(420dp, 224dp) scale(1); opacity: 0; } 100% { transform: translate(420dp, 224dp) scale(1); opacity: 0; } }

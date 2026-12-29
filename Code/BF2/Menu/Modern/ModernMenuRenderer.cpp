@@ -263,6 +263,32 @@ static bool isBlackShape(const Rml::String& source, const D3DSURFACE_DESC& desc,
     return seen > 0 && seen < desc.Width * desc.Height / 10 * 9;
 }
 
+// Each smaller size out of the one before it. The colours are premultiplied already, so nothing dark comes in from where the picture is empty.
+static void halve(IDirect3DTexture9& texture, const D3DSURFACE_DESC& desc)
+{
+    for (DWORD level = 1; level < texture.GetLevelCount(); ++level)
+    {
+        D3DLOCKED_RECT from = {}, to = {};
+        if (FAILED(texture.LockRect(level - 1, &from, nullptr, D3DLOCK_READONLY)))
+            return;
+        if (SUCCEEDED(texture.LockRect(level, &to, nullptr, 0)))
+        {
+            const UINT wide = desc.Width >> level ? desc.Width >> level : 1, high = desc.Height >> level ? desc.Height >> level : 1;
+            const UINT right = desc.Width >> (level - 1) > 1 ? 4 : 0, below = desc.Height >> (level - 1) > 1 ? static_cast<UINT>(from.Pitch) : 0;
+            for (UINT y = 0; y < high; ++y)
+                for (UINT x = 0; x < wide; ++x)
+                {
+                    const unsigned char* const s = static_cast<const unsigned char*>(from.pBits) + 2 * y * from.Pitch + 8 * x;
+                    unsigned char* const d = static_cast<unsigned char*>(to.pBits) + y * to.Pitch + 4 * x;
+                    for (int i = 0; i < 4; ++i)
+                        d[i] = static_cast<unsigned char>((s[i] + s[i + right] + s[i + below] + s[i + right + below] + 2) / 4);
+                }
+            texture.UnlockRect(level);
+        }
+        texture.UnlockRect(level - 1);
+    }
+}
+
 Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rml::String& source)
 {
     CreateTextureFromMemory load = imageLoader();
@@ -277,8 +303,10 @@ Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rm
     IDirect3DTexture9* texture = nullptr;
     const bool ground = source.find("ingameMap.dds") != Rml::String::npos;
     const bool compressed = ground && staysCompressed(data);
+    // The flags of the map are drawn much smaller than their pictures: these get their smaller sizes here.
+    const bool sizes = !ground && source.find("images/flags/") != Rml::String::npos;
     // UINT(-2) = D3DX_DEFAULT_NONPOW2, UINT(-3) = D3DX_FROM_FILE, filter 1 = D3DX_FILTER_NONE, else one mip level.
-    if (FAILED(load(m_device, data.data(), static_cast<UINT>(data.size()), UINT(-2), UINT(-2), compressed ? UINT(-3) : 1, 0,
+    if (FAILED(load(m_device, data.data(), static_cast<UINT>(data.size()), UINT(-2), UINT(-2), compressed ? UINT(-3) : sizes ? 0 : 1, 0,
                     compressed ? D3DFMT_UNKNOWN : D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, 1, 1, 0, nullptr, nullptr, &texture)))
     {
         Rml::Log::Message(Rml::Log::LT_WARNING, "cannot decode image %s", source.c_str());
@@ -310,6 +338,8 @@ Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rm
         }
         texture->UnlockRect(0);
     }
+    if (sizes)
+        halve(*texture, desc);
     dimensions.x = static_cast<int>(desc.Width);
     dimensions.y = static_cast<int>(desc.Height);
     return reinterpret_cast<Rml::TextureHandle>(texture);

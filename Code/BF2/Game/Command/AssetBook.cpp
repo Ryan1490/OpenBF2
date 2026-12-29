@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See AssetBook.h.
 #include "AssetBook.h"
 #include "JamField.h"
+#include "ScanLine.h"
 
 #include <algorithm>
 #include <cmath>
@@ -31,9 +32,10 @@ const Number kNumbers[] = {
     { "team",       &AssetSheet::team,       0, 2,    kAll },
     { "safe",       &AssetSheet::safe,       0, 1000, kFalls | kDrops | kMen | kShip },
     { "duration",   &AssetSheet::duration,   1, 600,  kSees | kMen | kShip },
-    { "radius",     &AssetSheet::radius,     0, 2000, kFalls | kFlies | kMen | kShip },
+    { "radius",     &AssetSheet::radius,     0, 2000, kFalls | kFlies | kMen | kShip | of(KindScan) },
     { "follow",     &AssetSheet::follow,     0.1f, 20, kFlies },
-    { "pace",       &AssetSheet::pace,       10, 400, kLooks },
+    { "pace",       &AssetSheet::pace,       10, 400, kLooks | of(KindScan) },
+    { "lying",      &AssetSheet::lying,      0, 400,  of(KindScan) },
     { "burn",       &AssetSheet::burn,       0, 1000, of(KindJam) },
     { "top",        &AssetSheet::top,        10, 5000, of(KindJam) },
     { "shells",     &AssetSheet::shells,     1, 60,   kFalls },
@@ -64,13 +66,28 @@ struct Choice { const char* name; std::string AssetSheet::* field; unsigned int 
 const Choice kChoices[] = {
     { "effect",  &AssetSheet::effect,  of(KindJam), "blind, shield, both or decoys" },
     { "targets", &AssetSheet::targets, kFlies,      "all, or some of foot, ground, air, sea" },
-    { "share",   &AssetSheet::share,   kLooks,      "commander, squad or team" },
+    { "share",   &AssetSheet::share,   kLooks | of(KindScan), "commander, squad or team" },
     { "measure", &AssetSheet::measure, kLooks,      "radar or original" },
     { "mode",    &AssetSheet::mode,    kLooks,      "sweep, cone, pulse or steady" },
+    { "mode",    &AssetSheet::mode,    of(KindScan), "pass, back or strip" },
+    { "direction", &AssetSheet::direction, of(KindScan), "east or south" },
     { "path",    &AssetSheet::path,    kFlies,      "still, once, back or loop" },
     { "who",     &AssetSheet::who,     kMen,        "squad or team" },
     { "gunner",  &AssetSheet::gunner,  kShip,       "commander, auto or none" },
 };
+// Of those of that name the one for this kind, else the first of them; null: there is no such choice.
+const Choice* choiceFor(int kind, const std::string& name)
+{
+    const Choice* first = 0;
+    for (const Choice& one : kChoices)
+        if (name == one.name)
+        {
+            if (one.kinds & of(kind))
+                return &one;
+            first = first ? first : &one;
+        }
+    return first;
+}
 std::string lower(std::string text);
 
 // What a client may be told to draw: a word, or a picture in Menu/Pages of its mod.
@@ -104,9 +121,11 @@ bool isColour(const std::string& word, std::string& read)
     }
     return true;
 }
-bool isChoice(const std::string& of, const std::string& word)
+bool isChoice(int kind, const std::string& of, const std::string& word)
 {
-    return of == "effect" ? jam::effectOf(word) != 0 : of == "targets" ? jam::whoOf(word) != 0
+    scan::Way way = scan::Pass;
+    bool south = false;
+    return of == "mode" && kind == KindScan ? scan::wayOf(word, way) : of == "direction" ? scan::sideOf(word, south) : of == "effect" ? jam::effectOf(word) != 0 : of == "targets" ? jam::whoOf(word) != 0
          : of == "share" ? word == "commander" || word == "squad" || word == "team" : of == "who" ? word == "squad" || word == "team"
          : of == "gunner" ? word == "commander" || word == "auto" || word == "none" : of == "path" ? word == "still" || route::endOf(word) != route::Still
          : of == "mode" ? word == "sweep" || word == "cone" || word == "pulse" || word == "steady" : word == "radar" || word == "original";
@@ -369,7 +388,7 @@ void AssetBook::say(const std::string& owner, const std::vector<std::string>& wo
 const std::vector<std::string>& AssetBook::lines()
 {
     static const std::vector<std::string> all = { "enabled", "name", "hint", "icon", "post", "from", "group", "team", "order", "minPlayers", "reloadTime", "first", "charges", "choice", "range",
-        "noChoice", "start", "radius", "duration", "follow", "path", "speed", "pace", "mode", "targets", "share", "measure", "radar", "effect", "burn", "top", "projectile", "shells", "rhythm", "delay",
+        "noChoice", "start", "radius", "duration", "follow", "path", "speed", "pace", "lying", "mode", "direction", "targets", "share", "measure", "radar", "effect", "burn", "top", "projectile", "shells", "rhythm", "delay",
         "angle", "height", "safe", "object", "count", "life", "who", "places", "clear", "glide", "orbit", "gun", "noGun", "gunner", "health", "body", "look", "lookColor", "lookFrames" };
     return all;
 }
@@ -443,15 +462,15 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
                 sheet.*one.field = text;
             return why.empty();
         }
-    for (const Choice& one : kChoices)
-        if (what == one.name)
+    if (const Choice* const known = choiceFor(sheet.kind, what))
         {
+            const Choice& one = *known;
             std::string all;
             for (std::size_t i = 1; i < words.size(); ++i)
                 all += (all.empty() ? "" : "-") + lower(words[i]);
             if (!(one.kinds & of(sheet.kind)))
                 why = "it has none" + kind;
-            else if (!isChoice(what, all))
+            else if (!isChoice(sheet.kind, what, all))
                 why = one.words;
             else
                 sheet.*one.field = what == "effect" ? jam::effectWord(all) : all;
@@ -580,12 +599,12 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
             why = "a dial, a notch and how much longer it takes, from x0.1 to x20, as in: ObjectTemplate.asset.choice shells 16 x1.8";
             return false;
         }
-        for (const Choice& one : kChoices)
-            if (name == one.name && !isChoice(name, notch))
-            {
-                why = std::string(one.words) + ", as one word: ground-air";
-                return false;
-            }
+        const Choice* const known = choiceFor(sheet.kind, name);
+        if (known && (known->kinds & of(sheet.kind)) && !isChoice(sheet.kind, name, notch))
+        {
+            why = std::string(known->words) + (name == "targets" ? ", as one word: ground-air" : "");
+            return false;
+        }
         if (name == "effect")                   // two older words for the same are one notch, and the later one says what it costs
             notch = jam::effectWord(notch);
         std::size_t at = 0;
@@ -830,7 +849,8 @@ float reloadOf(const AssetSheet& sheet, const std::vector<int>& notches, float b
 {
     float seconds = sheet.reloadTime >= 0.0f ? sheet.reloadTime : base;
     for (std::size_t i = 0; i < sheet.dials.size(); ++i)
-        seconds *= costAt(sheet.dials[i], notchOf(sheet.dials[i], notches, i));
+        if (sheet.kind != KindScan || sheet.dials[i].name != "radius" || wordOf(sheet, notches, "mode", "pass") == "strip")      // of a scan only a strip has a width
+            seconds *= costAt(sheet.dials[i], notchOf(sheet.dials[i], notches, i));
     // However cheap its notches are, there is a time without it.
     const float least = lastsOf(sheet) > 0.0f ? valueOf(sheet, notches, "duration", lastsOf(sheet)) + 15.0f : 5.0f;
     return (std::max)(least, (seconds + (std::max)(0.0f, late)) * (std::max)(1.0f, times));
