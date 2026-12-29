@@ -1966,8 +1966,13 @@ void Card::placing(bool on)
 
 void Card::loaded()
 {
+    m_fresh = true;
     m_loadedAt = m_clock;
     m_hidden.clear();
+    // What the last page showed of a jammer is of then: this one is told anew, and what ended in between is not seen to end now.
+    m_jammed = m_snows = false;
+    m_model.DirtyVariable("cardJammed");
+    m_model.DirtyVariable("cardSnows");
 }
 
 void Card::jammed(bool on)
@@ -1978,7 +1983,7 @@ void Card::jammed(bool on)
     if (on)
         put(m_snowAtOnce, m_clock - m_loadedAt < kJustLoaded, "cardSnowAtOnce");
     m_clearFor = 0.0;
-    m_snows = true;
+    m_snows = on || m_clock - m_loadedAt >= kJustLoaded;
     m_model.DirtyVariable("cardJammed");
     m_model.DirtyVariable("cardSnows");
 }
@@ -3257,6 +3262,11 @@ void Card::tellFlag(int flag)
 void Card::move(double seconds)
 {
     m_clock += seconds;
+    if (m_fresh)                                // the first step of a page is as long as no page was open
+    {
+        m_fresh = false;
+        m_loadedAt = m_clock;
+    }
     if (m_most < m_everyone.size())             // and all of them where nothing is to move
     {
         m_most += seconds >= 1.0 ? m_everyone.size() : 16;
