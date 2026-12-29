@@ -105,7 +105,8 @@ means the tab that is open. The tabs of the picture say how busy the computer is
 second and only while the page is open (`Game/MachineWatch`).
 
 `previews/<setting>=<value>.jpg` beside the pages, or `previews/<setting>.jpg`, is a small picture of what the chosen row does as it stands now. A mod
-can bring its own in `ModernMenu/previews`.
+can bring its own in `ModernMenu/previews`. Those of the picture settings show one street, reckoned by a script from shapes and colours of our own: nothing of
+the game nor of a mod is in them.
 
 ## A mod's own pages
 
