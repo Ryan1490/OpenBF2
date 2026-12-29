@@ -467,6 +467,9 @@ void Kit::showOnGround()
     m_defaultGeomIndex = kitTemplate()->m_defaultGeomIndex;
     m_geomIndex        = m_defaultGeomIndex;
     updateGeometry(false);
+    // [CHOSEN, not recovered] docs/kits.md. A new geometry knows no place until Object::updateGeometry gives it that of its object, which it does for one that has moved.
+    // The original only comes here as the kit leaves the hands of somebody; KitOnBody.cpp does so while it lies still, and what draws it has a place or crashes.
+    setAbsoluteTransformation(Mat4(getAbsoluteTransformation()));
 }
 
 // Enabling a dropped kit starts its expiry timer; disabling cancels queued messages.

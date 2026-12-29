@@ -151,6 +151,7 @@ void gone(IObject* body)
     for (std::size_t i = s_worn.size(); i-- > 0;)
         if (s_worn[i].body == body)
         {
+            tell(s_worn[i].kit ? "lies there: the body is away" : "goes with the body", body);
             drop(s_worn[i]);
             if (s_worn[i].kit)
                 s_worn[i].kit->showOnGround();
