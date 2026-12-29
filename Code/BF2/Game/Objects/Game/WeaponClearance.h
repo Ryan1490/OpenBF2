@@ -57,7 +57,7 @@ inline void approach(float& position, float& speed, float target, float dt, floa
 // A level aim at a solid wall must NEVER be replaced by a firing lane
 // computed from the pulled-back weapon.
 template<class Probe>
-inline void resolve(Motion& motion, Probe& probe, float seconds)
+inline void resolve(Motion& motion, Probe& probe, float seconds, bool descending=false)
 {
     if (!(seconds > 0.f)) return;
     if (seconds > .067f) seconds = .067f;
@@ -106,7 +106,11 @@ inline void resolve(Motion& motion, Probe& probe, float seconds)
     }
     motion.target = next;
     if (next.rest() && motion.pose.rest() && motion.velocity.rest()) return;
-    const float rate=16.f;
+    // Close the gap faster only on the way into a descending contact.
+    // The release, low ready and lateral response keep their base rate.
+    const bool closing=descending && next.lift>0.f &&
+                       (next.lift>motion.pose.lift || next.pitch>motion.pose.pitch);
+    const float rate=closing ? 24.f : 16.f;
     const float decay=std::exp(-rate*seconds);
     approach(motion.pose.lift,motion.velocity.lift,next.lift,seconds,rate,decay);
     approach(motion.pose.side,motion.velocity.side,next.side,seconds,rate,decay);
@@ -128,9 +132,9 @@ struct History
     bool tracking=false;
 
     // Sample the UNMODIFIED tip relative to its owner, once per tick.
-    // The filter lags a ramp by about 2/rate seconds. Look ahead by
-    // less than that, retaining a small allowance for the joint solve
-    // only while actively lifting. Never use this for projectile tests.
+    // The base filter lags a ramp by about 2/rate seconds. Cover that
+    // lag plus a small allowance for the joint solve only while actively
+    // lifting. Never use this for projectile tests.
     float feeler(unsigned now, float dt, float height, float forwardY, bool released)
     {
         const float drop=lastHeight-height;
@@ -142,10 +146,10 @@ struct History
             lead=0.f;
             return 0.f;
         }
-        const float prediction=drop*.105f/dt;
+        const float prediction=drop*.125f/dt;
         lead=lead>.95f*dt ? lead-.95f*dt : 0.f;
         if (prediction>lead && prediction>.008f) lead=prediction>.12f ? .12f : prediction;
-        return motion.target.lift>0.f && lead<.035f ? .035f : lead;
+        return motion.target.lift>0.f ? lead+.035f : lead;
     }
 
     bool expired(unsigned now) const
@@ -184,7 +188,7 @@ struct History
         prior=sampled ? stamp : now;
         stamp=now;
         sampled=true;
-        resolve(motion,probe,interval*steps);
+        resolve(motion,probe,interval*steps,lead>0.f);
         return true;
     }
 };

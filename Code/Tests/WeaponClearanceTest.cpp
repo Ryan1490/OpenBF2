@@ -90,6 +90,28 @@ int main()
     assert(!look.feeler(9,1.f/30.f,-.95f,-.5f,false));
     look.advance(9,1.f/30.f,open);
     assert(!look.feeler(10,1.f/30.f,-1.f,.1f,false));
+    // Dalian 719: the raw tip lost 12.6 cm in 6 ticks. On a
+    // descending ramp the previous (render-interpolated) pose must
+    // already clear the sill. Keep a bound on the motion per tick.
+    wc::History ramp;
+    for (unsigned i=0;i<17;++i) {
+        const float h=.021f*(7.f-float(i));
+        const float extra=ramp.feeler(i,1.f/30.f,h,-.5f,false);
+        assert(extra<=.1551f);
+        Edge ledge{extra-h,-1.f,1.f,.30f};
+        ledge.down=.5f;
+        ledge.pivot=.5f;
+        const auto before=ramp.motion.pose;
+        ramp.advance(i,1.f/30.f,ledge);
+        const auto& shown=ramp.motion.pose;
+        assert(!shown.tuck && !shown.side && shown.lift-before.lift<.055f);
+        if (h<=0.f) assert(before.lift+.5f*(before.pull+std::sin(before.pitch))+h>0.f);
+    }
+    for (unsigned i=17;i<60;++i) {
+        ramp.feeler(i,1.f/30.f,.1f,.1f,false);
+        ramp.advance(i,1.f/30.f,open);
+    }
+    assert(ramp.motion.pose.rest() && !ramp.lead);
     // Dalian, aiming down past a sill. A steep angle can be brought
     // back along the barrel without snapping into a low-ready pose.
     wc::Motion low;
