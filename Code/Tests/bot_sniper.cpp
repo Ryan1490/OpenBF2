@@ -96,6 +96,24 @@ int main()
     runner.speed = 6.0f;
     CHECK(markWorth(runner) < markWorth(man));
 
+    // Onto a man who stands, then along with one who runs, whatever part of it the game turns in a frame.
+    const float parts[] = {0.027f, 0.1f, 0.2f, 0.4f};
+    for (int k = 0; k < 4; ++k)
+    {
+        Turning turning;
+        turning.begin(0.1f);
+        float off = 0.12f, worst = 0.0f;
+        for (int frame = 0; frame < 150; ++frame)
+        {
+            const float moves = frame < 60 ? 0.0f : 0.0017f;        // five metres a second, a hundred metres away
+            off += moves - turning.asks(off, moves, 1.0f) * parts[k];
+            if ((frame > 35 && frame < 60) || frame > 85)
+                worst = std::max(worst, std::fabs(off));
+        }
+        std::printf("turns %.3f a frame: at most %.2f thousandths off, takes it for %.3f\n", parts[k], worst * 1000.0f, turning.rate);
+        CHECK(worst < 0.0012f);
+    }
+
     // The rifles of the original game, of AIX, and what is none.
     CHECK(isHisRifle(false, true, 125.0f, 5) && isHisRifle(false, true, 125.0f, 10) && isHisRifle(true, false, 60.0f, 30) && isHisRifle(false, false, 200.0f, 5));
     CHECK(!isHisRifle(false, true, 80.0f, 30) && !isHisRifle(false, true, 125.0f, 100) && !isHisRifle(false, false, 125.0f, 10));

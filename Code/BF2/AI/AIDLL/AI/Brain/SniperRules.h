@@ -57,6 +57,37 @@ inline float aimsFor(const SniperHand& hand, float away, int shots)
 // How much of his error is left when he shoots at the same man again: he has seen where the last one went.
 inline float corrects(int shots) { return shots <= 0 ? 1.0f : shots == 1 ? 0.6f : 0.4f; }
 
+// ---- turning onto him
+//
+// The original turns a bot by a part of what is missing each frame, another part for each axis, and much less through a scope. That part is
+// measured as he turns, and what he asks for is made larger by as much: he gets onto a man in a third of a second, and stays on one who runs.
+struct Turning
+{
+    float rate = 0.1f;                      // the part he has turned of what he asked for, per frame
+    float lastOff = 0.0f, lastAsked = 0.0f;
+    bool has = false;
+
+    void begin(float guess)
+    {
+        rate = guess;
+        has = false;
+    }
+    // Radians to ask for: `off` is missing, and `moves` more by the next frame. `quick` 0..1.
+    float asks(float off, float moves, float quick)
+    {
+        if (has && std::fabs(lastAsked) > 0.004f && std::fabs(lastAsked) < 0.45f)
+        {
+            const float seen = (lastOff + moves - off) / lastAsked;
+            if (seen > 0.004f && seen < 0.8f)
+                rate += (std::max(0.01f, std::min(seen, 0.5f)) - rate) * 0.12f;
+        }
+        has = true;
+        lastOff = off;
+        lastAsked = std::max(-0.5f, std::min((off * (0.18f + 0.2f * quick) + moves) / rate, 0.5f));
+        return lastAsked;
+    }
+};
+
 // Two numbers of 0..1 make one that is 0 on average and strays by 1.
 inline float strays(float a, float b)
 {

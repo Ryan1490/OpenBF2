@@ -43,6 +43,7 @@ struct NestWish
 
 // The best free one for him, 0 when there is none; `searched` false: not known yet.
 const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& score, bool& searched);
+void lookForNests(Information* own, const Vec3& middle);            // begins the search
 bool keepNest(BotMain* bot, const Vec3& at, double seconds);        // false: somebody else has it
 void spoilNest(const Vec3& at, int side, double seconds);           // he was found there, or got no further
 void searchNests(Information* own);                                 // this frame's share

@@ -87,8 +87,10 @@ struct Mind
     unsigned int draws = 0;
     unsigned int shun = kNobody;            // no shot at this one for a while
     double shunUntil = -1.0;
-    float trimYaw = 0.0f, trimPitch = 0.0f;
-    double trimAt = -1.0;
+    Turning yaw, pitch;
+    double turnedAt = -1.0;
+    bool turnedUp = false;
+    Vec3 looks = {0.0f, 0.0f, 1.0f};
     float narrowest = 1000.0f;              // how wide the rifle shot at best since he aims
     int rounds = -1;
     float missed = 0.0f;                    // metres beside it as he pressed
@@ -402,7 +404,7 @@ void forgetMark(Mind& mind)
 {
     mind.mark = kNobody;
     mind.shotsAt = 0;
-    mind.trimYaw = mind.trimPitch = 0.0f;
+    mind.yaw.has = mind.pitch.has = false;
 }
 
 const float kHull = 0.9f;                   // metres above where a light vehicle is said to be: its cabin
@@ -527,6 +529,8 @@ bool sniperTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& ta
         no = "far off still";
     else if (!hasSlot(bot, mind, time))
         no = "enough of them";
+    if (plan.hasObjective && !near && !mind.has)
+        lookForNests(own, plan.objective);  // it takes some seconds: known before he is there
     if (no)
     {
         if (no != mind.no)
@@ -820,25 +824,38 @@ bool aimLook(Bot* bot, Vec3& direction)
     Information* const own = selfOf(bot);
     if (!mind || !own || mind->mark == kNobody)
         return false;
+    const double time = now();
+    const float step = mind->turnedAt < 0.0 || time - mind->turnedAt > 0.3 ? 0.0f : static_cast<float>(time - mind->turnedAt);
+    if (time == mind->turnedAt)
+    {
+        direction = mind->looks;            // asked twice a frame
+        return true;
+    }
     Vec3 aim = mind->place;
     float flies = 0.0f;
-    aimsNow(bot, own, *mind, aim, flies);
+    const bool sees = aimsNow(bot, own, *mind, aim, flies);
     const float* const m = cameraOf(bot);
     const Off off = offOf(m, aim);
-    const double time = now();
-    // The turning of the original stops a little short, and lags behind who moves: what is left over is made up for, step by step.
-    const float step = mind->trimAt < 0.0 || time - mind->trimAt > 0.2 ? 0.0f : static_cast<float>(time - mind->trimAt);
-    mind->trimAt = time;
-    if (std::fabs(off.yaw) < 0.12f && std::fabs(off.pitch) < 0.12f)
+    WeaponInfo* const rifle = rifleInHand(own);
+    const bool up = rifle && rifle->isZoomed();
+    if (mind->turnedAt < 0.0 || up != mind->turnedUp)
     {
-        mind->trimYaw = std::max(-0.08f, std::min(mind->trimYaw + off.yaw * step * 5.0f, 0.08f));
-        mind->trimPitch = std::max(-0.08f, std::min(mind->trimPitch + off.pitch * step * 5.0f, 0.08f));
+        mind->yaw.begin(up ? 0.10f : 0.20f);                // measured with the rifles of the original game
+        mind->pitch.begin(up ? 0.03f : 0.15f);
     }
-    const float x = aim.x - m[12], y = aim.y - m[13], z = aim.z - m[14], yaw = std::atan2(z, x) + mind->trimYaw;
-    const float pitch = std::atan2(y, std::sqrt(x * x + z * z)) + mind->trimPitch;
+    if (step == 0.0f)
+        mind->yaw.has = mind->pitch.has = false;
+    mind->turnedAt = time;
+    mind->turnedUp = up;
+    const Vec3 next = {aim.x + mind->speed.x * step, aim.y + mind->speed.y * step, aim.z + mind->speed.z * step};
+    const Off then = sees ? offOf(m, next) : off;
+    const float quick = clamp01(difficultyOf(bot->getSide()).accuracy);
+    const float yaw = std::atan2(m[10], m[8]) + mind->yaw.asks(off.yaw, std::remainder(then.yaw - off.yaw, 2.0f * kPi), quick);
+    const float pitch = std::max(-1.4f, std::min(std::asin(std::max(-1.0f, std::min(1.0f, m[9]))) + mind->pitch.asks(off.pitch, then.pitch - off.pitch, quick), 1.4f));
     direction.x = std::cos(yaw) * std::cos(pitch);
     direction.y = std::sin(pitch);
     direction.z = std::sin(yaw) * std::cos(pitch);
+    mind->looks = direction;
     return true;
 }
 
@@ -939,8 +956,8 @@ void worksScope(Bot* bot, bool snipes, bool watches)
     }
     input->setInput(fire, mind->fire.at(time, ready || mind->fire.down, 0.1, 0.0) && loaded > 0 ? 1.0f : 0.0f);
     if (tuning().Log_follow == static_cast<float>(id) || tuning().Log_follow >= 1000.0f)
-        say(LogBot, "follow %u: aims at %.0f m: off %.2f/%.2f thousandths, %.0f cm, trim %.2f/%.2f, strays %.0f cm, %s%s%s%s%s", id, mind->away, off.yaw * 1000.0f, off.pitch * 1000.0f, miss * 100.0f,
-            mind->trimYaw * 1000.0f, mind->trimPitch * 1000.0f, spread * 100.0f, sees ? "sees, " : "", mind->clear ? "clear, " : "", took ? "took his time, " : "",
+        say(LogBot, "follow %u: aims at %.0f m: off %.2f/%.2f thousandths, %.0f cm, turns %.3f/%.3f, strays %.0f cm, %s%s%s%s%s", id, mind->away, off.yaw * 1000.0f, off.pitch * 1000.0f, miss * 100.0f,
+            mind->yaw.rate, mind->pitch.rate, spread * 100.0f, sees ? "sees, " : "", mind->clear ? "clear, " : "", took ? "took his time, " : "",
             steady ? "steady, " : "", up ? "scope up" : "scope down");
     else if (!ready && time - mind->aimsAt > aimsFor(hand, mind->away, mind->shotsAt) + 2.0 && sayDue(0x5A1F0000u | id, 3.0))
         say(LogBot, "bot %u: sniper: does not press: %s%s%s%s%s%s, %.0f cm off, strays %.0f cm", id, sees ? "" : "does not see him, ", mind->clear ? "" : "no clear line, ",

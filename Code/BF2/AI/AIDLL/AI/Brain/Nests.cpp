@@ -119,6 +119,21 @@ bool isInReach(const Nest& nest, float highest) { return nest.walks || (highest 
 
 } // namespace
 
+void lookForNests(Information* own, const Vec3& middle)
+{
+    if (!MeshNavigator::serves() || aroundOf(middle))
+        return;
+    if (places.size() >= 24)
+        places.erase(places.begin());
+    Around one;
+    one.middle = one.ground = middle;
+    one.done = !MeshNavigator().settle(standsAt(own), one.ground);
+    one.side = 2 * static_cast<int>(tuning().Sniper_furthest / kStep) + 1;
+    if (!one.done)
+        setMarks(one);
+    places.push_back(one);
+}
+
 const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& score, bool& searched)
 {
     score = 0.0f;
@@ -128,15 +143,7 @@ const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& 
     Around* const around = aroundOf(wish.middle);
     if (!around)
     {
-        if (places.size() >= 24)
-            places.erase(places.begin());
-        Around one;
-        one.middle = one.ground = wish.middle;
-        one.done = !MeshNavigator().settle(standsAt(own), one.ground);
-        one.side = 2 * static_cast<int>(tuning().Sniper_furthest / kStep) + 1;
-        if (!one.done)
-            setMarks(one);
-        places.push_back(one);
+        lookForNests(own, wish.middle);
         return 0;
     }
     if (!around->done)
