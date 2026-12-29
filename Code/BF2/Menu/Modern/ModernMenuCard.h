@@ -173,7 +173,7 @@ public:
     void loaded();                          // a page with it has just been loaded: what the enemy hides is hidden from its first picture on, and does not come slowly
     void endsAbove(const char* part);       // on the whole screen the list of vehicles ends above that part of the page, as high as it is now
     void roles(const std::vector<CardRole>& all);           // to look for, above the list of what the map shows; empty: there is nothing of that kind, and nobody is looked for
-    bool seeks(const std::string& role) const { return m_chief && !role.empty() && m_only.count(role) != 0; }
+    bool seeks(const CardPerson& person) const;     // he looks for his class, for that kind of vehicle, or for the class of somebody who sits in it
     void aims(double metres, bool cone = false);    // a circle goes with the pointer: so wide is what he is about to use. 0: none
     void aimFrom(bool fixed, double x = 0.0, double z = 0.0);
     int  aimHeading() const { return m_aimHeading; }

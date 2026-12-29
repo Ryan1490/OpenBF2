@@ -32,9 +32,11 @@ gives the order to the squads that are chosen, or uses the asset there. Orders a
 - **Write to the others**, below his squads, as on the screen of the original commander: the last lines that somebody has typed (`command.heard`, 3; what the game itself says of the match stands on the map and in the
   log), and a line for his own. A press on *Write* opens it, a press on what stands before it chooses between all and his side. Of his three keys to write in the match those work here that the page does not need
   (`CommandPage::takes`); as delivered that is K. Enter sends, Escape puts it away.
+  His page stands on the game's own screen for a commander, and while that is up the game sends what is in the line of that screen: the page fills it (`spawning::say`).
+  As in the original game nobody hears the dead but the dead, and who has not come in yet hears nobody.
 - **Look for** a class or a kind of vehicle, above the list of *Show* (`MiniMap.setPaintKit` and `setPaintVehicle` of the original): those stand out on the map, a man with the picture of his class, and the rest of his
-  side go pale until he presses the pill on the map or closes the page. Several at once are possible. The number beside each says how many there are on the map; of the men aboard no class is told. The enemy is never
-  sorted. `chief.seeks` of `contents.con` says which of the two are offered, `classes` and `vehicles`.
+  side go pale until he presses the pill on the map or closes the page. Several at once are possible. The number beside each says how many of his side live, on foot or aboard; a vehicle stands out for the class of whoever
+  sits in it, too. The enemy is never sorted. `chief.seeks` of `contents.con` says which of the two are offered, `classes` and `vehicles`.
 
 ### An arrow is an order
 

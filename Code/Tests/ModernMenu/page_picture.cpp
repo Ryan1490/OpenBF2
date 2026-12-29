@@ -1853,6 +1853,8 @@ public:
             now.mates.back().alive = std::string(mate) != "Player 3";
             now.mates.back().leader = std::string(mate) == "Player 2";
         }
+        for (int i = 0; i < 26; ++i)
+            now.roles[i] = now.classes[static_cast<std::size_t>(i * i) % now.classes.size()].icon;
         now.lines = said;
         for (const modernmenu::SpawnLine& line : said)
             if (line.from != modernmenu::SpawnLine::Match)
@@ -2655,6 +2657,11 @@ int main(int argc, char** argv)
     if (page == modernmenu::Page::Spawn && pagetexts::shown(".cardMap .chosen .cardRing, .cardMap .cardPlace.chosen.leader .placeMark") && !pagetexts::shown(".cardMap .cardAir.here .airBody"))
     {
         std::printf("page: the place that he has chosen is on the map, and not the ground on which he comes in there\n");
+        ++game.complaints;
+    }
+    for (const std::string& one : pagetexts::ghosts())
+    {
+        std::printf("page: a circle that has gone is still to be seen: %s\n", one.c_str());
         ++game.complaints;
     }
     const bool written = writeBitmap(device, argv[2], width, height);
