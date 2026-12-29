@@ -998,6 +998,7 @@ radio.why.cooldown | En recharge.
 radio.why.allies | Des alliés sont trop près.
 radio.why.destroyed | L'installation est détruite.
 radio.why.object | Rien à détruire ni à réparer à cet endroit.
+radio.why.fell | Tombé en route.
 radio.why.lost | Le véhicule est perdu de vue.
 radio.why.taken | Le véhicule est pris ou détruit.
 radio.why.none | Il n'y en a pas sur cette carte.
