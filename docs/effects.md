@@ -177,6 +177,7 @@ In a match of your own computer, from the console:
 |---|---|
 | `openbf2.effects.load <file>` | Reads the `ObjectTemplate.` lines of a file that lies anywhere on this computer, and again whenever it is saved. New templates work as well |
 | `openbf2.effects.play <effect> [metres] [m/s] [seconds]` | Plays it on the ground before you, 12 metres away. With a speed it comes from behind and flies past. With seconds it begins again and again |
+| `openbf2.effects.play <effect> <x/y/z> [any] [seconds]` | Plays it there in the world, and those that were put somewhere before it stay: a lamp here, a fire there. `openbf2.effects.stop` takes them all away |
 | `openbf2.effects.stop` | Ends that |
 | `openbf2.effects.speed <0 to 4>` | How fast all effects go: 0.1 is slow motion, 0 stands still |
 | `openbf2.effects.live` | How many sprites there are now |

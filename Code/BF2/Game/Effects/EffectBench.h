@@ -20,6 +20,8 @@ struct Trial
     float ahead = 12.0f;                // metres from the eye, on the ground
     float speed = 0.0f;                 // metres a second; above 0 it comes from behind and flies past
     float every = 0.0f;                 // seconds until it is played again; 0: once
+    bool  fixed = false;                // at `at` in the world, and those before it stay: a lamp here, a fire there
+    float at[3] = { 0.0f, 0.0f, 0.0f };
 };
 
 std::string play(const Trial& trial);   // what became of it, for the console

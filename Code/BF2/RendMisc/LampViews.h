@@ -7,6 +7,7 @@ namespace hfe {
 
 const unsigned int kLampsEvent = 60;                    // LampsAsk
 const unsigned int kLevelFacesEvent = 61;               // LevelFacesAsk
+const unsigned int kLampShotsEvent = 62;                // LampShotsAsk
 
 struct LampsAsk
 {
@@ -14,6 +15,19 @@ struct LampsAsk
     bool     answered = false;                          // comes back: asked while another event is on its way, it is answered later
     bool     many = false;                              // these come back: openbf2.lamps.many of the mod
     bool     bounce = false;                            // openbf2.lamps.bounce
+};
+
+// The shots since the last question whose weapon has a flame at the muzzle and no lamp (openbf2.lamps.shots).
+struct LampShot
+{
+    const void* weapon;
+    float       place[3], metres;
+};
+struct LampShotsAsk
+{
+    unsigned        size = sizeof(LampShotsAsk);
+    const LampShot* shots = 0;                          // these come back; good until the next question
+    int             many = 0;
 };
 
 // What stands about a place and lets no light through. The game goes about it a little at a time: one asks again with every picture until `number` changes.

@@ -18,6 +18,7 @@
 #include "../Objects/Projectiles/SmokeClouds.h"
 
 #include <cmath>
+#include <vector>
 #include <cstdio>
 
 namespace dice {
@@ -43,6 +44,7 @@ struct Bench
     float                    since = 0.0f;      // seconds
 };
 Bench s_bench;
+std::vector<WeakPtr<world::IObject> > s_placed;        // those at places of their own, before the last one
 
 bool isEffect(const world::IObjectTemplate* made)
 {
@@ -97,7 +99,13 @@ bool begin()
     world::objectManager->getCameraInfo(&eye, &reach, 0);
     Vec3 ahead = { eye.m[8], eye.m[9], eye.m[10] };
     Vec3 at = { eye.m[12], eye.m[13], eye.m[14] };
-    if (bench.trial.speed > 0.0f)
+    if (bench.trial.fixed)
+    {
+        const Vec3 up = { 0.0f, 0.0f, 1.0f };
+        at = Vec3{ bench.trial.at[0], bench.trial.at[1], bench.trial.at[2] };
+        ahead = up;
+    }
+    else if (bench.trial.speed > 0.0f)
     {
         at.x += eye.m[0] * bench.trial.ahead - ahead.x * kBehind;
         at.y += eye.m[1] * bench.trial.ahead - ahead.y * kBehind + 1.0f;
@@ -135,7 +143,14 @@ bool begin()
 
 std::string play(const Trial& trial)
 {
-    stop();
+    // What stands at a place of its own stays until openbf2.effects.stop; there is room for a few.
+    if (trial.fixed && s_bench.on && s_bench.trial.fixed && s_placed.size() < 32)
+    {
+        s_placed.push_back(s_bench.object);
+        s_bench = Bench();
+    }
+    else if (!trial.fixed || s_bench.on)
+        stop();
     if (!gameLogic || !gameLogic->isServer())
         return "only in a match of this computer";
     if (!isEffect(world::objectTemplateManager ? world::objectTemplateManager->getTemplate(trial.effect) : 0))
@@ -184,6 +199,8 @@ void stop()
 {
     take(s_bench.object.get());
     s_bench = Bench();
+    for (WeakPtr<world::IObject>& one : s_placed) take(one.get());
+    s_placed.clear();
 }
 
 void frame(float seconds)

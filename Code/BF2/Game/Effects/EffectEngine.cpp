@@ -344,7 +344,8 @@ public:
             Trial trial;
             trial.effect = *m_args[0];
             float* const numbers[3] = { &trial.ahead, &trial.speed, &trial.every };
-            for (int i = 1; i < m_argCount && i < 4; ++i)
+            trial.fixed = m_argCount > 1 && std::sscanf(m_args[1]->c_str(), "%f/%f/%f", &trial.at[0], &trial.at[1], &trial.at[2]) == 3;
+            for (int i = trial.fixed ? 3 : 1; i < m_argCount && i < 4; ++i)
             {
                 double value = 0.0;
                 if (number(*m_args[i], value))

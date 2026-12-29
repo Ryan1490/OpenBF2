@@ -185,6 +185,21 @@ void gather(float seconds, const Vec3& eye, std::vector<Lamp>& lamps)
     g_LightManager->getLightsByMask(lights, 1u, 0u);        // all that are on
     for (std::unordered_map<const void*, Flash>::iterator i = s.flashes.begin(); i != s.flashes.end(); ++i)
         i->second.age += seconds;
+    // The shots of weapons whose flame has no lamp. The next shot from there finds the picture of the walls that this one had.
+    static LampShotsAsk question;
+    question = LampShotsAsk();
+    if (eventManager)
+        eventManager->postEvent(static_cast<EventCategory>(11), kLampShotsEvent, &question, 0.0f);
+    for (int i = 0; i < question.many; ++i)
+    {
+        const LampShot& shot = question.shots[i];
+        Flash& flash = s.flashes[shot.weapon];
+        const Vec3 place = { shot.place[0], shot.place[1], shot.place[2] }, colour = { 1.0f, 0.74f, 0.44f };
+        flash.place = place;
+        flash.colour = colour;
+        flash.range = shot.metres;
+        flash.age = 0.0f;
+    }
     const float scale = g_LightManager->getDynamicLightRangeScale();
     for (world::LightSource* const light : lights)
     {

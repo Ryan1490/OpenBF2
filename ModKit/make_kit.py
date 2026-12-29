@@ -6,7 +6,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BOOK = os.path.join(HERE, '..', 'Code', 'BF2', 'Game', 'Functions', 'FunctionBook.h')
 GROUPS = {'pages': ('Pages', 'Pages'), 'hud': ('Pendant la partie', 'During the match'), 'spawn': ('Apparition', 'The spawn'), 'combat': ('Combat', 'Combat'), 'kits': ('Kits', 'Kits'),
           'squads': ('Escouades', 'Squads'), 'command': ('Commandant', 'The commander'), 'feel': ('Sensations', 'What is felt'), 'vision': ('Visions', 'Visions'), 'image': ('Image', 'The picture'), 'effects': ('Effets', 'Effects'),
-          'audio': ('Son', 'Sound'), 'animation': ('Animations', 'Animations'), 'lamps': ('Lumière', 'Light')}
+          'audio': ('Son', 'Sound'), 'animation': ('Animations', 'Animations'), 'lamps': ('Lumière', 'Light'), 'smoke': ('Fumée', 'Smoke')}
 FRENCH = {
     'pages.menu': 'Notre menu principal, options, chargement, pause et fin de manche, à la place de ceux du mod',
     'pages.options': 'Un bouton dans le menu du mod, qui ouvre nos options',
@@ -50,6 +50,7 @@ FRENCH = {
     'feel.hits': "Un coup reçu pousse la vue et l'arme d'un soldat, selon d'où il vient et ce qu'il a coûté : `HitReactionComp`",
     'feel.suppression': "Les balles qui passent près rétrécissent la vue d'un ennemi, et les bots baissent la tête selon les mêmes nombres : `ProjectileSuppressionComp`, `SuppressionMeterComp`",
     'lamps.many': "Avec DirectX 12, chaque lampe, éclair ou incendie éclaire ce qui l'entoure, autant qu'il y en a, et les murs arrêtent la lumière",
+    'lamps.shots': "Avec lamps.many, mètres qu'un tir éclaire quand la flamme de son arme (un effet dont le nom contient muzz, sans silenced) n'a pas de lampe ; 0 : aucun",
     'lamps.bounce': "Avec DirectX 12, les murs et le sol renvoient la lumière reçue, avec leur couleur ; une maison sans lightmap s'assombrit à l'intérieur",
     'vision.darkness': "Une carte de nuit : un bot sans appareil ne voit pas plus loin, sauf qui a une lampe allumée ; dans le `Init.con` de la carte",
     'vision.bodies': "La chaleur d'un soldat pour qui voit en thermique (`ObjectTemplate.vision.add thermal`), si son modèle ne dit rien",

@@ -1,10 +1,11 @@
 # Lamps, flashes and the light that comes back
 
-`[CHOSEN, not recovered]` With Direct3D 12 alone. Two functions of the mod, both off unless its `openbf2.con` says so:
+`[CHOSEN, not recovered]` With Direct3D 12 alone. Three functions of the mod, all off unless its `openbf2.con` says so:
 
 | Line | What it does |
 |---|---|
 | `openbf2.lamps.many 1` | Every lamp, flash and fire lights what is about it, as many as there are, and walls hold it back |
+| `openbf2.lamps.shots 6` | With `lamps.many`: a shot lights so many metres when the flame of its weapon has no lamp. Of the effects on a weapon, one with `muzz` in its name counts, and not one with `silenc` |
 | `openbf2.lamps.bounce 1` | Walls and ground throw back the light that they get, in their colour. A house without a light map is darker inside |
 
 With Direct3D 9 the lamps are those of the original game, and the light maps say the rest. Nothing of this reaches the server: it is only drawn.

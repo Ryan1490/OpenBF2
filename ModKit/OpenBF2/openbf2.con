@@ -83,6 +83,8 @@ rem with Direct3D 12 every lamp, flash and fire lights what is about it, as many
 openbf2.lamps.many 1
 rem with Direct3D 12 walls and ground throw back the light that they get, in their colour; a house without a light map is darker inside
 openbf2.lamps.bounce 1
+rem with lamps.many, metres that a shot lights when the flame of its weapon (an effect with muzz in its name, and not silenced) has no lamp of its own; 0: none
+openbf2.lamps.shots 6
 
 rem ---- Kits
 rem what may be exchanged in a kit that has no file in Menu/KitBuilder: 1 things of the same class of both armies, 2 of the same army, 3 of both

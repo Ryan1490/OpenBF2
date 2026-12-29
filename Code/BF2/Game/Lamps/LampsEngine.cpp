@@ -2,6 +2,7 @@
 #include "LampsEngine.h"
 
 #include "LevelFaces.h"
+#include "ShotLamps.h"
 #include "../Functions/FunctionEngine.h"
 #include "../../Core/EventManager.h"
 #include "../../RendMisc/LampViews.h"
@@ -21,7 +22,10 @@ public:
         if (category == static_cast<EventCategory>(5))
         {
             if (id == 13)                               // CEUnloadLevel
+            {
                 levelfaces::forget();
+                shotsGone();
+            }
             return;
         }
 #endif
@@ -39,6 +43,8 @@ public:
             if (ask.size == sizeof(LevelFacesAsk))
                 levelfaces::answer(ask);
         }
+        else if (id == kLampShotsEvent && data && static_cast<LampShotsAsk*>(data)->size == sizeof(LampShotsAsk))
+            shots(*static_cast<LampShotsAsk*>(data));
 #endif
     }
 } s_answers;
