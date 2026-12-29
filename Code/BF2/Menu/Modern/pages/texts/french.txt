@@ -550,7 +550,6 @@ command.nobody | Personne
 command.free | Le poste est libre.
 command.bot | Un bot tient le poste.
 command.player | Un joueur tient le poste.
-command.spot | un point de la carte
 command.apply | Demander le poste
 command.asks | Demandé…
 command.asked | Demande envoyée, réponse dans quelques secondes.
@@ -773,6 +772,8 @@ command.job.cover | Couvre #
 command.job.board | Monte dans #
 told.leader | son chef
 told.here | sa place
+told.near | un point près de #
+told.point | un point
 told.vehicle | un véhicule
 told.theirs | un véhicule ennemi
 command.asked | attend sa réponse

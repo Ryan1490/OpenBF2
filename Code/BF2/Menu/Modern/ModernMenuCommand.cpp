@@ -1586,8 +1586,7 @@ void CommandPage::fillSquads()
         if (squad.progress >= 0)
         {
             // Somewhere without a flag the server only has numbers for it.
-            const bool bare = !squad.place.empty() && squad.place.find_first_not_of("-0123456789/") == std::string::npos;
-            const std::string does = filled(m_text("command.job." + squad.job), "#", bare ? m_text("command.spot") : part(m_text, squad.place));
+            const std::string does = filled(m_text("command.job." + squad.job), "#", placeSaid(m_text, squad.place));
             one.told = joined(does, squad.progress == 0 && squad.seconds > 0 ? "~" + clock(squad.seconds) : std::string());
             one.tone = squad.progress == 2 ? 2 : squad.progress >= 3 ? 3 : 1;
             if (squad.progress >= 2)

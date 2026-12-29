@@ -920,7 +920,7 @@ Asked fromOrder(int side, int order, const Vec3& at, int leader = -1)
     }
     const int near = nearestObjective(at, 120.0f, side, -1);    // a place without a name is called after the flag beside it
     if (near >= 0)
-        asked.target = objectives()[near].name;
+        asked.target = "near_" + objectives()[near].name;
     return asked;
 }
 
