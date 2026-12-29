@@ -818,7 +818,8 @@ bool BfListBoxData::insertWideCell(int index, int row, std::wstring text,
 int BfListBoxData::measureText(System* system, std::wstring text, int column, int row, int* fontMode)
 {
 #if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
-    int characters[256];
+    // [CHOSEN, not recovered] docs/retail-fixes.md: List box rows are cut at 250 entries. Retail copies the text
+    // into an int[256] that nothing reads, and leaves at 250 for its sake. Only the width ends a row here.
     std::string narrow;
     std::wstring wide;
     float width = 0;
@@ -826,14 +827,14 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
     GlyphMetrics metrics; // retail ignores getGlyphMetrics failure; do not initialize
     while (true) {
         const int character = static_cast<unsigned short>(text.c_str()[index]);
-        characters[index] = character;
         if (!character) break;
         const int next = static_cast<unsigned short>(text.c_str()[index + 1]);
-        characters[index + 1] = next;
         if (character == 0xA7 && next >= '0' && next <= '3') {
             mode = next - '0'; index += 2;
         } else if (character == 0xA7 && (next == 'C' || next == 'c')) {
             index += 6;
+            // [CHOSEN, not recovered] A code that the end of the text cuts leads to its end, not past it.
+            if (static_cast<std::size_t>(index) > text.size()) index = static_cast<int>(text.size());
         } else {
             system->getGlyphMetrics(character, m_node->m_fonts[mode], &metrics);
             ++index;
@@ -854,7 +855,6 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
                                        + metrics.leftBearing + width);
 #endif
         }
-        if (index >= 250) break;
         float imageX = 0;
         if (static_cast<unsigned int>(column) < m_columns.size()) {
             ListBoxColumn* entry = m_columns[column];
@@ -878,7 +878,8 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
     return index;
 #else
 // [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
-    int characters[256];
+    // [CHOSEN, not recovered] docs/retail-fixes.md: List box rows are cut at 250 entries. Retail copies the text
+    // into an int[256] that nothing reads, and leaves at 250 for its sake. Only the width ends a row here.
     std::string narrow;
     std::wstring wide;
     float width = 0;
@@ -886,14 +887,14 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
     GlyphMetrics metrics; // retail ignores getGlyphMetrics failure; do not initialize
     while (true) {
         const int character = static_cast<unsigned short>(text.c_str()[index]);
-        characters[index] = character;
         if (!character) break;
         const int next = static_cast<unsigned short>(text.c_str()[index + 1]);
-        characters[index + 1] = next;
         if (character == 0xA7 && next >= '0' && next <= '3') {
             mode = next - '0'; index += 2;
         } else if (character == 0xA7 && (next == 'C' || next == 'c')) {
             index += 6;
+            // [CHOSEN, not recovered] A code that the end of the text cuts leads to its end, not past it.
+            if (static_cast<std::size_t>(index) > text.size()) index = static_cast<int>(text.size());
         } else {
             system->getGlyphMetrics(character, m_node->m_fonts[mode], &metrics);
             ++index;
@@ -901,7 +902,6 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
             // [CHOSEN, not recovered] Preserve x87 right/width/left additions before float store.
             width = bf2x87::glyphWidth(metrics.rightBearing, metrics.width, metrics.leftBearing, width);
         }
-        if (index >= 250) break;
         float imageX = 0;
         if (static_cast<unsigned int>(column) < m_columns.size()) {
             ListBoxColumn* entry = m_columns[column];
