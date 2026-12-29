@@ -4,6 +4,7 @@
 #include "../Kits/KitContentsEvent.h"      // [CHOSEN, not recovered] docs/kits.md
 #include "../Kits/KitEngine.h"
 #include "../Command/Flights.h"            // [CHOSEN, not recovered] docs/command-assets.md
+#include "../Command/Scans.h"
 #include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
 
 #include "../../IO/Network/NetworkManager.h"     // the three descriptor tables
@@ -560,7 +561,8 @@ void ServerConnection::updateGhostManager(float dt)
         centre.x = centre.y = centre.z = 0.0f;
 
         if (player->getIsCommander() &&
-            commanderToolsSatelliteScanActive(player->getTeam()))
+            commanderToolsSatelliteScanActive(player->getTeam()) &&
+            !command::scanMeasured(player->getTeam()))                      // [CHOSEN, not recovered] docs/command-assets.md: he gets whom its line has found
         {
             getRelevantEnemyObjects(centre, -1.0f);                      // Negative radius selects the whole map.
         }

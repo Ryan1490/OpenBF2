@@ -8,6 +8,7 @@
 #include "DropVehicles.h"
 #include "Flights.h"
 #include "Landings.h"
+#include "Scans.h"
 #include "Ships.h"
 #include "../Common/DataBlockManager.h"
 #include "../Common/IClientConnection.h"
@@ -604,6 +605,7 @@ State stateFor(world::IPlayer* player)
             state.downs.push_back(down);
         }
     tellFlights(*player, state);
+    tellScans(*player, state);
     tellLandings(*player, state);
     tellShips(*player, state);
     return state;
@@ -887,7 +889,7 @@ public:
         const AssetSheet& sheet = book().all()[asset];
         const bool flies = sheet.kind == KindRecon || sheet.kind == KindJam;
         choose(team, notches, sheet.follow > 0.0f && squad > 0 && squad < 10 ? squad : 0, heading, way);
-        const char* const why = asset < kAssets ? useOriginal(team, asset, at) : sheet.kind == KindReinforce ? openLanding(team, sheet, notches, at, squad)
+        const char* const why = asset < kAssets ? useOriginal(team, asset, at, notches, squad) : sheet.kind == KindReinforce ? openLanding(team, sheet, notches, at, squad)
                               : sheet.kind == KindAircraft ? sendShip(team, asset, sheet, notches, at, squads()->getCommander(team))
                               : flies ? takeOff(team, asset, sheet, notches, at, chosenSquad(team)) : begin(team, sheet, notches, at, squads()->getCommander(team));
         if (!why && asset >= kAssets)
@@ -896,12 +898,10 @@ public:
             bar(team, asset, kTurnsBack);       // nobody finds out where they are by asking for a landing here and there
         choose(team, std::vector<int>());       // it was for this one alone
         drops::wants(team, std::string());
-        if (!why && asset == AssetScan && squad > 0 && squad < 10)
-            scanFor(team, squad);
         return why;
     }
 
-    const char* useOriginal(int team, int asset, const Vec3& at)
+    const char* useOriginal(int team, int asset, const Vec3& at, const std::vector<int>& notches, int squad)
     {
         world::CommanderToolState* const tools = world::commanderToolsManager->getToolStateForTeam(team);
         Vec2 on;
@@ -913,11 +913,25 @@ public:
             const int commander = squads()->getCommander(team);
             // A player who hosts the game has no connection to be told by: for him it is -1, as from his own screen in retail.
             world::IPlayer* const who = playerOf(commander);
+            const AssetSheet& sheet = book().all()[AssetScan];
+            if (scanDiffers(sheet, notches))        // the server goes over the level itself: Scans.h
+            {
+                if (isPlayer(who) && !scanTellsHim(commander))
+                    return "dead";
+                if (!world::commanderToolsManager->startScan(team, scanTakes(sheet, notches)))
+                    return "cooldown";
+                beginScan(team, sheet, notches, at, squad > 0 && squad < 10 ? squad : 0);
+                return 0;
+            }
             if (isPlayer(who))
                 world::commanderToolsManager->handleSatelliteEvent(who == world::playerManager->getLocalHumanPlayer() ? -1 : commander);
             else
                 world::commanderToolsManager->startScan(team);
-            return tools->getScanActive() ? 0 : "cooldown";
+            if (!tools->getScanActive())
+                return "cooldown";
+            if (squad > 0 && squad < 10)
+                scanFor(team, squad);
+            return 0;
         }
         if (asset == AssetDrone)
         {
@@ -982,8 +996,13 @@ public:
         std::set<int> told;
         for (std::size_t i = 0; i < all.size(); ++i)
             told.insert(all[i].player);
+        std::vector<Sighting> found;            // by a line that the server itself has sent over the level
+        scanSees(team, found);
+        for (std::size_t i = 0; i < found.size(); ++i)
+            if (told.insert(found[i].player).second)
+                all.push_back(found[i]);
         Vec3 drone = {0.0f, 0.0f, 0.0f};
-        const bool sees = tools->getUAVActive(&drone) && !measured, scans = tools->getScanActive();
+        const bool sees = tools->getUAVActive(&drone) && !measured, scans = tools->getScanActive() && !scanMeasured(team);
         if (!sees && !scans)
             return;
         const std::list<world::IPlayer*>& enemies = world::playerManager->getPlayers(3 - team);
@@ -1326,12 +1345,12 @@ private:
             return "none";
         const AssetSheet& sheet = book().all()[asset];
         Vec3 at = {order.x, order.y, order.z};
-        if (order.follows > 0 && sheet.kind == KindReinforce)
+        if (order.follows > 0 && (sheet.kind == KindReinforce || sheet.kind == KindScan))        // for that squad
         {
             const ISquadInfo* const squad = squads()->getSquadInfo(team, order.follows);
             if (!squad || world::playerManager->getPlayersInSquad(team, order.follows).empty())
                 return "nobody";
-            if (!order.hasPlace)
+            if (!order.hasPlace && sheet.kind == KindReinforce)
                 return "place";
         }
         else if (order.follows > 0)
@@ -1345,6 +1364,8 @@ private:
         }
         else if (!order.hasPlace && asset != AssetScan)
             return "place";
+        if (asset == AssetScan && scanMisses(sheet, order.notches, order.hasPlace, order.follows))
+            return scanMisses(sheet, order.notches, order.hasPlace, order.follows);
         if (order.hasPlace && !(order.way.empty() ? isInside(at) : isOver(at.x, at.z)))
             return "place";
         if (!order.way.empty())
@@ -1588,6 +1609,7 @@ void follow()
     s_followed = time;
     followFalling(time);
     followFlights(time);
+    followScans(time);
     followLandings(time);
     followShips(time);
     lookAtPosts();

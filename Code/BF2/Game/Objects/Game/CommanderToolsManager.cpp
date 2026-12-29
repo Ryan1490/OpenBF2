@@ -512,12 +512,12 @@ void CommanderToolsManager::endUAV(int team)
 }
 
 // [CHOSEN, not recovered] docs/command-assets.md
-bool CommanderToolsManager::startScan(int team)
+bool CommanderToolsManager::startScan(int team, float takes)
 {
     if (static_cast<unsigned int>(team - 1) > 1u || !m_teamStates[team - 1].startScan())
         return false;
     CommanderToolState& state = m_teamStates[team - 1];
-    state.m_scanActiveTime = command::lasting(team, command::AssetScan, "duration", state.m_scanActiveTime);
+    state.m_scanActiveTime = takes > 0.0f ? takes : command::lasting(team, command::AssetScan, "duration", state.m_scanActiveTime);
     state.m_scanReloadTime = command::used(team, command::AssetScan, gameLogic->getSatelliteScanReloadTime(), state.m_scanActiveTime);
     return true;
 }

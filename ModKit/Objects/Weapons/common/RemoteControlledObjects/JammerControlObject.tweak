@@ -3,18 +3,20 @@ ObjectTemplate.asset.name command.asset.jammer
 ObjectTemplate.asset.hint command.jammer.hint
 ObjectTemplate.asset.post RCUav
 ObjectTemplate.asset.group uav
-rem its circle on the maps, for its side and for the enemy: beam, lost, snow, waves, glitch, dead, rings or a picture like images/my_jam.png
+rem its circle on the maps has a colour for each thing that it does: violet, orange, green. Another look or another colour, for its side and then for the enemy:
+rem beam, lost, snow, waves, glitch, dead, rings or a picture like images/my_jam.png
 rem whatever the look: where the enemy is blind his maps have a hole, and its own side sees all that goes on there
-ObjectTemplate.asset.look beam lost
-ObjectTemplate.asset.lookColor #b28cff #ff5048
+rem ObjectTemplate.asset.look beam lost
+rem ObjectTemplate.asset.lookColor #b28cff #ff5048
 ObjectTemplate.asset.reloadTime 60
 ObjectTemplate.asset.first 60
 ObjectTemplate.asset.follow 1.5
-rem what it does: blind (their maps and cameras), shield (their missiles find nothing there), decoys (men who are not there), both (the first two)
+rem what it does, one thing at a time: blind (their maps and cameras), shield (their missiles find nothing there, and lose it on their way), decoys (men who
+rem are not there). The first two at once: take the rem away
 ObjectTemplate.asset.choice effect blind x1
-ObjectTemplate.asset.choice effect shield x1
-ObjectTemplate.asset.choice effect decoys x1.3
-ObjectTemplate.asset.choice effect both x1.6
+ObjectTemplate.asset.choice effect shield x1.2
+ObjectTemplate.asset.choice effect decoys x0.8
+rem ObjectTemplate.asset.choice effect both x1.6
 ObjectTemplate.asset.start effect blind
 ObjectTemplate.asset.radius 100
 ObjectTemplate.asset.range radius 40 250 10 x0.6 x2.6

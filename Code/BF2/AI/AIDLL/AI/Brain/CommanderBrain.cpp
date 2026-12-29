@@ -2190,8 +2190,11 @@ void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<K
     if (tuning().Command_scan >= 0.0f && isReady(side.number, command::AssetScan) && time - side.lastUse[command::AssetScan] > tuning().Command_scan)
     {
         const Vec3 nowhere = {0.0f, 0.0f, 0.0f};
-        std::snprintf(why, sizeof(why), "%d enemies known now", static_cast<int>(enemies.size()));
-        use(side, command::AssetScan, nowhere, why, time);
+        int people = 0;                         // what he alone sees is of no use to the players on his side
+        for (const Squad& squad : squads)
+            people += squad.humans;
+        std::snprintf(why, sizeof(why), "%d enemies known now, %d players in his squads", static_cast<int>(enemies.size()), people);
+        use(side, command::AssetScan, nowhere, why, time, people ? worded(desk()->assets()[command::AssetScan], "share", "team") : std::vector<int>());
     }
 }
 

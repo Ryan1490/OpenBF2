@@ -138,7 +138,7 @@ void collect(const Feed& feed, double now, std::vector<Mark>& out)
             const Sample& s = entry.second;
             const double until = s.expiry();
             if (until > now)
-                out.push_back({s.position, s.key, s.kind, slot, s.time, now, until, s.tone, {}, false, s.heading, s.facing, s.echo, s.mission});
+                out.push_back({s.position, s.key, s.plain ? Infantry : s.kind, slot, s.time, now, until, s.tone, {}, false, s.heading, s.facing, s.echo, s.mission});
         }
     };
     for (std::size_t i = 0; i < feed.channels.size(); ++i)
