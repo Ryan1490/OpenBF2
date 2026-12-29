@@ -12,6 +12,7 @@
 
 #include "../IObject.h"
 #include "../IObjectTemplate.h"
+#include "GenericProjectileTemplate.h"
 #include "../../Functions/FunctionEngine.h"
 #include "../../Functions/ModLog.h"
 #include "../../Effects/EffectVeils.h"
@@ -19,6 +20,7 @@
 #include "../IPlayer.h"
 #include "../IPlayerControlObjectTemplate.h"
 #include "../../../Scene/Object/ObjectManager.h"
+#include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../../Scene/Object/PlayerManager.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../Weather/WeatherEngine.h"
@@ -53,9 +55,12 @@ struct Room
     float             walls, took;      // milliseconds: of the game, for the walls, and beside it
     bool              told;
     Volume            volume;
+    std::vector<Stood> stood;           // what is around it
+    std::shared_ptr<Room> before;       // one that was made because some of that has changed: the one until then, for as long as the work takes,
+    float             held;             // and how far its front had come
     std::future<void> work;
 
-    Room() : faces(0), walls(0.0f), took(0.0f), told(false) {}
+    Room() : faces(0), walls(0.0f), took(0.0f), told(false), held(-1.0f) {}
     bool ready() const { return !work.valid() || work.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }
 };
 
@@ -77,8 +82,12 @@ struct Cloud
     double   launched;
     double   still;                 // when it was seen to move for the last time
     double   began;                 // when smoke began to fill the room; below 0: not yet
+    float    ahead;                 // seconds that it had been out by then: somebody who comes later is told of it
     unsigned number;
-    std::shared_ptr<Room> room;
+    unsigned of;                    // the template of its round, 0: of none
+    std::shared_ptr<Room> room, next;           // `next`: in the making
+    double   renewed, looked;       // when `room` took the place of another one, and when it was last seen whether it has to
+    int      renewals;
     std::vector<Opened>   holes;
     // As it is at the moment `known` of the world: bots ask some thousand times a second.
     double                known;
@@ -102,7 +111,11 @@ Cloud cloudOf(IObject* projectile, const Vec3& at, const Settings& settings)
     cloud.settings = settings;
     cloud.launched = cloud.still = WorldPref::getWorldTime();
     cloud.began = -1.0;
+    cloud.ahead = 0.0f;
     cloud.number = ++s_number;
+    cloud.of = 0;
+    cloud.renewed = cloud.looked = 0.0;
+    cloud.renewals = 0;
     cloud.known = -1.0;
     cloud.low = cloud.high = at;
     return cloud;
@@ -113,7 +126,7 @@ bool gone(const Cloud& cloud, double now)
 {
     if (now < cloud.launched)
         return true;
-    const double since = cloud.began >= 0.0 ? cloud.began - cloud.settings.startDelay : cloud.launched;
+    const double since = cloud.began >= 0.0 ? cloud.began - cloud.settings.startDelay - cloud.ahead : cloud.launched;
     return now - since >= cloud.settings.lifetime();
 }
 
@@ -121,6 +134,8 @@ bool gone(const Cloud& cloud, double now)
 
 const float kRest = 0.25f;          // seconds without moving, and it lies where it will stay
 const float kLatest = 2.5f;         // it comes out by then, wherever it is
+const float kStreams = 7.0f;        // seconds until it has gone through a wall that is not there any more
+const int   kRenewals = 4;          // so often it goes by what has changed around it
 
 // openbf2.smoke.log 2: what the smoke has around it, to look at it outside of the game. Seven numbers of its making, then three corners to a face, all of them four bytes.
 void keep(const Cloud& cloud, const Room& room)
@@ -141,28 +156,32 @@ void keep(const Cloud& cloud, const Room& room)
     std::fclose(file);
 }
 
-void begin(Cloud& cloud, double now)
+void work(const Cloud& cloud, const std::shared_ptr<Room>& room)
 {
-    cloud.began = now;
-    const std::shared_ptr<Room> room = std::make_shared<Room>();
-    room->making.from = cloud.at;
-    room->making.cubic = cloud.settings.cubic();
-    room->making.heat = cloud.settings.heat;
-    const Vec3 wind = weather::windNow();
-    room->making.windX = wind.x;
-    room->making.windZ = wind.z;
     const Clock::time_point begun = Clock::now();
-    wallsAbout(cloud.at, room->corners);
+    wallsAbout(cloud.at, room->corners, room->stood);
     room->faces = room->corners.size() / 3;
     room->walls = std::chrono::duration<float, std::milli>(Clock::now() - begun).count();
     if (s_log > 1) keep(cloud, *room);
     Room* const its = room.get();   // the cloud keeps it, and waits for it before it goes
     room->work = std::async(std::launch::async, [its] {
         const Clock::time_point start = Clock::now();
-        its->volume.make(its->making, its->corners);
+        its->volume.make(its->making, its->corners, its->before ? &its->before->volume : 0, its->held);
         std::vector<Vec3>().swap(its->corners);
         its->took = std::chrono::duration<float, std::milli>(Clock::now() - start).count();
     });
+}
+
+void begin(Cloud& cloud, double now, const Vec3& wind)
+{
+    cloud.began = cloud.looked = now;
+    const std::shared_ptr<Room> room = std::make_shared<Room>();
+    room->making.from = cloud.at;
+    room->making.cubic = cloud.settings.cubic();
+    room->making.heat = cloud.settings.heat;
+    room->making.windX = wind.x;
+    room->making.windZ = wind.z;
+    work(cloud, room);
     cloud.room = room;
 }
 
@@ -178,7 +197,7 @@ void look(Cloud& cloud, double now)
     if (cloud.began >= 0.0 || !fillsRooms() || now - cloud.launched < cloud.settings.startDelay)
         return;
     if (!cloud.projectile || now - cloud.still >= kRest || now - cloud.launched >= cloud.settings.startDelay + kLatest)
-        begin(cloud, now);
+        begin(cloud, now, weather::windNow());
 }
 
 bool fills(const Cloud& cloud) { return cloud.room && cloud.room->ready() && cloud.room->volume.made(); }
@@ -243,6 +262,41 @@ void tell(const Cloud& cloud)
     room.told = true;
 }
 
+Moment momentOf(const Cloud& cloud, double now, std::vector<Hole>& holes);
+
+// A wall that has been blown down lets it out, and where a vehicle stood it closes.
+void renew(Cloud& cloud, double now)
+{
+    if (cloud.next)
+    {
+        if (!cloud.next->ready())
+            return;
+        cloud.next->before.reset();
+        if (cloud.next->volume.made())
+        {
+            cloud.room = cloud.next;
+            cloud.renewed = now;
+            cloud.number = ++s_number;                  // the renderer has the cells by it
+            cloud.known = -1.0;
+        }
+        cloud.next.reset();
+        return;
+    }
+    if (cloud.settings.dust || cloud.renewals >= kRenewals || !fills(cloud) || (now >= cloud.looked && now - cloud.looked < 0.5))
+        return;
+    cloud.looked = now;
+    if (!haveChanged(cloud.room->stood))
+        return;
+    ++cloud.renewals;
+    std::vector<Hole> holes;
+    const std::shared_ptr<Room> room = std::make_shared<Room>();
+    room->making = cloud.room->making;
+    room->held = (std::max)(momentOf(cloud, now, holes).front, 0.0f);
+    room->before = cloud.room;
+    work(cloud, room);
+    cloud.next = room;
+}
+
 // Those that are gone leave, and those that are there go on.
 void tick()
 {
@@ -255,7 +309,11 @@ void tick()
             all.erase(all.begin() + i);
         else
             look(all[i++], now);
-    if (fillsRooms()) wash(now);
+    if (fillsRooms())
+    {
+        wash(now);
+        for (Cloud& cloud : all) renew(cloud, now);
+    }
     if (s_log)
         for (const Cloud& cloud : all)
             if (fills(cloud) && !cloud.room->told) tell(cloud);
@@ -266,8 +324,15 @@ Moment momentOf(const Cloud& cloud, double now, std::vector<Hole>& holes)
 {
     const Settings& s = cloud.settings;
     Moment          moment;
-    const float     out = static_cast<float>(now - cloud.began), share = s.growTime > 0.0f ? (std::min)(out / s.growTime, 1.0f) : 1.0f;
-    moment.front = cloud.room->volume.frontAt(share * std::sqrt(share));        // the ball of before grew by the root of the time
+    const float     out = static_cast<float>(now - cloud.began) + cloud.ahead, share = s.growTime > 0.0f ? (std::min)(out / s.growTime, 1.0f) : 1.0f;
+    const Volume&   volume = cloud.room->volume;
+    if (cloud.room->held >= 0.0f)                       // it goes on from where it was, fast at first
+    {
+        const float since = (std::min)(static_cast<float>(now - cloud.renewed) / kStreams, 1.0f), had = volume.amountAt(cloud.room->held);
+        moment.front = volume.frontWith(had + (volume.amount() - had) * since * (2.0f - since));
+    }
+    else
+        moment.front = volume.frontAt(share * std::sqrt(share));                // the ball of before grew by the root of the time
     const float thinning = out - s.duration;
     moment.thick = s.density;
     moment.lasts = thinning <= 0.0f ? 1.0f : thinning < s.fadeTime ? 1.0f - thinning / s.fadeTime : 0.0f;
@@ -429,7 +494,7 @@ void viewsNow()
         view.clear = cloud.settings.clear;
         for (int i = 0; i < 3; ++i) view.colour[i] = cloud.settings.colour[i];
         view.ground = cloud.settings.ground;
-        view.age = static_cast<float>(now - cloud.began);
+        view.age = static_cast<float>(now - cloud.began) + cloud.ahead;
         Vec3 low, high;
         volume.box(moment.front + kBeyond, low, high);
         view.from[0] = volume.from().x; view.from[1] = volume.from().y; view.from[2] = volume.from().z;
@@ -499,10 +564,100 @@ void watch(bool on) { s_watch = on; }
 void follow(IObject* projectile, const Settings& settings)
 {
     leave(projectile, 0);
-    clouds().push_back(cloudOf(projectile, projectile->getAbsolutePosition(), settings));
+    const Vec3&    at = projectile->getAbsolutePosition();
+    const unsigned of = projectile->getTemplate() ? projectile->getTemplate()->getId() : 0u;
+    for (Cloud& cloud : clouds())                       // the server has told of it already, to somebody who has just come
+        if (cloud.ahead > 0.0f && cloud.of == of && !cloud.projectile)
+        {
+            const float x = at.x - cloud.at.x, y = at.y - cloud.at.y, z = at.z - cloud.at.z;
+            if (x * x + y * y + z * z > 2.25f)
+                continue;
+            cloud.projectile = projectile;
+            return;
+        }
+    clouds().push_back(cloudOf(projectile, at, settings));
+    clouds().back().of = of;
 }
 
-void burst(const Vec3& at, const Settings& settings) { clouds().push_back(cloudOf(0, at, settings)); }
+void burst(const Vec3& at, const Settings& settings, unsigned of)
+{
+    clouds().push_back(cloudOf(0, at, settings));
+    clouds().back().of = of;
+}
+
+// ---- for somebody who comes later: smoke whose round is gone, or lay there before he came
+
+unsigned nameSum(const std::string& name)
+{
+    unsigned sum = 2166136261u;
+    for (const char c : name) sum = (sum ^ static_cast<unsigned char>(c >= 'A' && c <= 'Z' ? c + 32 : c)) * 16777619u;
+    return sum;
+}
+
+void tellPeer(int connection)
+{
+    if (!fillsRooms() || !objectTemplateManager)
+        return;
+    const double now = WorldPref::getWorldTime();
+    for (const Cloud& cloud : clouds())
+    {
+        const float out = static_cast<float>(now - cloud.began) + cloud.ahead;
+        const IObjectTemplate* const made = cloud.of ? objectTemplateManager->getTemplate(cloud.of) : 0;
+        if (!cloud.room || cloud.settings.dust || !made || cloud.settings.lifetime() - cloud.settings.startDelay - out < 2.0f)
+            continue;
+        openbf2_channel::RoomSmokeMessage message = openbf2_channel::RoomSmokeMessage();
+        message.version = openbf2_channel::kRoomSmokeVersion;
+        message.gas = cloud.settings.gas ? 1 : 0;
+        message.round = cloud.of;
+        message.name = nameSum(made->getName());
+        message.at[0] = cloud.at.x; message.at[1] = cloud.at.y; message.at[2] = cloud.at.z;
+        message.out = out;
+        message.wind[0] = cloud.room->making.windX;
+        message.wind[1] = cloud.room->making.windZ;
+        openbf2_channel::serverSendRoomSmoke(connection, message);
+    }
+}
+
+void told(const openbf2_channel::RoomSmokeMessage& message)
+{
+    if (message.version != openbf2_channel::kRoomSmokeVersion || !fillsRooms() || !objectTemplateManager || (gameLogic && gameLogic->isServer()))
+        return;
+    IObjectTemplate* const made = objectTemplateManager->getTemplate(message.round);
+    if (!made || made->getClassID() != CID_GenericProjectileTemplate || nameSum(made->getName()) != message.name || !(message.out >= 0.0f && message.out < 600.0f)
+        || !(std::fabs(message.at[0]) < 1.0e5f && std::fabs(message.at[1]) < 1.0e5f && std::fabs(message.at[2]) < 1.0e5f) || !(std::fabs(message.wind[0]) + std::fabs(message.wind[1]) < 400.0f))
+        return;
+    Settings settings = static_cast<const GenericProjectileTemplate*>(made)->smoke;
+    if (!settings.used())
+        return;
+    settings.gas = message.gas != 0;
+    const Vec3 at = { message.at[0], message.at[1], message.at[2] }, wind = { message.wind[0], 0.0f, message.wind[1] };
+    for (const Cloud& cloud : clouds())
+    {
+        const float x = at.x - cloud.at.x, y = at.y - cloud.at.y, z = at.z - cloud.at.z;
+        if (cloud.of == message.round && x * x + y * y + z * z < 0.25f && cloud.ahead > 0.0f)
+            return;                                     // he asked twice
+    }
+    const double now = WorldPref::getWorldTime();
+    // Its round may lie there still, and have begun to smoke for him as if it had just been thrown.
+    for (std::size_t i = 0; i < clouds().size(); ++i)
+    {
+        Cloud& cloud = clouds()[i];
+        const float x = at.x - cloud.at.x, y = at.y - cloud.at.y, z = at.z - cloud.at.z;
+        if (cloud.of != message.round || x * x + y * y + z * z > 2.25f)
+            continue;
+        IObject* const projectile = cloud.projectile;
+        cloud = cloudOf(projectile, at, settings);
+        cloud.of = message.round;
+        cloud.ahead = (std::max)(message.out, 0.01f);
+        begin(cloud, now, wind);
+        return;
+    }
+    Cloud cloud = cloudOf(0, at, settings);
+    cloud.of = message.round;
+    cloud.ahead = (std::max)(message.out, 0.01f);
+    clouds().push_back(cloud);
+    begin(clouds().back(), now, wind);
+}
 
 bool dust(const Vec3& at, const Settings& settings)
 {

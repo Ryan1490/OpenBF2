@@ -19,6 +19,7 @@ const unsigned short kNone = 0xFFFF;
 const float kSkyMetres = 2.5f;                                  // into a building, and a third of the sky is left
 const int kInTheOpen = 2, kInRoom = 5;                          // smoke gathers in a room: so much of it is in a cell, and that less is left to come out of the windows
 const int kCeiling = 16;                                        // cells up to the ceiling of a room, and not of a hangar
+const float kMore = 0.6f;                                       // of all of it: what streams through a wall that has fallen
 
 inline int at(int x, int y, int z) { return x + y * kStepY + z * kStepZ; }
 
@@ -289,7 +290,7 @@ float smooth(float from, float to, float value)
 
 } // namespace
 
-void Volume::make(const Making& making, const std::vector<Vec3>& corners)
+void Volume::make(const Making& making, const std::vector<Vec3>& corners, const Volume* before, float held)
 {
     // On a grid of the world, so that two computers that have it a finger's breadth apart nearly always take the same cells.
     m_low.x = (std::floor(making.from.x / kCell) - kAcross / 2) * kCell;
@@ -303,13 +304,20 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     m_spans.assign(256, none);
     m_reach = 0.0f;
     m_full = 1.0f;
-    const unsigned wanted = static_cast<unsigned>(kInTheOpen * (std::max)(making.cubic, 1.0f) / (kCell * kCell * kCell));
+    if (before && (!before->made() || before->m_low.x != m_low.x || before->m_low.y != m_low.y || before->m_low.z != m_low.z)) before = 0;
+    const float    all = kInTheOpen * (std::max)(making.cubic, 1.0f) / (kCell * kCell * kCell);
+    const unsigned wanted = static_cast<unsigned>(before ? before->amountAt(held) + kMore * all : all);
 
     const Walls             walls(m_low, corners);
     const int               first = firstCell(m_low, making.from, corners);
     Making                  blown = making;                     // no wind blows under a roof
     for (int over = first; over / kStepY % kHigh < kHigh - 1; over += kStepY)
         if (!walls.open(over, 1)) blown.windX = blown.windZ = 0.0f;
+    if (before)
+    {
+        blown.windX = before->m_windX;
+        blown.windZ = before->m_windZ;
+    }
     m_windX = blown.windX;
     m_windZ = blown.windZ;
     const std::vector<Step> steps = stepsOf(blown);
@@ -317,10 +325,39 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     for (const Step& step : steps) longest = (std::max)(longest, (std::max)(step.units, step.adrift));
     std::vector<unsigned short>    ways(kCells, kNone);
     std::vector<std::vector<int> > ring(longest + 1);           // the cells that are so far away, from the way that is being looked at on
-    ways[first] = 0;
-    ring[0].push_back(first);
     const float metres = kCell / kUnits;                        // of one unit
-    unsigned    found = 0, waiting = 1, last = 0;
+    unsigned    found = 0, waiting = 0, last = 0;
+    // Those that it had before: all that are out go on together from where the front is, the others when it is their turn.
+    const unsigned             front = before ? static_cast<unsigned>((std::max)(held, 0.0f) / metres + 0.5f) : 0u;
+    std::vector<unsigned char> had;                             // the byte of each, and one more; 0: none
+    std::vector<std::pair<unsigned, int> > later;               // way, cell
+    if (before)
+    {
+        had.assign(kCells, 0);
+        for (int cell = 0; cell < kCells; ++cell)
+        {
+            const unsigned char* const texel = &before->m_texels[cell * kBytes];
+            if (!texel[1])
+                continue;
+            const unsigned way = static_cast<unsigned>(texel[0] * kWayStep / metres + 0.5f);
+            had[cell] = static_cast<unsigned char>((std::min)(texel[0] + 1, 255));
+            ways[cell] = static_cast<unsigned short>((std::max)(way, front));
+            if (way <= front)
+            {
+                ring[front % ring.size()].push_back(cell);
+                ++waiting;
+            }
+            else
+                later.push_back(std::make_pair(way, cell));
+        }
+        std::sort(later.begin(), later.end(), [](const std::pair<unsigned, int>& a, const std::pair<unsigned, int>& b) { return a.first > b.first; });
+    }
+    if (!waiting)
+    {
+        ways[first] = static_cast<unsigned short>(front);
+        ring[front % ring.size()].push_back(first);
+        waiting = 1;
+    }
     bool        open = false;                                   // it does get out
     std::vector<int>           reached;
     std::vector<unsigned char> takes(kCells, static_cast<unsigned char>(kInTheOpen));
@@ -331,9 +368,10 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
                 above = walls.open(at(x, y, z), 1) ? above + 1 : 0;
                 if (above < kCeiling) takes[at(x, y, z)] = static_cast<unsigned char>(kInRoom);
             }
-    for (unsigned way = 0; waiting; ++way)
+    for (unsigned way = front; waiting || !later.empty(); ++way)
     {
         std::vector<int>& now = ring[way % ring.size()];
+        for (; !later.empty() && later.back().first <= way; later.pop_back(), ++waiting) now.push_back(later.back().second);
         for (std::size_t i = 0; i < now.size(); ++i)            // a step takes one unit at least, so nothing is added to this one
         {
             const int cell = now[i];
@@ -376,13 +414,15 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     {
         const int here[3] = { cell % kAcross, cell / kStepY % kHigh, cell / kStepZ };
         int       way = ways[cell];
-        if (!making.room)
+        // One that has not got nearer keeps its place in the outline.
+        const bool kept = before && had[cell] && way >= static_cast<int>((had[cell] - 1) * kWayStep / metres + 0.5f);
+        if (!making.room && !kept)
         {
             // None at the source, all of them three metres from it.
             const int of[3] = { corner[0] + here[0], corner[1] + here[1], corner[2] + here[2] };
-            way = (std::max)(way - heaps.at(of) * (std::min)(way, 120) / 120, 0);
+            way = (std::max)(way - heaps.at(of) * (std::min)(way, 120) / 120, before ? static_cast<int>(front) + 4 : 0);
         }
-        const unsigned byte = (std::min)(static_cast<unsigned>(way * metres / kWayStep + 0.5f), 254u);
+        const unsigned byte = kept ? had[cell] - 1u : (std::min)(static_cast<unsigned>(way * metres / kWayStep + 0.5f), 254u);
         if (!open) known = (std::max)(known, (byte + 1) * kWayStep);
         m_texels[cell * kBytes] = static_cast<unsigned char>(byte);
         m_texels[cell * kBytes + 1] = 255;
@@ -412,6 +452,7 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     m_reach = (m_amounts.size() - 1) * kWayStep;
     if (!open && m_amounts.back() < wanted)                     // a room that it does not get out of
         m_full = (std::min)(static_cast<float>(wanted) / (std::max)(kInTheOpen * static_cast<unsigned>(reached.size()), 1u), 2.0f);
+    if (before) m_full = (std::max)(m_full, before->m_full);    // it does not thin out from one moment to the next
     if (making.room)
         for (int i = 0; i < kCells; ++i) m_texels[i * kBytes + 2] = walls.shut(i);
     // The sky: all of it where nothing is above, and from there on through doors and windows, less with each cell.
@@ -548,6 +589,17 @@ float Volume::frontAt(float share) const
     const float before = m_amounts[after - 1], with = m_amounts[after];
     return (after - 1 + (with > before ? (wanted - before) / (with - before) : 1.0f)) * kWayStep;
 }
+
+float Volume::amountAt(float front) const
+{
+    if (m_amounts.size() < 2 || !(front > 0.0f))
+        return 0.0f;
+    const float       at = (std::min)(front / kWayStep, static_cast<float>(m_amounts.size() - 1));
+    const std::size_t below = static_cast<std::size_t>(at), above = (std::min)(below + 1, m_amounts.size() - 1);
+    return m_amounts[below] + (m_amounts[above] - m_amounts[below]) * (at - below);
+}
+
+float Volume::frontWith(float amount) const { return m_amounts.size() < 2 ? 0.0f : frontAt(amount / (std::max)(m_amounts.back(), 1.0f)); }
 
 void Volume::box(float way, Vec3& low, Vec3& high) const
 {

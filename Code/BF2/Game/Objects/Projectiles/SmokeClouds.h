@@ -7,6 +7,7 @@
 
 namespace dice {
 namespace hfe {
+namespace openbf2_channel { struct RoomSmokeMessage; }
 
 namespace world {
 
@@ -19,7 +20,10 @@ void follow(IObject* projectile, const Settings& settings);
 // The projectile is gone; its cloud stays where it was. `at` is null when the object is being deleted.
 void leave(const IObject* projectile, const Vec3* at);
 // A shell landed: a cloud of its own, there.
-void burst(const Vec3& at, const Settings& settings);
+void burst(const Vec3& at, const Settings& settings, unsigned of = 0);         // `of`: the template of the round, if there was one
+// The server tells somebody who has just come of the smoke that is there, and his game makes it: as old as it is by then.
+void tellPeer(int connection);
+void told(const openbf2_channel::RoomSmokeMessage& message);
 // An explosion throws up dust there (fx.cloud). False: enough of it hangs about already, or it is out of sight here; then its particles do what they can.
 bool dust(const Vec3& at, const Settings& settings);
 // What is left to see of one point from the other, through all the smoke between them and what explosions have thrown up. The one sum that everybody asks: bots, names, what locks on.

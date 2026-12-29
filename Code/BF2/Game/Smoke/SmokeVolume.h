@@ -76,7 +76,9 @@ public:
     Volume() : m_low(), m_from(), m_reach(0.0f), m_full(1.0f), m_windX(0.0f), m_windZ(0.0f) {}
 
     // `corners`: three to a face, in the world, of whatever stops smoke, seen from either side. Their order makes no difference.
-    void make(const Making& making, const std::vector<Vec3>& corners);
+    // `before`: the volume that it has been until now, of the same source, with its front at `held` metres. What is out stays as it is, and goes on from there: a wall that has gone since lets it
+    // through, and where a vehicle stood it closes. There is more of it then: what streams out has not left the room empty.
+    void make(const Making& making, const std::vector<Vec3>& corners, const Volume* before = 0, float held = 0.0f);
     bool made() const { return !m_texels.empty(); }
 
     // Four bytes to a cell, x first, then height, then z: its way from the source in kWayStep, 255 where nobody knows; 255 where smoke gets to, 0 where it does not; how much of the sky it has, 255 in the open and
@@ -90,6 +92,10 @@ public:
     float windZ() const { return m_windZ; }
     // Metres of way that `share` of it (0 to 1) takes.
     float frontAt(float share) const;
+    // Of one that has a volume before it: how much is out with the front there, how much there is at all, and where the front is with so much.
+    float amountAt(float front) const;
+    float amount() const { return m_amounts.empty() ? 0.0f : m_amounts.back(); }
+    float frontWith(float amount) const;
     // The corners of what lies within `way` metres of way, whole cells.
     void box(float way, Vec3& low, Vec3& high) const;
 
