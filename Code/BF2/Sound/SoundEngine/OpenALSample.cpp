@@ -1031,8 +1031,8 @@ void OpenALSample::update(int steps)
         m_eax.lDirectHF -= (std::int32_t) (3400.0f * dull);
     // As from far away: what comes straight from it is weak and without its highs, and what the place throws back is what he hears (applyDistanceAndCone, updateListener).
     const float away = heard * soundmix::value(soundmix::HearingFar);
-    m_eax.lDirect = -(std::int32_t) (1300.0f * away);
-    m_eax.lDirectHF -= (std::int32_t) (2200.0f * away);
+    m_eax.lDirect = -(std::int32_t) (1800.0f * away);
+    m_eax.lDirectHF -= (std::int32_t) (2600.0f * away);
     float tinnitus = t->getGlobalEffectLevel() * g_soundEngineInstance->m_tinnitusLevel;
     if (g_eaxAvailable && (is3D() || 0.0f != g_soundProperties->get(SoundProperties::Use2dOcclusion)))
         setOcclusion(tinnitus);
