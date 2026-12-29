@@ -26,8 +26,11 @@ struct Mark
     // Derived only from consecutive authorized samples of this channel.
     Point velocity = {};
     bool movingSample = false;
-    float heading = noHeading; // where he looks, radians: what a mission follows
-    double echoed = -1.; // of a merged one: when an antenna had him last, -1 for none
+    float heading = noHeading; // radians from north, clockwise: radarDirection
+    bool facing = false;       // that is where he looks, and not where he goes
+    bool echo = false;         // an antenna has him, and not only a mission
+    bool mission = false;      // on the server alone: one has him, and he is told of more often
+    int tells() const { return heading == noHeading ? 0 : facing ? 2 : 1; }
 };
 struct Display
 {
@@ -65,23 +68,22 @@ struct Display
         }
         return best;
     }
-    // The later one says where he is. Where he looks only a mission knows, and that stays his whoever has measured him last.
+    // The later one says where he is. Where he looks counts more than where he goes, and that more than nothing, whoever has measured him last.
     static void merge(std::vector<Mark>& out, const Mark& mark)
     {
-        const double echoed = mark.heading == noHeading ? mark.measured : -1.;
         for (Mark& old : out)
             if (old.key == mark.key)
             {
-                const bool later = old.measured < mark.measured;
-                const float looks = old.heading == noHeading || (later && mark.heading != noHeading) ? mark.heading : old.heading;
-                const double heard = (std::max)(old.echoed, echoed);
+                const Mark was = old;
+                const bool later = was.measured < mark.measured;
+                const Mark& points = mark.tells() > was.tells() || (mark.tells() == was.tells() && later) ? mark : was;
                 if (later) old = mark;
-                old.heading = looks;
-                old.echoed = heard;
+                old.heading = points.heading;
+                old.facing = points.facing;
+                old.echo = was.echo || mark.echo;
                 return;
             }
         out.push_back(mark);
-        out.back().echoed = echoed;
     }
     void subset(int slot, bool all, const std::string& contacts, std::vector<Mark>& out) const
     {

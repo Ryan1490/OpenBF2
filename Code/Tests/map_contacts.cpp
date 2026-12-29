@@ -150,6 +150,7 @@ int main()
     Show plain;
     Told dot = man(3, 10.0, 10.0, 30.0);
     dot.looks = false;
+    dot.echo = true;
     double least = 1.0;
     for (int i = 0; i < 40; ++i)
     {
@@ -185,93 +186,100 @@ int main()
     plain.shown(48.2, all);
     check(of(all, 3) && of(all, 3)->alpha >= 1.0, "the next turn finds it again");
 
-    // A radar does not know where a man looks. Two of its turns tell where he goes, and his mark points there, as on the map of the original game.
-    Show goes;
-    Told walker = man(4, 0.0, 0.0, 50.0);
-    walker.looks = false;
-    goes.tell(std::vector<Told>(1, walker), std::vector<Beam>(), 50.0, 0.0);
-    goes.shown(50.0, all);
-    check(of(all, 4) && !of(all, 4)->looks, "found once, nobody knows where he goes");
-    walker.x = 0.5;
-    walker.measured = 51.0;
-    goes.tell(std::vector<Told>(1, walker), std::vector<Beam>(), 51.0, 0.0);
-    goes.shown(51.0, all);
-    check(of(all, 4) && !of(all, 4)->looks, "half a metre is nothing: the places come in quarters of one");
-    walker.x = 0.0;
-    walker.z = 5.0;
-    walker.measured = 52.0;
-    goes.tell(std::vector<Told>(1, walker), std::vector<Beam>(), 52.0, 0.0);
-    goes.shown(52.0, all);
-    check(of(all, 4) && of(all, 4)->looks && std::fabs(std::remainder(of(all, 4)->turn, 360.0)) < 6.0, "he goes to the north");
-    walker.x = 5.0;
-    walker.measured = 53.0;
-    goes.tell(std::vector<Told>(1, walker), std::vector<Beam>(), 53.0, 0.0);
-    goes.shown(53.0, all);
-    check(of(all, 4) && near(of(all, 4)->turn, 90.0, 1.0), "then to the east");
-    walker.measured = 56.0;
-    goes.tell(std::vector<Told>(1, walker), std::vector<Beam>(), 56.0, 0.0);
-    goes.shown(56.0, all);
-    check(of(all, 4) && of(all, 4)->looks && near(of(all, 4)->turn, 90.0, 1.0) && of(all, 4)->alpha >= 1.0, "who stops keeps his arrow");
-
-    // A drone and a radar have the same man. The drone says where he looks, though he goes elsewhere; and he does not go away between two turns of its beam.
+    // A drone and a radar have the same man: he does not go away between two turns of the beam, and points to where the server says.
     Show both;
     least = 1.0;
     bool points_ = true;
     for (int i = 0; i <= 60; ++i)
     {
         const double now = 60.0 + 0.1 * i;
-        Told him = man(5, 100.0 + 0.4 * i, 0.0, 60.0 + 1.5708 * std::floor(0.1 * i / 1.5708), 200.0);
-        him.echoed = 60.0 + 1.0 * std::floor(0.1 * i);
+        Told him = man(5, 100.0 + 0.4 * i, 0.0, 60.0 + 1.0 * std::floor(0.1 * i), 200.0);
+        him.echo = true;
         both.tell(std::vector<Told>(1, him), std::vector<Beam>(1, turning(60.0)), now, 0.12);
         both.shown(now + 0.01, all);
         least = std::min(least, of(all, 5) ? of(all, 5)->alpha : 0.0);
         points_ = points_ && of(all, 5) && of(all, 5)->looks && near(of(all, 5)->turn, 200.0, 0.5);
     }
-    check(least >= 0.9, "a radar has him too: he stays there");
+    check(least >= 0.9, "a radar has him: he stays there");
     check(points_, "and his arrow is where he looks");
-    Told left = man(5, 124.0, 0.0, 66.0);
-    left.looks = false;
-    both.tell(std::vector<Told>(1, left), std::vector<Beam>(), 66.2, 0.12);
+    const int changed = both.changes();
+    Told dot5 = man(5, 124.0, 0.0, 66.0);
+    dot5.looks = false;
+    dot5.echo = true;
+    both.tell(std::vector<Told>(1, dot5), std::vector<Beam>(), 66.2, 0.12);
     both.shown(66.2, all);
-    check(of(all, 5) && of(all, 5)->looks && near(of(all, 5)->turn, 200.0, 0.5), "the drone goes, the arrow stays");
-    left.z = -8.0;
-    left.measured = 67.2;
-    both.tell(std::vector<Told>(1, left), std::vector<Beam>(), 67.2, 0.12);
-    both.shown(67.2, all);
-    check(of(all, 5) && near(of(all, 5)->turn, 180.0, 1.0), "until he goes somewhere");
+    check(of(all, 5) && !of(all, 5)->looks && of(all, 5)->alpha > 0.9, "without a direction he is a dot");
+    check(both.changes() > changed, "and whoever has a list of them hears of it");
 
-    // And the other way round: the radar loses him, and he is again only there with the beam.
+    // The radar loses him, and he is again only there with the beam.
     Show lone;
     Told seen = man(6, 100.0, 0.0, 70.0);
-    seen.echoed = 70.0;
+    seen.echo = true;
     lone.tell(std::vector<Told>(1, seen), std::vector<Beam>(), 70.0, 0.0);
-    seen.echoed = -1.0;
-    for (int i = 1; i <= 12; ++i)
+    seen.echo = false;
+    for (int i = 1; i <= 14; ++i)
         lone.tell(std::vector<Told>(1, seen), std::vector<Beam>(), 70.0 + 0.1 * i, 0.0);
-    lone.shown(71.2, all);
+    lone.shown(71.4, all);
     check(of(all, 6) && of(all, 6)->alpha <= 0.0, "then he goes with the beam of the drone");
 
-    // What comes from several of them is one mark.
+    using namespace dice::hfe::world::radar;
     {
-        using namespace dice::hfe::world::radar;
+        // What comes from several of them is one mark. The later says where he is; where he looks counts more than where he goes, and that more than nothing.
         std::vector<Mark> marks;
         Mark drone = { { 1.0f, 0.0f, 0.0f }, 9u, Infantry, -1, 10.0, 0.0, 12.0, 0u };
         drone.heading = 1.5f;
+        drone.facing = true;
         Mark radar = { { 2.0f, 0.0f, 0.0f }, 9u, Infantry, -1, 11.0, 0.0, 15.0, 0u };
+        radar.echo = true;
+        Mark goes = { { 3.0f, 0.0f, 0.0f }, 9u, Infantry, 0, 12.0, 0.0, 15.0, 0u };
+        goes.echo = true;
+        goes.heading = 0.2f;
         Display::merge(marks, drone);
-        check(marks.size() == 1 && marks[0].heading == 1.5f && marks[0].echoed < 0.0, "the drone alone");
+        check(marks.size() == 1 && marks[0].heading == 1.5f && !marks[0].echo, "the drone alone");
         Display::merge(marks, radar);
         check(marks.size() == 1 && marks[0].pos.x == 2.0f && marks[0].measured == 11.0, "the later one says where he is");
-        check(marks[0].heading == 1.5f && marks[0].echoed == 11.0, "the drone still says where he looks, and a radar has him");
+        check(marks[0].heading == 1.5f && marks[0].facing && marks[0].echo, "the drone still says where he looks, and a radar has him");
+        Display::merge(marks, goes);
+        check(marks[0].pos.x == 3.0f && marks[0].heading == 1.5f && marks[0].slot == 0, "where he goes does not count while somebody knows where he looks");
         marks.clear();
+        Display::merge(marks, goes);
         Display::merge(marks, radar);
-        check(marks[0].heading == noHeading && marks[0].echoed == 11.0, "a radar alone");
+        check(marks[0].heading == 0.2f && !marks[0].facing && marks[0].pos.x == 3.0f, "a radar that tells nothing takes nothing away");
         Display::merge(marks, drone);
-        check(marks.size() == 1 && marks[0].pos.x == 2.0f && marks[0].heading == 1.5f && marks[0].echoed == 11.0, "whichever comes first");
+        check(marks.size() == 1 && marks[0].pos.x == 3.0f && marks[0].heading == 1.5f && marks[0].echo, "whichever comes first");
         drone.measured = 13.0;
         drone.heading = 0.5f;
         Display::merge(marks, drone);
-        check(marks[0].pos.x == 1.0f && marks[0].heading == 0.5f && marks[0].echoed == 11.0, "a newer look counts");
+        check(marks[0].pos.x == 1.0f && marks[0].heading == 0.5f, "a newer look counts");
+    }
+    {
+        // Where he goes: two findings, two metres apart.
+        Course way;
+        way.found(0.0f, 0.0f);
+        check(!way.known, "found once, nobody knows where he goes");
+        way.found(0.5f, 0.0f);
+        way.found(0.0f, 0.75f);
+        check(!way.known, "half a metre is nothing: the places come in quarters of one");
+        way.found(0.0f, 5.0f);
+        check(way.known && near(way.turn, 0.0, 0.01), "he goes to the north");
+        way.found(5.0f, 5.0f);
+        check(near(way.turn, 1.5708, 0.01), "then to the east");
+        way.found(5.25f, 5.0f);
+        check(way.known && near(way.turn, 1.5708, 0.01), "who stops keeps his arrow");
+        for (int i = 1; i <= 12; ++i)
+            way.found(5.0f, 5.0f - 0.25f * i);
+        check(near(std::fabs(way.turn), 3.1416, 0.13), "and slowly, he gets there too");
+    }
+    {
+        // ObjectTemplate.Ability.radarDirection [class] None, Moving or Facing
+        Policy one;
+        check(one.tells(Infantry, Tells::Moving) == Tells::Moving && one.tells(Tank, Tells::Facing) == Tells::Facing, "unset, it is as usual for what it is");
+        check(one.configure("radarDirection", "Facing") && one.tells(Infantry, Tells::Moving) == Tells::Facing, "for all");
+        check(one.configure("radarDirection", "Infantry None") && one.tells(Infantry, Tells::Moving) == Tells::None && one.tells(Tank, Tells::Moving) == Tells::Facing, "for one class");
+        check(one.configure("radarDirection", "moving") && one.tells(Tank, Tells::Facing) == Tells::Moving && one.tells(Infantry, Tells::Facing) == Tells::None, "the class goes before all");
+        check(!one.configure("radarDirection", "sideways") && !one.configure("radarDirection", "1") && !one.configure("radarDirection", "Infantry") && !one.configure("radarDirection", "Soldier None"),
+              "nothing else");
+        check(!one.configure("radarMinSpeed", "Facing") && one.configure("radarMinSpeed", "Infantry 0.5"), "and the others take numbers as before");
     }
 
     std::printf(s_failed ? "%d failed\n" : "map_contacts: all good\n", s_failed);

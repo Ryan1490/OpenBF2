@@ -1,7 +1,6 @@
 // [CHOSEN, not recovered] docs/commander.md, "What the drone shows". Whom a drone has found, as the map of the original game shows it: his mark comes when the beam
 // goes over him, goes along with him for 0.3 seconds, fades in the 0.5 after them and is gone until the beam comes round again (BF2.exe 0x007827A0, 0x0077A900). It
-// never goes from where one was to where another one is. Each has the arrow of that map, and a radar, which knows no more than places, has it from two of them. No engine in it:
-// Code/Tests/map_contacts.cpp.
+// never goes from where one was to where another one is. No engine in it: Code/Tests/map_contacts.cpp.
 #ifndef MENU_SWEEPSHOW_H
 #define MENU_SWEEPSHOW_H
 
@@ -82,14 +81,13 @@ struct Told                                 // as it has been measured
 {
     unsigned int key = 0;
     double x = 0.0, z = 0.0;
-    bool   looks = false;                   // a drone has him: it knows where he looks, and that is `turn`
+    bool   looks = false;                   // `turn` is known: ObjectTemplate.Ability.radarDirection
     double turn = 0.0;                      // degrees from north, clockwise
     int    kind = 0;
     double measured = 0.0;                  // when a beam was there last
-    double echoed = -1.0;                   // with `looks`: when a radar had him as well, which does not know that. -1: none has
+    bool   echo = false;                    // a radar has him, and not only a drone: he does not go away between two turns of the beam
 };
 
-// looks: `turn` is known. It is where he looks as long as a drone tells it, else where he goes, and where he went last once he stands.
 struct Shown { unsigned int key = 0; double x = 0.0, z = 0.0, turn = 0.0; bool looks = false; int kind = 0; double alpha = 0.0; };
 
 class Show
@@ -120,7 +118,7 @@ public:
             one.told = true;
             one.last = now;
             one.is.kind = it.kind;
-            if (it.looks)
+            if (!it.echo)
             {
                 if (!one.drone || it.measured - one.measured > 0.4)     // what comes over the network says it to a tenth of a second
                 {
@@ -136,42 +134,30 @@ public:
                 }
                 one.seen = now;
             }
-            if (!it.looks || it.echoed >= 0.0)
+            if (it.echo)
             {
-                const double when = it.looks ? it.echoed : it.measured;
-                if (!one.echo || when - one.echoed > 0.4)
+                if (!one.echo || it.measured - one.echoed > 0.4)
                 {
                     anew = one.echo = true;
-                    one.echoed = when;
+                    one.echoed = it.measured;
                     one.heard = now - late;
                 }
                 one.hears = now;
             }
             else if (now - one.hears > kFades)
                 one.echo = false;
-            // Where he goes, by where he was two metres ago: places come in quarters of one.
-            const double gone[2] = { it.x - one.step[0], it.z - one.step[1] };
-            const bool goes = !first && gone[0] * gone[0] + gone[1] * gone[1] >= 4.0;
-            if (it.looks || goes)
-            {
-                one.face = it.looks ? it.turn : 57.29577951308232 * std::atan2(gone[0], gone[1]);
-                m_changes += !one.is.looks && !first;
-                one.is.looks = true;
-            }
-            if (first || it.looks || goes)
-            {
-                one.step[0] = it.x;
-                one.step[1] = it.z;
-            }
+            m_changes += one.is.looks != it.looks && !first;
+            one.is.looks = it.looks;
+            const double face = it.looks ? it.turn : 0.0;
             const double shown = alphaOf(one, now), away = std::hypot(it.x - one.to[0], it.z - one.to[1]);
             if (anew || shown <= 0.0 || away > 60.0)
             {
                 one.from[0] = one.to[0] = it.x;
                 one.from[1] = one.to[1] = it.z;
-                one.from[2] = one.to[2] = one.face;
+                one.from[2] = one.to[2] = face;
                 one.at = now;
             }
-            else if (it.x != one.to[0] || it.z != one.to[1] || one.face != one.to[2])
+            else if (it.x != one.to[0] || it.z != one.to[1] || face != one.to[2])
             {
                 double here[3];
                 place(one, now, here);
@@ -180,7 +166,7 @@ public:
                 one.at = now;
                 one.to[0] = it.x;
                 one.to[1] = it.z;
-                one.to[2] = here[2] + std::remainder(one.face - here[2], 360.0);
+                one.to[2] = here[2] + std::remainder(face - here[2], 360.0);
             }
         }
         const std::size_t before = m_all.size();
@@ -219,7 +205,6 @@ private:
         double measured = 0.0, lit = 0.0, seen = 0.0;
         bool   echo = false;                            // and so of a radar
         double echoed = 0.0, heard = 0.0, hears = 0.0;
-        double step[2] = { 0.0, 0.0 }, face = 0.0;      // where he was when his direction was known last, and which it is
         double from[3] = { 0.0, 0.0, 0.0 }, to[3] = { 0.0, 0.0, 0.0 }, at = 0.0, lasts = 0.1;
     };
 

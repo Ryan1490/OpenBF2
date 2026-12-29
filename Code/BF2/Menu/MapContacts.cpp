@@ -96,11 +96,11 @@ void trace(const world::radar::Display& frame, double exact)
     for (const world::radar::Mark& one : frame.merged)
     {
         men += one.kind == world::radar::Infantry;
-        seen += one.heading != world::radar::noHeading;
+        seen += !one.echo;
         if (body)
             nearest = (std::min)(nearest, std::hypot(double(one.pos.x) - body->getAbsolutePosition().x, double(one.pos.z) - body->getAbsolutePosition().z));
     }
-    std::fprintf(stderr, "Map contacts: %d radars, %d told, %d on foot, %d by a drone, %d without an arrow, nearest %.0f m, %d beams, at most %d lit\n", static_cast<int>(frame.panels.size()),
+    std::fprintf(stderr, "Map contacts: %d radars, %d told, %d on foot, %d by a drone alone, %d without an arrow, nearest %.0f m, %d beams, at most %d lit\n", static_cast<int>(frame.panels.size()),
                  static_cast<int>(frame.merged.size()), men, seen, still, frame.merged.empty() ? 0.0 : nearest, static_cast<int>(s.beams.size()), s_lit);
     s_lit = 0;
 }
@@ -125,7 +125,7 @@ void frame()
         one.turn = one.looks ? 57.29577951308232 * mark.heading : 0.0;
         one.kind = mark.kind;
         one.measured = mark.measured;
-        one.echoed = mark.echoed;
+        one.echo = mark.echo;
         all.push_back(one);
     }
     // The server measures ten times a second, and tells others than its host as often.

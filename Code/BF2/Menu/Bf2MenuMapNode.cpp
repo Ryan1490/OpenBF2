@@ -2514,12 +2514,16 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             radarFrame.merged, radarFrame.panels[chosen].origin);
         for (const auto& mark : radarFrame.merged)
         {
-            const auto* style = mark.slot < 0 ? nullptr : radarFrame.panels[mark.slot].art;
-            // Below, as the drone of the game shows them: whose direction is known. What his own vehicle finds has the picture that the mod gives it.
-            const auto* const known = style ? nullptr : hfe::contacts::of(mark.key);
-            if (mark.heading != hfe::world::radar::noHeading || (known && known->looks)) continue;
-            asFound.push_back(mark.key);
+            const auto* const by = mark.slot < 0 ? nullptr : &radarFrame.panels[mark.slot];
+            const auto* style = by ? by->art : nullptr;
             const auto& art = style ? *style : generic;
+            // Whose direction is known has the sign of the game, below. For what his own vehicle finds the mod may have a picture: that stays, and turns if the mod has said which
+            // direction it is (radarDirection).
+            const auto own = style ? radarArt::contact(system, art, mark.kind, 0) : 0;
+            const bool points = mark.heading != hfe::world::radar::noHeading;
+            if (points && !own) continue;
+            asFound.push_back(mark.key);
+            const float turned = own && points && by->options && !by->options->direction.values.empty() ? m_field76c - mark.heading : 0.f;
             const auto cover = mask ? mask : radarArt::layer(system,art,"mask");
             const auto outside = radarArt::layer(system,art,"offscreen");
             const float alpha = m_field6fc * radarArt::alpha(art, mark, radarTime);
@@ -2527,7 +2531,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             const auto& point = mark.pos;
             hfe::Vec2 pos;
             projectWorldPosition(hfe::Vec3{point.x, point.y, point.z}, &pos);
-            const auto texture = radarArt::contact(system, art, mark.kind, style ? 0 : usualMark(mark.kind, m_fielda94));
+            const auto texture = own ? own : usualMark(mark.kind, m_fielda94);
             const float flash = radarArt::flash(art, mark, radarTime);
             if (const auto glow = radarArt::layer(system, art, "contactglow"))
             {
@@ -2544,7 +2548,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
                                   m_field76c,cover,false,true);
                 }
             auto draw = [&](float size, Color color, bool front = true) {
-                submitMapIcon(pos, texture ? 0.f : .78539816f, {size,size}, texture, system,
+                submitMapIcon(pos, texture ? turned : .78539816f, {size,size}, texture, system,
                               &m_fieldb5c, bounds, &color, context, m_field76c, cover, false, true, 0.f, front ? outside : 0);
             };
             if (texture)
@@ -2561,8 +2565,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             }
         }
     }
-    // [CHOSEN, not recovered] docs/commander.md, "What the drone shows". The soldier of the map turns with him, a vehicle has the sign of its class: whom a drone follows to where he
-    // looks, whom only a radar has found to where he goes.
+    // [CHOSEN, not recovered] docs/commander.md, "What the drone shows". The soldier of the map turns with him, a vehicle has the sign of its class.
     if (isMapFilterEnabled(24)) {
         static const hfe::world::radar::Art plain;
         const auto round = shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0;
