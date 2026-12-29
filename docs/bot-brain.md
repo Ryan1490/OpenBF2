@@ -350,6 +350,8 @@ twenty metres above everybody.
 - **How hard**: he holds the second button as long as it takes, as a player does (`timeToReachMaxStrengthSlow`), and lets go. A weapon without a second
   button is always thrown as hard as it goes. He watches the bar as a player does (`getHeat`): it never comes out as meant to the tick, so he
   aims by the strength it has while it leaves his hand.
+- Once his arm is back he goes through with it, whoever turns up: a throw broken off fell at the feet of his own (12 of 50 killed by grenades in an
+  hour of Karkand, none of 7 since).
 - He looks for the way **before** he takes the grenade out, and again from where his hand really is. He throws when his hand points there to 1.2
   degrees. No way: he keeps his rifle, and asks again after five seconds. Friends are counted where it ends, too.
 - **`GrenadeLauncher`**: what it fires is not thrown (`isThrown` no longer counts), goes off where it hits and cannot be dosed. It goes to those who hide,

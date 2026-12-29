@@ -1073,6 +1073,8 @@ Step decide(BotMain* bot, BotScript* plan, bool busy)
         {
             if (state.thrown && (!ours || now > state.until))
                 over = "done";
+            else if (!state.thrown && state.backSince >= 0.0 && now < state.backSince + state.back + 1.5)
+                over = 0;                   // his arm is back: let go now, it would fall at the feet of his own
             else if (state.kind == KindFrag && !state.thrown && friendNear(bot, state.goal, 10.0f))
                 over = "one of his own is there";
             else if (!state.thrown && state.backSince < 0.0 && hopeless(bot, state))
