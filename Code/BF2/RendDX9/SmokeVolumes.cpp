@@ -45,6 +45,7 @@ struct Block
     scenedepth::Picture      lit;
     float                    age;               // of the smoke, when it was made last; below 0: not yet
     float                    about;             // how thick it is about the eye, as eyes get used to that
+    float                    seen;              // of the smoke, when they last did
     bool                     wanted;
 };
 enum { kBlock = 1024 };                         // openbf2_smokelook.fxh: 128 by 128 cells, 64 floors
@@ -63,7 +64,9 @@ struct State
     std::vector<Block>       blocks;
     IDirect3DVolumeTexture9* noise;
     scenedepth::Picture      filled;            // the first of the two steps of a block, of whichever smoke
-    scenedepth::Picture      halved;            // half as wide and high: the light of all the smoke, and what it leaves of the picture
+    scenedepth::Picture      little[2];        // a part as wide and high: the light of all the smoke, and what it leaves of the picture; and smoothed
+    unsigned int             across, high;
+    scenedepth::Picture      layers[2];         // where the depth cannot be read: layers of one smoke, one beside the other, and smoothed
     D3DSURFACE_DESC          made;
     bool                     failed;
 };
@@ -123,7 +126,7 @@ Block* blockOf(IDirect3DDevice9* device, const SmokeView& view)
 {
     for (Block& one : g_state.blocks)
         if (one.number == view.number) return one.ways && one.lit.surface ? &one : 0;
-    Block one = { view.number, load(device, view.texels, view.across, view.high), { 0, 0 }, -1.0f, 0.0f, true };
+    Block one = { view.number, load(device, view.texels, view.across, view.high), { 0, 0 }, -1.0f, 0.0f, view.age, true };
     if (!scenedepth::make(one.lit, kBlock, kBlock, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8)) scenedepth::drop(one.lit);
     g_state.blocks.push_back(one);
     return one.ways && one.lit.surface ? &g_state.blocks.back() : 0;
@@ -147,7 +150,9 @@ bool noiseReady(IDirect3DDevice9* device)
     return g_state.noise != 0;
 }
 
-// `slices`: a view whose depth cannot be read. It needs no picture beside the target.
+enum { kTileAcross = 512, kTileHigh = 256, kTiles = 4 };         // a layer, and how many of them are side by side: openbf2_smoke.fx, SMOKE_TILES
+
+// `slices`: a view whose depth cannot be read.
 bool ready(IDirect3DDevice9* device, const D3DSURFACE_DESC& target, bool slices)
 {
     if (g_state.failed || !noiseReady(device))
@@ -155,11 +160,21 @@ bool ready(IDirect3DDevice9* device, const D3DSURFACE_DESC& target, bool slices)
     g_state.failed = !g_screen.ready();
     if (!g_state.failed && !g_state.filled.surface)
         g_state.failed = !scenedepth::make(g_state.filled, kBlock, kBlock, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8);
-    if (!g_state.failed && !slices && (g_state.made.Width != target.Width || g_state.made.Height != target.Height || !g_state.halved.surface))
+    if (!g_state.failed && slices && !g_state.layers[0].surface)
+        for (scenedepth::Picture& one : g_state.layers)
+            g_state.failed = g_state.failed || !scenedepth::make(one, kTiles * kTileAcross, kTiles * kTileHigh, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8);
+    if (!g_state.failed && !slices && (g_state.made.Width != target.Width || g_state.made.Height != target.Height || !g_state.little[0].surface))
     {
-        scenedepth::drop(g_state.halved);
+        // Some five hundred points from top to bottom are enough for smoke, whatever the screen has.
+        const unsigned int part = (std::max)((target.Height + 250) / 500, 2u);
         g_state.made = target;
-        g_state.failed = !scenedepth::make(g_state.halved, (target.Width + 1) / 2, (target.Height + 1) / 2, D3DUSAGE_RENDERTARGET, D3DFMT_A16B16G16R16F);
+        g_state.across = (target.Width + part - 1) / part;
+        g_state.high = (target.Height + part - 1) / part;
+        for (scenedepth::Picture& one : g_state.little)
+        {
+            scenedepth::drop(one);
+            g_state.failed = g_state.failed || !scenedepth::make(one, g_state.across, g_state.high, D3DUSAGE_RENDERTARGET, D3DFMT_A16B16G16R16F);
+        }
     }
     if (g_state.failed)
         ::renddx9abi::logf("Smoke: no room for its pictures, or shaders/openbf2_smoke.fx is missing; smoke that fills rooms is not drawn");
@@ -260,10 +275,17 @@ float thickThere(const SmokeView& view, const Vec3& at)
     return texel[1] ? thickWay(view, texel[0]) : 0.0f;
 }
 
-// Across the view, from the farthest to the nearest; the depth buffer stops them where a wall is.
-void drawSlices(const SmokeView& view, const scenedepth::Frame& frame, bool fine)
+void givePart(const Part& part)
 {
-    enum { Most = 32 };
+    g_screen.give4("SmokePart", 0.5f * (part.left + part.right), 0.5f * (part.low + part.high), 0.5f * (part.right - part.left), 0.5f * (part.high - part.low));
+}
+
+// Where the depth cannot be read. What a ray meets is worked out in layers across the view, small, each in a tile of its own; then they are drawn from the farthest to the nearest, and the depth
+// buffer stops them where a wall is. Layers are thin where they are near, for there one sees where a wall cuts them off.
+void drawLayers(ID3DXEffect* raw, const SmokeView& view, const Part& part, const scenedepth::Frame& frame, bool fine)
+{
+    enum { Most = kTiles * kTiles };
+    const float        kNear = 4.0f;                        // openbf2_smoke.fx, SMOKE_NEAR
     const float* const c = frame.camera;
     float nearest = 1.0e9f, farthest = 0.0f;
     for (int i = 0; i < 8; ++i)
@@ -274,13 +296,12 @@ void drawSlices(const SmokeView& view, const scenedepth::Frame& frame, bool fine
         farthest = (std::max)(farthest, deep);
     }
     nearest = (std::max)(nearest, 0.15f);
-    // From within thick smoke nobody sees the slices that are three times as far as one sees into it.
+    // From within thick smoke nobody sees the layers that are three times as far as one sees into it.
     if (thickThere(view, g_eye) > 0.8f && thickThere(view, Vec3{ g_eye.x + c[8], g_eye.y + c[9], g_eye.z + c[10] }) > 0.8f)
         farthest = (std::min)(farthest, nearest + 3.2f * view.clear);
     if (farthest <= nearest)
         return;
-    const int   count = (std::min)((std::max)(static_cast<int>((farthest - nearest) / (fine ? 0.4f : 0.7f)) + 1, 4), fine ? static_cast<int>(Most) : 16);
-    const float apart = (farthest - nearest) / count;
+    const int count = (std::min)((std::max)(static_cast<int>((farthest - nearest) / (fine ? 0.6f : 1.0f)) + 1, 4), fine ? static_cast<int>(Most) : 10);
     float corners[Most * 6][3];
     static const float kSides[6][2] = { { -1, 1 }, { 1, 1 }, { -1, -1 }, { -1, -1 }, { 1, 1 }, { 1, -1 } };
     for (int i = 0; i < count; ++i)
@@ -289,16 +310,29 @@ void drawSlices(const SmokeView& view, const scenedepth::Frame& frame, bool fine
             float* const corner = corners[i * 6 + k];
             corner[0] = kSides[k][0];
             corner[1] = kSides[k][1];
-            corner[2] = farthest - (i + 0.5f) * apart;
+            corner[2] = static_cast<float>(count - 1 - i);
         }
+    // No more of a tile than a third of what the smoke covers on the screen.
+    const float width = static_cast<float>(frame.picture.Width), height = static_cast<float>(frame.picture.Height);
+    const float across = std::floor((std::min)((std::max)(0.5f * (part.right - part.left) * width / 3.0f, 8.0f), static_cast<float>(kTileAcross)));
+    const float up = std::floor((std::min)((std::max)(0.5f * (part.high - part.low) * height / 3.0f, 8.0f), static_cast<float>(kTileHigh)));
     const float* const projection = rendererGetRenderView()->getProjectionMatrixPtr()->m;
-    g_screen.give4("SmokeSlices", apart, projection[10], projection[14], 0.0f);
+    g_screen.give4("SmokeSlices", std::log((farthest + kNear) / (nearest + kNear)) / (std::log(2.0f) * count), projection[10], projection[14], nearest + kNear);
+    g_screen.give4("SmokeTile", across / kTileAcross, up / kTileHigh, 1.0f / across, 1.0f / up);
+    g_screen.give4("SmokeSize", 1.0f / (kTiles * kTileAcross), 1.0f / (kTiles * kTileHigh), 1.0f / width, 1.0f / height);
+    {
+        scenedepth::Bracket aside(frame);
+        raw->SetTexture("SmokeLayers", 0);
+        aside.select(g_state.layers[0].surface);
+        g_screen.pass("SmokeTiles", corners, count * 2);
+        raw->SetTexture("SmokePicture", g_state.layers[0].texture);
+        aside.select(g_state.layers[1].surface);
+        g_screen.pass("SmokeSoft", corners, count * 2);
+        raw->SetTexture("SmokePicture", 0);
+    }
+    raw->SetTexture("SmokeLayers", g_state.layers[1].texture);
     g_screen.pass("SmokeSlice", corners, count * 2);
-}
-
-void givePart(const Part& part)
-{
-    g_screen.give4("SmokePart", 0.5f * (part.left + part.right), 0.5f * (part.low + part.high), 0.5f * (part.right - part.left), 0.5f * (part.high - part.low));
+    raw->SetTexture("SmokeLayers", 0);
 }
 
 // What both steps of its block and the picture need to know of a smoke. How many tracers glow in it.
@@ -435,12 +469,14 @@ bool draw(bool fine)
         if ((one.block = blockOf(device, *one.view)) != 0)
         {
             one.block->wanted = true;
-            one.block->about += 0.06f * ((std::min)(thickThere(*one.view, g_eye), 1.0f) - one.block->about);
+            const float passed = (std::min)((std::max)(one.view->age - one.block->seen, 0.0f), 0.25f);
+            one.block->about += 4.0f * passed * ((std::min)(thickThere(*one.view, g_eye), 1.0f) - one.block->about);
+            one.block->seen = one.view->age;
         }
     views.erase(std::remove_if(views.begin(), views.end(), [](const Drawn& one) { return !one.block; }), views.end());
     const bool  shadows = geom::sunshadows::holdLevel();
     const float width = static_cast<float>(frame.picture.Width), height = static_cast<float>(frame.picture.Height);
-    const float smallX = 1.0f / ((frame.picture.Width + 1) / 2), smallY = 1.0f / ((frame.picture.Height + 1) / 2);
+    const float smallX = slices ? 1.0f : 1.0f / g_state.across, smallY = slices ? 1.0f : 1.0f / g_state.high;
     const Vec3& sun = geom::g_LightManager->getEffectSunColor();
     const Vec3& shade = geom::g_LightManager->getEffectShadowColor();
 
@@ -490,11 +526,11 @@ bool draw(bool fine)
     if (!slices)
     {
         scene.reset(new scenedepth::Bracket(frame));
-        scene->select(g_state.halved.surface);
+        scene->select(g_state.little[0].surface);
         device->Clear(0, 0, D3DCLEAR_TARGET, D3DCOLOR_ARGB(255, 0, 0, 0), 1.0f, 0);
     }
     raw->SetTexture("SceneDepth", frame.depth);
-    g_screen.give4("SmokeSize", slices ? 1.0f / width : smallX, slices ? 1.0f / height : smallY, smallX, smallY);
+    g_screen.give4("SmokeSize", smallX, smallY, smallX, smallY);
     for (const Drawn& one : views)
     {
         if (one.block->age < 0.0f)
@@ -507,19 +543,24 @@ bool draw(bool fine)
         std::memset(lights, 0, sizeof(lights));
         const int lit = lampsOf(*view, lamps, lights);
         g_screen.give4("SmokeColour", view->colour[0], view->colour[1], view->colour[2], static_cast<float>(lit));
-        g_screen.give4("SmokeStep", fine ? 0.10f : 0.17f, fine ? 1.0f / 80.0f : 1.0f / 48.0f, static_cast<float>(view->holes), static_cast<float>(glows));
+        g_screen.give4("SmokeStep", fine ? 0.16f : 0.24f, fine ? 1.0f / 60.0f : 1.0f / 40.0f, static_cast<float>(view->holes), static_cast<float>(glows));
         raw->SetVectorArray("SmokeLamp", lamps, 8);
         raw->SetVectorArray("SmokeLampLight", lights, 8);
         raw->SetTexture("SmokeBlock", one.block->lit.texture);
-        if (slices) drawSlices(*view, frame, fine);
+        if (slices) drawLayers(raw, *view, one.part, frame, fine);
         else g_screen.pass("SmokeMarch");
     }
     raw->SetTexture("SmokeWays", 0);                        // the effect keeps no reference
     raw->SetTexture("SmokeBlock", 0);
     if (!slices)
     {
+        // What the steps of a ray leave to chance is gone after this, then it goes into the picture.
         givePart(whole);
-        raw->SetTexture("SmokePicture", g_state.halved.texture);
+        raw->SetTexture("SmokePicture", g_state.little[0].texture);
+        scene->select(g_state.little[1].surface);
+        device->Clear(0, 0, D3DCLEAR_TARGET, D3DCOLOR_ARGB(255, 0, 0, 0), 1.0f, 0);
+        g_screen.pass("SmokeSmooth");
+        raw->SetTexture("SmokePicture", g_state.little[1].texture);
         g_screen.give4("SmokeSize", 1.0f / width, 1.0f / height, smallX, smallY);
         scene->select(frame.target);
         g_screen.pass("SmokeApply");
@@ -590,7 +631,8 @@ void releaseDeviceObjects()
     if (g_noise.work.valid()) g_noise.work.get();
     releaseCom(g_state.noise);
     scenedepth::drop(g_state.filled);
-    scenedepth::drop(g_state.halved);
+    for (scenedepth::Picture& one : g_state.little) scenedepth::drop(one);
+    for (scenedepth::Picture& one : g_state.layers) scenedepth::drop(one);
     g_screen.release();
     g_state.made = D3DSURFACE_DESC();
     g_state.failed = false;

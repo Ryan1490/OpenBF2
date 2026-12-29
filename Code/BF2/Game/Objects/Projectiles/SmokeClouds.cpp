@@ -41,7 +41,8 @@ namespace smoke {
 namespace {
 
 typedef std::chrono::steady_clock Clock;
-bool s_log = false, s_watch = false;        // openbf2.smoke.log, openbf2.smoke.watch
+int  s_log = 0;                             // openbf2.smoke.log
+bool s_watch = false;                       // openbf2.smoke.watch
 
 // Its room, worked out beside the game: some hundredths of a second, once.
 struct Room
@@ -121,6 +122,25 @@ bool gone(const Cloud& cloud, double now)
 const float kRest = 0.25f;          // seconds without moving, and it lies where it will stay
 const float kLatest = 2.5f;         // it comes out by then, wherever it is
 
+// openbf2.smoke.log 2: what the smoke has around it, to look at it outside of the game. Seven numbers of its making, then three corners to a face, all of them four bytes.
+void keep(const Cloud& cloud, const Room& room)
+{
+    char name[32];
+    std::snprintf(name, sizeof(name), "Smoke_%u.walls", cloud.number);
+    std::FILE* const file = std::fopen(name, "wb");
+    if (!file)
+        return;
+    const Making& m = room.making;
+    const float   made[7] = { m.from.x, m.from.y, m.from.z, m.cubic, m.heat, m.windX, m.windZ };
+    std::fwrite(made, sizeof(float), 7, file);
+    for (const Vec3& corner : room.corners)
+    {
+        const float place[3] = { corner.x, corner.y, corner.z };
+        std::fwrite(place, sizeof(float), 3, file);
+    }
+    std::fclose(file);
+}
+
 void begin(Cloud& cloud, double now)
 {
     cloud.began = now;
@@ -135,6 +155,7 @@ void begin(Cloud& cloud, double now)
     wallsAbout(cloud.at, room->corners);
     room->faces = room->corners.size() / 3;
     room->walls = std::chrono::duration<float, std::milli>(Clock::now() - begun).count();
+    if (s_log > 1) keep(cloud, *room);
     Room* const its = room.get();   // the cloud keeps it, and waits for it before it goes
     room->work = std::async(std::launch::async, [its] {
         const Clock::time_point start = Clock::now();
@@ -458,8 +479,8 @@ bool fillsRooms()
     return (gameLogic && gameLogic->isServer()) || (openbf2_channel::clientServerCapabilities() & openbf2_channel::CAP_ROOM_SMOKE) != 0;
 #endif
 }
-void log(bool on) { s_log = on; }
-bool logs() { return s_log; }
+void log(int much) { s_log = much; }
+bool logs() { return s_log > 0; }
 void watch(bool on) { s_watch = on; }
 
 void follow(IObject* projectile, const Settings& settings)

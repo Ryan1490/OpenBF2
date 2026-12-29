@@ -31,6 +31,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -299,7 +300,7 @@ public:
     {
         m_answer.clear();
         if (m_what == SmokeLog)
-            world::smoke::log(*m_args[0] != "0");
+            world::smoke::log(std::atoi(m_args[0]->c_str()));
         else if (m_what == SmokeWatch)
             world::smoke::watch(*m_args[0] != "0");
         else if (m_what == Cover)

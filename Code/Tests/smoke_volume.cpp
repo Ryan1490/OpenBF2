@@ -215,8 +215,12 @@ int main()
             }
         check(through == 0 && stopped == ways, "nothing parts the room, its wall does: " + number(static_cast<float>(through)) + ", " + number(static_cast<float>(stopped)) + " of " + number(static_cast<float>(ways)) + how);
         check(!parted(cells, turn(0, 1, 1.2f, a), turn(0, 1, 3.2f, a)) && parted(cells, turn(1.5f, 1, 1.2f, a), turn(1.5f, 1, 3.2f, a)), "out by the door, not beside it" + how);
-        const float middle = freeAt(cells, turn(0, 1.2f, -0.2f, a)), beside = freeAt(cells, turn(2.1f, 1.2f, -0.2f, a));
-        check(middle > 1.1f && middle < 3.2f && beside < 0.9f, "room for a large one in the middle, not beside the wall: " + number(middle) + ", " + number(beside) + how);
+        float low[3], high[3];
+        clearAbout(cells, turn(0, 1.2f, -0.2f, a), 9.0f, low, high);
+        const float wide = low[0] + high[0], tall = low[1] + high[1];
+        clearAbout(cells, turn(2.1f, 1.2f, -0.2f, a), 9.0f, low, high);
+        const float beside = (std::min)((std::min)(low[0], high[0]), (std::min)(low[2], high[2]));
+        check(wide > 2.2f && wide < 9.0f && tall > 1.5f && tall < 4.0f && beside < 0.9f, "how wide and high the room is, and that one side of it is near: " + number(wide) + ", " + number(tall) + ", " + number(beside) + how);
     }
     {
         Making making; making.from = Vec3{ 0, 0.1f, 0 }; making.cubic = 900.0f; making.room = true;
@@ -225,7 +229,9 @@ int main()
         const Cells cells = v.cells();
         bool any = false;
         for (float x = -13; x < 13; x += 0.7f) any = any || parted(cells, Vec3{ x, 2, 0 }, Vec3{ x + 0.6f, 2.2f, 0.3f });
-        check(!any && freeAt(cells, Vec3{ 0, 1, 0 }) > 20.0f, "in the open there is no wall, not even at the end of what is known");
+        float low[3], high[3];
+        clearAbout(cells, Vec3{ 0, 1, 0 }, 30.0f, low, high);
+        check(!any && low[0] == 30.0f && high[0] == 30.0f && high[1] == 30.0f && low[2] == 30.0f && high[2] == 30.0f && low[1] < 1.3f, "in the open there is no wall, not even at the end of what is known; the ground is " + number(low[1]) + " m below");
         check(parted(cells, Vec3{ 0, 0.4f, 0 }, Vec3{ 0, -0.6f, 0 }), "but the ground is one");
     }
     // Nothing around it, and where it cannot be.

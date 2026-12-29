@@ -395,7 +395,8 @@ static bool psmLookOf(const unsigned char* particle, float t, float& larger, flo
     return true;
 }
 
-// ---- fx.walls: none goes through a wall, and none is so large that it comes out behind it.
+// ---- fx.walls: none goes through a wall. One that grows into a wall moves away from it, and none is much larger than the place it is in: so they fill a room, and one that leaves by a window
+// is as large as the others soon after.
 static void psmKeepIn(const EffectLines& lines, void* self, float dt)
 {
     const Vec3& source = psmInstanceA<Vec3>(self, 0xB4);
@@ -409,10 +410,15 @@ static void psmKeepIn(const EffectLines& lines, void* self, float dt)
         return;
     const world::smoke::Cells cells = { ask.texels, Vec3{ ask.low[0], ask.low[1], ask.low[2] }, 1.0f };
     const float* const look = &psmDescriptor0<float>(descriptor, 0x13C);
+    const float whole = psmScaleOf(self), push = 6.0f * dt;
     for (unsigned int i = 0; list[i]; ++i)
     {
         float* const at = list[i] + 18;
         float* const speed = list[i] + 24;
+        // Born behind a wall, as they are thrown about their source: on this side of it instead.
+        if (list[i][27] <= 2.5f * dt)
+            for (int half = 0; half < 4 && world::smoke::parted(cells, source, Vec3{ at[0], at[1], at[2] }); ++half)
+                for (int axis = 0; axis < 3; ++axis) at[axis] = half < 3 ? 0.5f * (at[axis] + (&source.x)[axis]) : (&source.x)[axis];
         const Vec3 here = { at[0], at[1], at[2] };
         const Vec3 next = { at[0] + speed[0] * dt, at[1] + speed[1] * dt, at[2] + speed[2] * dt };
         if (world::smoke::parted(cells, here, next))
@@ -427,17 +433,27 @@ static void psmKeepIn(const EffectLines& lines, void* self, float dt)
             const Vec3 again = { at[0] + speed[0] * dt, at[1] + speed[1] * dt, at[2] + speed[2] * dt };
             if (world::smoke::parted(cells, here, again)) speed[0] = speed[1] = speed[2] = 0.0f;
         }
-        const float room = world::smoke::freeAt(cells, here);
-        if (room > 20.0f)
-            continue;
-        // As large as it is now, without the curves; its scale takes away what is too much, and it keeps that.
+        // As large as it is now, without the curves. Its scale takes away what is too much.
         unsigned char* const particle = reinterpret_cast<unsigned char*>(list[i]);
         unsigned short& scale = *reinterpret_cast<unsigned short*>(particle + 0x92);
         const float t = *reinterpret_cast<const float*>(particle + 0x24);
         const float share = lines.sizePoints > 0 ? effectCurve(lines.sizeCurve, lines.sizePoints, t) : (std::min)(((look[24] * t + look[25]) * t + look[26]) * t + look[27], 1.0f);
-        const float size = share * look[3] + *reinterpret_cast<const float*>(particle + 0x28), most = (std::max)(1.25f * room, 0.35f);
-        if (size * (scale ? scale * (1.0f / 4096.0f) : 1.0f) > most)
-            scale = static_cast<unsigned short>((std::max)(most / size * 4096.0f, 1.0f));
+        const float size = share * look[3] + *reinterpret_cast<const float*>(particle + 0x28), wanted = size * whole;
+        if (!(wanted > 0.1f))
+            continue;
+        float low[3], high[3], most = wanted;
+        world::smoke::clearAbout(cells, here, 2.0f * wanted, low, high);
+        for (int axis = 0; axis < 3; ++axis) most = (std::min)(most, 0.65f * (low[axis] + high[axis]));
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            const float middle = 0.5f * (high[axis] - low[axis]), room = (std::min)(0.8f * most, 0.5f * (low[axis] + high[axis]));
+            // Never what it stands on: the depth buffer cuts it off there.
+            const float away = high[axis] < room ? (std::max)(high[axis] - room, middle) : low[axis] < room && axis != 1 ? (std::min)(room - low[axis], middle) : 0.0f;
+            at[axis] += (std::min)((std::max)(away, -push), push);
+        }
+        const float is = scale ? scale * (1.0f / 4096.0f) : 1.0f, to = (std::max)(most / size, 0.05f);
+        const float now = to < is ? (std::max)(to, is - 10.0f * whole * dt) : (std::min)(to, is + 1.5f * whole * dt);
+        scale = now == 1.0f ? 0 : static_cast<unsigned short>((std::min)((std::max)(now * 4096.0f, 1.0f), 65535.0f));
     }
 }
 

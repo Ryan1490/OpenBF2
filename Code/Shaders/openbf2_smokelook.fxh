@@ -170,6 +170,27 @@ float4 SmokeAlong(float3 eye, float3 way, float reach, float shift, out float ha
 	return float4(light, left);
 }
 
+// The same for a layer of it, from `deep` metres before the eye to `apart` metres farther: where the depth of the scene cannot be read, layers are put into it one by one.
+#define SMOKE_LAYER_STEPS 4
+float4 SmokeLayer(float3 eye, float3 way, float deep, float apart, float shift)
+{
+	float  slant = length(way), each = apart / SMOKE_LAYER_STEPS, left = 1.0;
+	float4 throws = SmokeThrows(dot(way, SmokeSunWay.xyz) / slant);
+	float3 light = 0.0;
+	[loop] for (int i = 0; i < SMOKE_LAYER_STEPS; ++i)
+	{
+		float3 world = eye + way * max(deep + (i + shift) * each, 0.05), cell = (world - SmokeAll.xyz) / SmokeAllSize.xyz;
+		float4 block = SmokeRead(cell);
+		[branch] if (SmokeIn(cell) * block.a > 0.008)
+		{
+			float thick = SmokeThick(world, block), taken = 1.0 - exp(-thick * SmokeNow.z * each * slant);
+			light += left * taken * (0.92 * SmokeShine(world, block, throws) + SMOKE_LAMPS(world, thick));
+			left *= 1.0 - taken;
+		}
+	}
+	return float4(light, left);
+}
+
 // What of the sun is taken from a place on the ground, or on a wall, by the smoke between them.
 float SmokeShadow(float3 world)
 {

@@ -100,35 +100,6 @@ private:
     std::vector<unsigned char> m_shut;
 };
 
-// How far it is to the first wall, each way along x and z, and upwards; the least of them.
-void freely(const Walls& walls, std::vector<unsigned char>& texels)
-{
-    for (int i = 0; i < kCells; ++i)
-    {
-        texels[i * kBytes + 2] = walls.shut(i);
-        texels[i * kBytes + 3] = 255;
-    }
-    const int steps[3] = { kStepX, kStepY, kStepZ }, sizes[3] = { kAcross, kHigh, kAcross };
-    for (int axis = 0; axis < 3; ++axis)
-    {
-        const int u = (axis + 1) % 3, v = (axis + 2) % 3, by = steps[axis], size = sizes[axis];
-        for (int b = 0; b < sizes[v]; ++b)
-            for (int a = 0; a < sizes[u]; ++a)
-                for (int side = axis == 1 ? 1 : 0; side < 2; ++side)        // 0: what is before it, 1: what is behind it; never what it stands on
-                {
-                    int cell = a * steps[u] + b * steps[v] + (side ? (size - 1) * by : 0), halves = 255;         // half cells to the last wall
-                    for (int i = 0; i < size; ++i, cell += side ? -by : by)
-                    {
-                        const int before = side ? cell : cell - by;                                             // the wall between this one and the one before
-                        if (i && !walls.open(before, axis)) halves = 1;
-                        unsigned char& least = texels[cell * kBytes + 3];
-                        least = static_cast<unsigned char>((std::min)(static_cast<int>(least), (std::min)(halves, 255)));
-                        halves = (std::min)(halves + 2, 255);
-                    }
-                }
-    }
-}
-
 // Heaps in its outline, that no cloud of smoke is without: units of way that a place is nearer or farther. Whole numbers all along, by the cells of the world: every computer has the same.
 int scattered(int x, int y, int z)
 {
@@ -432,7 +403,7 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     if (!open && m_amounts.back() < wanted)                     // a room that it does not get out of
         m_full = (std::min)(static_cast<float>(wanted) / (std::max)(found, 1u), 2.0f);
     if (making.room)
-        freely(walls, m_texels);
+        for (int i = 0; i < kCells; ++i) m_texels[i * kBytes + 2] = walls.shut(i);
     // The sky: all of it where nothing is above, and from there on through doors and windows, less with each cell.
     std::vector<int> bright;
     if (!making.room)
@@ -522,13 +493,36 @@ bool parted(const Cells& cells, const Vec3& a, const Vec3& b)
     return false;
 }
 
-float freeAt(const Cells& cells, const Vec3& place)
+void clearAbout(const Cells& cells, const Vec3& place, float most, float (&low)[3], float (&high)[3])
 {
-    const int x = static_cast<int>(std::floor((place.x - cells.low.x) / kCell)), y = static_cast<int>(std::floor((place.y - cells.low.y) / kCell)), z = static_cast<int>(std::floor((place.z - cells.low.z) / kCell));
-    if (!cells.texels || x < 0 || y < 0 || z < 0 || x >= kAcross || y >= kHigh || z >= kAcross)
-        return 1.0e6f;
-    const unsigned char halves = cells.texels[at(x, y, z) * kBytes + 3];
-    return halves == 255 ? 1.0e6f : 0.5f * kCell * halves;
+    const int sizes[3] = { kAcross, kHigh, kAcross }, steps[3] = { kStepX, kStepY, kStepZ };
+    int       here[3];
+    float     within[3];                        // metres from the lower side of its cell
+    bool      known = cells.texels != 0;
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        low[axis] = high[axis] = most;
+        const float from = part(place, axis) - part(cells.low, axis);
+        here[axis] = static_cast<int>(std::floor(from / kCell));
+        within[axis] = from - here[axis] * kCell;
+        known = known && here[axis] >= 0 && here[axis] < sizes[axis];
+    }
+    if (!known)
+        return;
+    const int cell = at(here[0], here[1], here[2]);
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        const unsigned char side = static_cast<unsigned char>(1 << axis);
+        float gap = within[axis];
+        for (int i = here[axis], one = cell; gap < most && i > 0; --i, gap += kCell)
+        {
+            one -= steps[axis];
+            if (cells.texels[one * kBytes + 2] & side) { low[axis] = gap; break; }
+        }
+        gap = kCell - within[axis];
+        for (int i = here[axis], one = cell; gap < most && i < sizes[axis] - 1; ++i, one += steps[axis], gap += kCell)
+            if (cells.texels[one * kBytes + 2] & side) { high[axis] = gap; break; }
+    }
 }
 
 float Volume::frontAt(float share) const

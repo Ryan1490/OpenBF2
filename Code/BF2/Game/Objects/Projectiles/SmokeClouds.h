@@ -40,7 +40,7 @@ void step();                // of a server: smoke begins and goes on whether som
 bool isAnywhere();          // some smoke fills a room now
 bool logs();
 void watch(bool on);        // openbf2.smoke.watch: five times a second a line with what is left to see of what the middle of the picture points at
-void log(bool on);          // openbf2.smoke.log: a line in OpenBF2.log, OpenBF2_server.log on a dedicated server, for each smoke
+void log(int much);         // openbf2.smoke.log: a line in OpenBF2.log, OpenBF2_server.log on a dedicated server, for each smoke; 2: and a file with the walls about it
 void frame();               // once a picture, on a computer that shows the game
 void levelEnds();
 

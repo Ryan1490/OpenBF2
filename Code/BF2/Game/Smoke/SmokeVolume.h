@@ -61,8 +61,8 @@ struct Cells
 };
 // Of a volume that was made for a room alone. Whether a wall stands between two places; not outside of the volume.
 bool parted(const Cells& cells, const Vec3& a, const Vec3& b);
-// Metres from there to the nearest wall beside it, or to what is above it.
-float freeAt(const Cells& cells, const Vec3& at);
+// How far the nearest wall is on each side of a place, along x, y and z; `most` where there is none so near, or nothing is known.
+void clearAbout(const Cells& cells, const Vec3& place, float most, float (&low)[3], float (&high)[3]);
 // How thick it is there: 0 to 1, more in a small closed room.
 float thickAt(const Cells& cells, const Vec3& at, const Moment& now);
 // What the holes leave of it there.

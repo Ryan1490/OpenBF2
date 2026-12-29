@@ -4,8 +4,8 @@
 // on the server what a bot sees (Code/BF2/Game/Smoke/SmokeVolume.cpp, thickAt). From them SmokeFill and SmokeLit make a block of cells of the smoke's own, some thirty times a second: how much
 // there is in each, and what light gets there. What it looks like is in openbf2_smokelook.fxh.
 //
-// Where the depth buffer can be read (Direct3D 11 and 12) a ray is followed through that block for each pixel of a picture of half the size. Elsewhere the same block is drawn in slices across
-// the view, which the depth buffer cuts off at the walls: as thick, a little less fine.
+// Where the depth buffer can be read (Direct3D 11 and 12) a ray is followed through that block for each pixel of a small picture. Elsewhere the same rays are cut into layers, each in a tile
+// of its own of one picture, which are then drawn where they are: the depth buffer cuts them off at the walls. As thick, a little less fine.
 #undef OPENBF2_SHORT_SHADERS
 #include "shaders/openbf2_scenedepth.fxh"
 #include "shaders/openbf2_sunshadows.fxh"
@@ -53,6 +53,7 @@ float4 SmokeLampLight[SMOKE_LAMPS_MOST] : SmokeLampLight;
 
 SMOKE_MAP(DepthPicture, sampler, SceneDepth, POINT, CLAMP)
 SMOKE_MAP(SmallPicture, sampler, SmokePicture, POINT, CLAMP)
+SMOKE_MAP(LayerCells, sampler, SmokeLayers, LINEAR, CLAMP)
 SMOKE_MAP(WayCells, sampler3D, SmokeWays, LINEAR, CLAMP)        // b: way, g: 1 where it gets to, r: sky
 SMOKE_MAP(BlockCells, sampler, SmokeBlock, LINEAR, CLAMP)       // the block that one of the passes before has made
 SMOKE_MAP(Noise, sampler3D, SmokeNoise, LINEAR, WRAP)           // Code/BF2/RendDX9/SmokeNoise.h: b: heaps, g: wisps, r: something soft, every value equally often
@@ -102,7 +103,6 @@ struct ScreenVertex
 	float4 clip : POSITION;
 	float2 at : TEXCOORD0;
 	float3 way : TEXCOORD1;     // one metre deep
-	float  deep : TEXCOORD2;    // of a slice
 };
 
 ScreenVertex WholeScreen(float3 corner : POSITION)
@@ -112,7 +112,6 @@ ScreenVertex WholeScreen(float3 corner : POSITION)
 	output.clip = float4(place, 0.0, 1.0);
 	output.at = place * float2(0.5, -0.5) + 0.5 + 0.5 * SmokeSize.xy;
 	output.way = SmokeCorner[0].xyz * place.x + SmokeCorner[1].xyz * place.y + SmokeCorner[2].xyz;
-	output.deep = 1.0;
 	return output;
 }
 
@@ -137,10 +136,8 @@ float SunOn(float3 world)
 	return result;
 }
 
-float Shift(float2 at)
-{
-	return frac(52.9829189 * frac(dot(floor(at / SmokeSize.xy), float2(0.06711056, 0.00583715))));
-}
+float Dither(float2 pixel) { return frac(52.9829189 * frac(dot(floor(pixel), float2(0.06711056, 0.00583715)))); }
+float Shift(float2 at) { return Dither(at / SmokeSize.xy); }
 
 float4 FillPixel(ScreenVertex input) : COLOR0
 {
@@ -176,6 +173,27 @@ float4 MarchPixel(ScreenVertex input) : COLOR0
 	return float4(light, left);
 }
 
+// How much of what is `other` metres away counts for a pixel that is `mine` away.
+float AsDeep(float other, float mine)
+{
+	return saturate(1.0 - abs(other - mine) / (0.08 * mine + 0.15)) + 0.0005;
+}
+
+// Nine small points: what the steps of a ray leave to chance is gone then.
+float4 SmoothPixel(ScreenVertex input) : COLOR0
+{
+	float  mine = DepthAt(input.at), weights = 0.0;
+	float4 sum = 0.0;
+	for (int i = 0; i < 9; ++i)
+	{
+		float2 at = input.at + float2(i % 3 - 1, i / 3 - 1) * SmokeSize.zw;
+		float  weight = AsDeep(DepthAt(at), mine);
+		sum += tex2Dlod(SmallPicture, float4(at, 0.0, 0.0)) * weight;
+		weights += weight;
+	}
+	return sum / weights;
+}
+
 // Of the four small points about a pixel, those that lie as deep as it does.
 float4 ApplyPixel(ScreenVertex input) : COLOR0
 {
@@ -186,43 +204,95 @@ float4 ApplyPixel(ScreenVertex input) : COLOR0
 	for (int i = 0; i < 4; ++i)
 	{
 		float2 side = float2(i == 1 || i == 3, i >= 2), at = (first + side + 0.5) * SmokeSize.zw, share = lerp(1.0 - part, part, side);
-		float  weight = share.x * share.y * (saturate(1.0 - abs(DepthAt(at) - mine) / (0.08 * mine + 0.15)) + 0.0005);
+		float  weight = share.x * share.y * AsDeep(DepthAt(at), mine);
 		sum += tex2Dlod(SmallPicture, float4(at, 0.0, 0.0)) * weight;
 		weights += weight;
 	}
 	return sum / max(weights, 1.0e-6);
 }
 
-float4 SmokeSlices : SmokeSlices;       // metres from one slice to the next; what turns metres into the depth buffer
+// ---- layers: Direct3D 9
 
-// `corner.z`: metres before the eye.
-ScreenVertex Slice(float3 corner : POSITION)
+#define SMOKE_TILES 4.0                 // a side of their picture
+#define SMOKE_NEAR 4.0                  // metres: layers are as thin as they are near, and no thinner than this far away
+float4 SmokeSlices : SmokeSlices;       // how much thicker each layer is than the one before it, as its logarithm; what turns metres into the depth buffer; metres to the nearest, and SMOKE_NEAR
+float4 SmokeTile : SmokeTile;           // how much of a tile is used; 1 / pixels of that
+
+struct LayerVertex
 {
-	ScreenVertex output;
-	float2 place = SmokePart.xy + corner.xy * SmokePart.zw;
-	output.clip = float4(place * corner.z, SmokeSlices.y * corner.z + SmokeSlices.z, corner.z);
-	#if OPENBF2_DEPTH == 1
-		output.clip.z = SurfaceDepth(corner.z + 1.0) * corner.z;        // the whole slice is as deep: no pixel has to write it
-	#endif
-	output.at = float2(place * float2(0.5, -0.5) + 0.5);
+	float4 clip : POSITION;
+	float4 at : TEXCOORD0;      // in the picture of all layers; pixels of the scene
+	float3 way : TEXCOORD1;     // one metre deep
+	float2 deep : TEXCOORD2;    // where it begins, and how thick it is
+	float4 edge : TEXCOORD3;    // of what is used of the tile
+};
+
+// `corner.z`: the number of the layer.
+LayerVertex LayerOf(float3 corner)
+{
+	LayerVertex output;
+	float2 tile = float2(fmod(corner.z + 0.1, SMOKE_TILES) - 0.1, floor((corner.z + 0.1) / SMOKE_TILES)), within = corner.xy * float2(0.5, -0.5) + 0.5;
+	float2 place = SmokePart.xy + (corner.xy + float2(1.0, -1.0) * SmokeTile.zw) * SmokePart.zw;        // of the middle of a pixel
+	tile = floor(tile + 0.5);
+	output.at = float4((tile + within * SmokeTile.xy) / SMOKE_TILES, 0.0, 0.0);
+	output.edge = float4(tile / SMOKE_TILES + 0.5 * SmokeSize.xy, (tile + SmokeTile.xy) / SMOKE_TILES - 0.5 * SmokeSize.xy);
 	output.way = SmokeCorner[0].xyz * place.x + SmokeCorner[1].xyz * place.y + SmokeCorner[2].xyz;
-	output.deep = corner.z;
+	output.deep.x = SmokeSlices.w * exp2(corner.z * SmokeSlices.x) - SMOKE_NEAR;
+	output.deep.y = SmokeSlices.w * exp2((corner.z + 1.0) * SmokeSlices.x) - SMOKE_NEAR - output.deep.x;
+	output.clip = float4(output.at.xy * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+	output.at.xy += 0.5 * SmokeSize.xy;
 	return output;
 }
 
-float4 SlicePixel(ScreenVertex input) : COLOR0
+LayerVertex Tile(float3 corner : POSITION) { return LayerOf(corner); }
+
+// Where it is in the world.
+LayerVertex Slice(float3 corner : POSITION)
 {
-	float  slant = length(input.way), at = max(input.deep + (Shift(input.at) - 0.5) * SmokeSlices.x, 0.05);
-	float3 world = SmokeCorner[3].xyz + input.way * at, cell = (world - SmokeAll.xyz) / SmokeAllSize.xyz;
-	float4 block = SmokeRead(cell);
-	clip(SmokeIn(cell) * block.a - 0.008);
-	float  thick = SmokeThick(world, block), taken = 1.0 - exp(-thick * SmokeNow.z * SmokeSlices.x * slant);
-	clip(taken - 0.002);
-	float3 light = (0.92 * SmokeShine(world, block, SmokeThrows(dot(input.way, SmokeSunWay.xyz) / slant)) + LampsAt(world, thick)) * SmokeColour.rgb;
-	return float4(lerp(FogColor.rgb, light, AirClarity(at * slant)) * taken, 1.0 - taken);
+	LayerVertex output = LayerOf(corner);
+	float2 place = SmokePart.xy + corner.xy * SmokePart.zw;
+	output.at = float4(output.at.xy - 0.5 * SmokeSize.xy, (place * float2(0.5, -0.5) + 0.5) / SmokeSize.zw);
+	output.clip = float4(place, 0.0, 1.0);
+	return output;
 }
 
-#define SMOKE_PASS(NAME, PIXEL) \
+float4 LayerPixel(LayerVertex input) : COLOR0
+{
+	float4 smoke = SmokeLayer(SmokeCorner[3].xyz, input.way, input.deep.x, input.deep.y, Shift(input.at.xy));
+	return float4(lerp(FogColor.rgb * (1.0 - smoke.a), smoke.rgb * SmokeColour.rgb, AirClarity((input.deep.x + 0.5 * input.deep.y) * length(input.way))), smoke.a);
+}
+
+float4 SoftPixel(LayerVertex input) : COLOR0
+{
+	float4 sum = 0.0;
+	for (int i = 0; i < 9; ++i)
+		sum += tex2Dlod(SmallPicture, float4(clamp(input.at.xy + float2(i % 3 - 1, i / 3 - 1) * SmokeSize.xy, input.edge.xy, input.edge.zw), 0.0, 0.0));
+	return sum / 9.0;
+}
+
+struct SliceOut
+{
+	float4 color : COLOR0;
+	float  depth : DEPTH;
+};
+
+// The ground cuts a layer off softly: somewhere in the nearer half of it, for each pixel somewhere else. There is no smoke in a layer beyond the ground anyway, but there is behind a wall.
+SliceOut SlicePixel(LayerVertex input)
+{
+	SliceOut output;
+	output.color = tex2Dlod(LayerCells, float4(clamp(input.at.xy, input.edge.xy, input.edge.zw), 0.0, 0.0));
+	clip(0.997 - output.color.a);
+	float deep = input.deep.x + 0.5 * input.deep.y * Dither(input.at.zw);
+	#if OPENBF2_DEPTH == 1
+		output.depth = SurfaceDepth(deep + 1.0);
+	#else
+		output.depth = SmokeSlices.y + SmokeSlices.z / deep;
+	#endif
+	return output;
+}
+
+#define SMOKE_PASS(NAME, PIXEL) SMOKE_PASS_OF(NAME, WholeScreen, PIXEL)
+#define SMOKE_PASS_OF(NAME, VERTEX, PIXEL) \
 	technique NAME \
 	{ \
 		pass p0 \
@@ -235,13 +305,16 @@ float4 SlicePixel(ScreenVertex input) : COLOR0
 			FogEnable = FALSE; \
 			AlphaBlendEnable = FALSE; \
 			ColorWriteEnable = RED | GREEN | BLUE | ALPHA; \
-			VertexShader = compile vs_3_0 WholeScreen(); \
+			VertexShader = compile vs_3_0 VERTEX(); \
 			PixelShader = compile ps_3_0 PIXEL(); \
 		} \
 	}
 
 SMOKE_PASS(FillBlock, FillPixel)
 SMOKE_PASS(LightBlock, LitPixel)
+SMOKE_PASS(SmokeSmooth, SmoothPixel)
+SMOKE_PASS_OF(SmokeTiles, Tile, LayerPixel)
+SMOKE_PASS_OF(SmokeSoft, Tile, SoftPixel)
 
 technique SmokeSlice
 {

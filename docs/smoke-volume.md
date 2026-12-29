@@ -55,7 +55,7 @@ that share is 1, and very nearly the fourth power of the share before that: `thi
 of the pixels let less than one percent through and nineteen of twenty less than six. Whoever changes one of the two has to look at the other.
 
 `openbf2.smoke.play <round> [metres | x/y/z]` puts the smoke of a round there, in a match of this computer.
-`openbf2.smoke.log 1` writes a line for each smoke into `OpenBF2.log`, or `OpenBF2_server.log` on a dedicated server, with the sum of its cells: the same sum on both sides is the same smoke.
+`openbf2.smoke.log 1` writes a line for each smoke into `OpenBF2.log`, or `OpenBF2_server.log` on a dedicated server, with the sum of its cells: the same sum on both sides is the same smoke. `openbf2.smoke.log 2` writes a file `Smoke_<number>.walls` as well, with every face it has around it.
 
 ## What sees it
 
@@ -68,7 +68,7 @@ of the pixels let less than one percent through and nineteen of twenty less than
 | The laser of a designator, a missile that seeks a laser or heat | `LPTargetComp::updateTargetObject`, `GameLogic::findBestTargetObject` |
 | Thermal sights | `VisionEngine.cpp`: they see through smoke, but not through one with `blockThermal` |
 | Sprites | `smokevolumes::through`: what lies behind the smoke is dimmed by it |
-| Direct3D 11 and 12 | `Code/BF2/RendDX9/SmokeVolumes.cpp`, `Code/Shaders/openbf2_smoke.fx`: a march along each ray through its block at half the size, over that part of the picture where the smoke can be, with eight lamps or flashes, and its shadow on the ground |
-| Direct3D 9 | the depth buffer cannot be read there. The same block, by the same shader, in up to 32 slices across the view, which the depth buffer cuts off at the walls: as thick, a little less fine, without the shadow on the ground |
+| Direct3D 11 and 12 | `Code/BF2/RendDX9/SmokeVolumes.cpp`, `Code/Shaders/openbf2_smoke.fx`: a march along each ray through its block, in a picture of some five hundred lines whatever the screen has, over that part of it where the smoke can be, with eight lamps or flashes, and its shadow on the ground. Steps begin a little nearer or farther by chance; what that leaves is smoothed among points as deep as each other, and so it goes into the picture |
+| Direct3D 9 | the depth buffer cannot be read there. The same block, by the same shader, in up to 16 layers across the view, thin where they are near: each is worked out small, in a tile of one picture, then drawn where it is, and the depth buffer cuts it off at the walls. The depth is the one that the shaders of the mod write, logarithmic or not. As thick, a little less fine, without the shadow on the ground |
 
 The pictures of any other effect stay in the room with `fx.walls` ([effects](effects.md)); it uses the same cells.
