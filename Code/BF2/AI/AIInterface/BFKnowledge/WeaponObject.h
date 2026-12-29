@@ -97,6 +97,7 @@ public:
     virtual const WeaponUse& getUse() const;    // [CHOSEN, not recovered]
     virtual int getProjectileTargets() const;                   // [CHOSEN] AIX, appended
     virtual float getStandoffRange() const;                     // [CHOSEN] AIX, appended
+    virtual float getSpreadNow() const;                         // [CHOSEN] appended
 
     // non-virtual
     WeaponGuidingSystem targetSystemToWeaponGuidingSystem(world::TargetSystem system) const;

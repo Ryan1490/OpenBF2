@@ -347,6 +347,7 @@ SoldierPose WeaponObject::getFiringPose() const      { return m_template->m_firi
 float WeaponObject::getAllowedDeviation() const      { return m_template->m_allowedDeviation; }
 float WeaponObject::getBombingAltitude() const       { return m_template->m_bombingAltitude; }   // [CHOSEN] AIX
 float WeaponObject::getStandoffRange() const         { return m_template->m_standoffRange; }     // [CHOSEN] AIX
+float WeaponObject::getSpreadNow() const             { return m_weaponObject->getDeviation(); }   // [CHOSEN]
 const WeaponUse& WeaponObject::getUse() const        { return m_template->m_use; }   // [CHOSEN]
 bool WeaponObject::getFiresThroughTransparent() const{ return m_template->m_firesThroughTransparent; }
 const int* WeaponObject::getStrengths() const        { return m_template->m_strengths; }

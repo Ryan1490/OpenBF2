@@ -171,6 +171,17 @@ bool keepLookout(BotMain* bot, const Vec3& at, double seconds)
     return false;
 }
 
+void spoilLookout(const Vec3& at, double seconds)
+{
+    for (std::size_t i = 0; i < places.size(); ++i)
+        for (std::size_t k = 0; k < places[i].best.size(); ++k)
+            if (flat(places[i].best[k].at, at) < 0.5f && std::fabs(places[i].best[k].at.y - at.y) < 1.0f)
+            {
+                places[i].best[k].by = 0xFFFFFFFEu;     // no bot
+                places[i].best[k].until = now() + seconds;
+            }
+}
+
 void searchLookouts(Information* own)
 {
     const double time = now();

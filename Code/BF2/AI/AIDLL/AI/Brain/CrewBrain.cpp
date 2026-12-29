@@ -39,6 +39,7 @@
 #include "../Main/IBotManager.h"
 #include "../Main/InformationManager.h"
 #include "../Navmesh/NavmeshSystem.h"
+#include "../../../AIInterface/BFKnowledge/BFGameEffector.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/BFGame.h"
@@ -2626,6 +2627,10 @@ int spawnsAt(BotMain* bot)
     for (std::list<int>::const_iterator it = groups.begin(); it != groups.end(); ++it)
     {
         if (*it <= 0 || !game->isEligibleSpawnpoint(side, *it) || (*it > 191 && game->isVehicleSpawnGroup(*it)))
+            continue;
+        // Beside the leader of another squad ServerGameLogic::spawnPlayer refuses him, each time, and he stays dead.
+        const int theirs = static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->squadOfSpawnGroup(*it);
+        if (theirs > 0 && theirs != squadKey(bot) % 1000)
             continue;
         const Vec3 at = game->getSpawnPointPosition(*it);
         SpawnFacts facts;

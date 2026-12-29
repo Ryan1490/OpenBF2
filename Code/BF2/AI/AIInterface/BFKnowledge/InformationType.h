@@ -6,6 +6,7 @@
 #define AI_AIINTERFACE_BFKNOWLEDGE_INFORMATIONTYPE_H
 
 #include <iosfwd>
+#include <string>
 
 namespace dice {
 namespace hfe {
@@ -41,8 +42,16 @@ enum InformationType : int
     ITNoTemperature  = 23,
     ITHasWreck       = 24,   // AITemplate::createWreckTemplate builds a wreck only with this bit
     ITObstacle       = 25,   // and gives the wreck this one
-    ITHasCarHorn     = 26
+    ITHasCarHorn     = 26,
+
+    // [CHOSEN, not recovered] docs/bot-snipers.md: what a soldier is for. The mask of the original has 32 places and these are none of
+    // them: AITemplate::m_roles. The original leaves out a name it does not know, so a mod with these lines runs there as before.
+    ITFirstRole      = 32,
+    ITSniper         = 32
 };
+
+// The name that was read last and that nobody knows, once; empty without one.
+std::string unknownInformationType();
 
 std::ostream& operator<<(std::ostream& stream, InformationType type);
 std::istream& operator>>(std::istream& stream, InformationType& type);

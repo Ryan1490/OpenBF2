@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "AIAdapterTypes.h"
+#include "InformationType.h"              // [CHOSEN] hasRole
 #include "../AutoControllerTemplate.h"     // [CHOSEN] AIX autoControllers
 
 namespace dice {
@@ -81,6 +82,14 @@ public:
     // And what the radars of the mod tell this player just now (docs/ability-radar.md): a place that was measured, never who is there.
     struct Echo { unsigned int key; Vec3 place; };
     virtual void echoesFor(IAIPlayer* player, std::vector<Echo>& out) = 0;
+    // [CHOSEN, not recovered] docs/bot-snipers.md: whether any AI template of the mod has this role (ITSniper).
+    virtual bool hasRole(InformationType role) = 0;
+    // The middle of the head or of the chest of a soldier, as a bullet finds them. False: no soldier.
+    virtual bool bodyPoint(IAIObject* soldier, bool head, Vec3& at) = 0;
+    // Metres at which the fog of the level hides a man from a player, whatever he looks through.
+    virtual float furthestSight() = 0;
+    // The squad on whose leader one comes back at that spawn group; 0: anybody may.
+    virtual int squadOfSpawnGroup(int group) = 0;
 };
 
 class BFGameEffector : public IAIGameEffector
@@ -118,6 +127,10 @@ public:
     virtual bool seesThroughSmoke(IAIPlayer* player, const Vec3& from, const Vec3& to);
     virtual float noiseCover(const Vec3& at);
     virtual void echoesFor(IAIPlayer* player, std::vector<Echo>& out);
+    virtual bool hasRole(InformationType role);
+    virtual bool bodyPoint(IAIObject* soldier, bool head, Vec3& at);
+    virtual float furthestSight();
+    virtual int squadOfSpawnGroup(int group);
 
 private:
     // [TEMP] [CHOSEN, not recovered] Only the queue fixture defines this friend;

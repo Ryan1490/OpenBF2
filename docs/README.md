@@ -60,7 +60,7 @@ are in `ModKit`, with a manual in English and one in French.
 | Kits that players put together, accessories, the arsenal | [Kits](kits.md), [Accessories](accessories.md), [Arsenal](arsenal.md) |
 | Ranks, weapons that open, badges and medals; what a man has done in this round | [Career](career.md), [Records](records.md) |
 | Rules of a match on one's own computer | [Match rules](match-rules.md) |
-| Bots: how they think, move, take cover, speak, come back, and obey | [Bot brain](bot-brain.md), [Navigation mesh](navmesh.md), [Soldiers](bot-soldiers.md), [Voices](bot-auto-voices.md), [Waves](bot-waves.md), [Commander](bot-commander.md) |
+| Bots: how they think, move, take cover, speak, come back, and obey | [Bot brain](bot-brain.md), [Snipers](bot-snipers.md), [Navigation mesh](navmesh.md), [Soldiers](bot-soldiers.md), [Voices](bot-auto-voices.md), [Waves](bot-waves.md), [Commander](bot-commander.md) |
 | Capture zones that a map draws | [Capture zones](capture-zones.md) |
 | A radar on any vehicle | [Ability radar](ability-radar.md) |
 | Sound: cover, reflections, ambient zones, the mix of a template, music, radio | [Acoustics](sound-acoustics.md), [Controls](sound-controls.md), [Music](music.md), [Closed vehicles](closed-vehicle-radio.md), [Radio gestures](radio-emotes.md) |

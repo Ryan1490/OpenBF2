@@ -16,6 +16,10 @@
 #include "../../../Core/SettingsRepostitory.h"          // the `settings` global
 #include "../../../Physics/MaterialManager.h"
 #include "AIPlayer.h"
+#include "AITemplate.h"                                   // [CHOSEN] hasRole
+#include "../../../Game/GameLogic/SpawnSystem/SpawnGroup.h"    // [CHOSEN] squadOfSpawnGroup
+#include "../../../Game/GameLogic/SpawnSystem/SpawnManager.h"
+#include "../../../Game/Objects/Game/Soldier.h"            // [CHOSEN] bodyPoint
 #include "AIPlayerFactory.h"                              // [CHOSEN] AIX autoControllers
 #include "../../../Game/MatchRulesEngine.h"                 // [CHOSEN, not recovered] docs/match-rules.md
 #include "../../../Game/GameServer/AutoControllerSeats.h" // [CHOSEN] AIX autoControllers
@@ -38,6 +42,7 @@
 
 namespace dice {
 namespace hfe {
+extern IBase* spawnManager;                                 // Core/Globals.cpp
 
 extern ClassManager* classManager;
 namespace world { extern IBase* materialManager; }
@@ -434,6 +439,32 @@ void BFGameEffector::echoesFor(IAIPlayer* player, std::vector<Echo>& out)
 }
 
 void BFGameEffector::hangingRopes(std::vector<world::HangingRope>& out) { world::hangingRopes(out); }
+int BFGameEffector::squadOfSpawnGroup(int group)
+{
+    ISpawnGroup* const one = group > 0 ? static_cast<SpawnManager*>(spawnManager)->getSpawnGroup(group) : 0;
+    return one ? one->getSquad() : 0;
+}
+
+// The curve of BFGame::getRecomendedViewDistance, which stops at 0.8.
+float BFGameEffector::furthestSight()
+{
+    const Vec4& fog = gameLogic->getFogStartEndAndBase();
+    float t = 0.0f;
+    while (t < 1.0f && (fog.w > fog.z * t ? fog.z * t : t * t * t + fog.w) < 0.95f)
+        t += 0.01f;
+    return fog.y > 1.0f ? std::min(1.0f, t) * fog.y : 1.0e6f;
+}
+
+bool BFGameEffector::bodyPoint(IAIObject* soldier, bool head, Vec3& at)
+{
+    world::IObject* const object = soldier && soldier->isOfType(ITSoldier) ? soldier->getObject() : 0;
+    if (!object || !const_cast<world::IObjectTemplate*>(object->getTemplate())->queryImplementation(world::CID_SoldierTemplate))
+        return false;
+    at = static_cast<world::Soldier*>(object)->getSkeletonRayTestPoint(head ? world::Soldier::SkeletonRayTestPointHead : world::Soldier::SkeletonRayTestPointTorso);
+    return true;
+}
+
+bool BFGameEffector::hasRole(InformationType role) { return role >= ITFirstRole && ((AITemplate::s_roles >> (role - ITFirstRole)) & 1) != 0; }
 bool BFGameEffector::ropeThrowOf(const std::string& weapon, world::RopeThrow& how) { return world::ropeThrowOf(weapon, how); }
 
 } // namespace ai

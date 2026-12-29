@@ -47,6 +47,15 @@ std::ostream& operator<<(std::ostream& stream, InformationType type)
     return stream;
 }
 
+namespace { std::string s_unknown; }
+
+std::string unknownInformationType()
+{
+    const std::string name = s_unknown;
+    s_unknown.clear();
+    return name;
+}
+
 // Reads a case-sensitive information-type name in the original comparison order.
 // Stores -1 when extraction fails or the token is unknown.
 std::istream& operator>>(std::istream& stream, InformationType& type)
@@ -80,7 +89,10 @@ std::istream& operator>>(std::istream& stream, InformationType& type)
     else if (name == "ITSoldier")        type = ITSoldier;
     else if (name == "ITObstructedView") type = ITObstructedView;
     else if (name == "ITNoTemperature")  type = ITNoTemperature;
+    else if (name == "ITSniper")         type = ITSniper;           // [CHOSEN, not recovered]
     else type = (name == "ITHelicopter") ? ITHelicopter : static_cast<InformationType>(-1);
+    if (type < 0)
+        s_unknown = name;
 
     return stream;
 }
