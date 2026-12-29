@@ -160,6 +160,7 @@ public:
     bf2rhi::QueryRef query;
     Device* device = nullptr;
     bool flushed = false;
+    bool issued = false;      // once at least: a new one has its answer, nothing
     uint64_t endedIn = 0;     // Device::sentLists() at its end
     unsigned asked = 0;       // times it was asked for without D3DGETDATA_FLUSH and not answered
     unsigned polls = 0;   // of the last wait for an Event
