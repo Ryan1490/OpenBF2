@@ -73,6 +73,13 @@ int main()
     for (const Vec3& muzzle : {Vec3{0.0f, 0.0f, 4.0f}, Vec3{0.01f, 0.0f, 4.0f}, Vec3{30.0f, 0.0f, 0.0f}, Vec3{std::sqrt(-1.0f), 0.0f, 0.0f}})
         assert(!shownAt(wayOf(eye, muzzle, 50.0f), eye, shown));
     assert(!shownAt(Way(), eye, shown));
+    // The mesh of a tracer comes out of the barrel: its end is never behind the muzzle, and it is as long as it was made as soon as there is room for it.
+    for (float reaches : {0.0f, 0.3f, 1.5f, 4.8f, 60.0f})
+        for (float flown = 0.0f; flown < 90.0f; flown += 0.05f)
+        {
+            const float share = outOfTheBarrel(flown, reaches);
+            assert(share > 0.0f && share <= 1.0f && share * reaches <= flown + 0.02f * reaches + 0.0001f && (flown < reaches || share == 1.0f));
+        }
     std::printf("Shown muzzle OK: %d places, from the muzzle onto the path\n", looked);
     return 0;
 }

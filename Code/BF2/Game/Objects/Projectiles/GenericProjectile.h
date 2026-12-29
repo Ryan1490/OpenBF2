@@ -484,6 +484,9 @@ private:
 #if !DEDICATED
     shown_muzzle::Way m_shownWay;                    // [CHOSEN] of this flight; activate clears it
     mutable Mat4 m_shownAt;                          // [CHOSEN] a geometry may keep the address that it gets
+    Vec3  m_seenFrom;                                // [CHOSEN] the muzzle, while m_isSeenFrom
+    bool  m_isSeenFrom = false;                      // [CHOSEN] its first step is drawn; activate clears it
+    float meshReaches() const;                       // [CHOSEN] metres behind it, of the mesh of a tracer
 #endif
     /* +0x210 */ Vec3  m_vec210;                     // ctor 0 [UNRESOLVED]
     /* +0x21C */ IObject* m_trailEffectObject;        // ctor 0; effect-template createObject result
