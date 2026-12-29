@@ -55,6 +55,7 @@ namespace feel { std::list<ConsoleObject*>& consoleObjects(); }         // Game/
 namespace effects { std::list<ConsoleObject*>& consoleObjects(); }      // Game/Effects/EffectEngine.cpp [CHOSEN, not recovered]
 namespace vision { std::list<ConsoleObject*>& consoleObjects(); }       // Game/Vision/VisionConsole.cpp [CHOSEN, not recovered]
 namespace command { std::list<ConsoleObject*>& assetConsoleObjects(); } // Game/Command/AssetConsole.cpp [CHOSEN, not recovered]
+namespace ambience { std::list<ConsoleObject*>& consoleObjects(); } // Game/Music/AmbienceEngine.cpp [CHOSEN, not recovered]
 namespace functions { std::list<ConsoleObject*>& consoleObjects(); } // Game/Functions/FunctionEngine.cpp [CHOSEN, not recovered]
 namespace combat { std::list<ConsoleObject*>& consoleObjects(); } // Game/Combat/CombatConsole.cpp [CHOSEN, not recovered]
 #if !DEDICATED
@@ -1035,6 +1036,7 @@ bool ModuleBF2::init()
     consoleObjects()->registerConsoleObjects(kits::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(functions::consoleObjects());   // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(command::assetConsoleObjects());   // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(ambience::consoleObjects());       // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(combat::consoleObjects());      // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(cameras::consoleObjects());     // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(vision::consoleObjects());      // [CHOSEN, not recovered]
@@ -1066,6 +1068,7 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(kits::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(functions::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(command::assetConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(ambience::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(combat::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(cameras::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(vision::consoleObjects());

@@ -127,6 +127,7 @@
 #include "../MatchRulesEngine.h"              // [CHOSEN, not recovered] docs/match-rules.md
 #include "../Functions/FunctionEngine.h"      // [CHOSEN, not recovered] docs/mod-functions.md
 #include "../Functions/ModFolder.h"
+#include "../Music/AmbienceEngine.h"
 #include "../Kits/KitEngine.h"                // [CHOSEN, not recovered] docs/kits.md
 #include "../Command/AssetEngine.h"           // [CHOSEN, not recovered] docs/command-assets.md
 #include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
@@ -681,6 +682,7 @@ bool GameLogic::load(const std::string& levelPath)
         return false;
 
     // the level's own Init.con, voices, and the side tag (0x80CF264-0x80CF2B9)
+    ambience::levelSpeaks();                                   // [CHOSEN, not recovered] docs/music.md
     if (!loadInitFile(levelPath))                              // virtual +0x2E8 - gates the rest
         return false;
     loadVoiceMessages();                                       // virtual +0x2F0
@@ -740,6 +742,7 @@ bool GameLogic::load(const std::string& levelPath)
     weather::levelScriptsRan();                                // [CHOSEN, not recovered] docs/weather.md
     matchrules::levelScriptsRan();                             // [CHOSEN, not recovered] docs/match-rules.md
     functions::levelScriptsRan();                              // [CHOSEN, not recovered] docs/mod-functions.md
+    ambience::levelScriptsRan();                               // [CHOSEN, not recovered] docs/music.md
     kits::openUnlocks();
     command::drops::levelRan(matchrules::dropsOfMatch());      // [CHOSEN, not recovered] docs/command-assets.md
     if (m_byte1B0)
@@ -2587,6 +2590,7 @@ void GameLogic::handleEvent(EventCategory category, unsigned int id, EventNode* 
                 graphics::modScriptsBegin();                    // [CHOSEN, not recovered] docs/graphics-settings.md
 #endif
                 functions::modScripts(true);                    // [CHOSEN, not recovered] docs/mod-functions.md
+                ambience::levelBegins();                        // [CHOSEN, not recovered] docs/music.md
                 io::mainConsole->runFullAccess(std::string("GameLogicInit.con"),
                                                empty, empty, empty, empty,
                                                empty, empty, empty, empty, out);

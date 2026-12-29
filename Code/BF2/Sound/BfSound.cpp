@@ -45,6 +45,7 @@
 #include "../IO/Stream/IStream.h"
 #include "../Physics/IPhysicsNode.h"
 #include "../Game/Kits/CameraSound.h"
+#include "../Game/Music/AmbienceEngine.h"
 #include "../Game/Common/OpenBF2Channel.h"
 #include "../Game/Functions/FunctionEngine.h"
 #include "../Game/IGameLogic.h"
@@ -2021,6 +2022,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("audio.spottedRepeat", int, true, radio_mix::level
 BF2_CONSOLE_PROPERTY_FN_NAMED("audio.cameraVolume", int, true, camerasound::volume(), camerasound::setVolume, kBfSoundConsoleTag)
 // [CHOSEN, not recovered] docs/kits.md: how much of the battle is heard while he is dead and chooses where he comes in.
 BF2_CONSOLE_PROPERTY_FN_NAMED("audio.waitVolume", int, true, camerasound::waitVolume(), camerasound::setWaitVolume, kBfSoundConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("audio.deployVolume", int, true, ambience::volume(), ambience::setVolume, kBfSoundConsoleTag)
 #endif
 ConsoleObjectList& bfSoundConsoleObjects() { return consoleBindingList(kBfSoundConsoleTag); }
 
