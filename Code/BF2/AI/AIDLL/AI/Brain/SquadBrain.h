@@ -7,7 +7,7 @@
 //            other shoots
 //   Gather   at the place they start from, for a moment: the others are on their way there (TacticRules.h)
 //   Capture  in the flag's radius: everyone behind something, each with his side to watch
-//   Hold     our place: the same, further apart
+//   Hold     our place: the same, further apart; or, when a player has them cover a place, each at another one from which he sees it
 //   Free     led by a player, or nowhere to go: each for himself
 //
 // The order comes from the strategy. Without one, or sent to a flag that never changes hands, the squad goes for the
@@ -35,6 +35,7 @@ struct SquadPlan
     bool flag = false;                      // a flag that can be taken: its pole, and how close one has to be, in space
     Vec3 pole = {0.0f, 0.0f, 0.0f};
     float radius = 10.0f;
+    MissionKind told = MissionNone;         // what a player wants there, or his commander, when it is no flag (docs/squads.md, "Orders")
     std::vector<Vec3> route;                // from the squad to the objective
     float length = 0.0f;
     Swim swim;                              // of the whole way there, also while it ends on the shore

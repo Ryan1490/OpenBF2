@@ -2930,7 +2930,7 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS weapon_art map_contacts map_holes zone_motion scan_line penetrate_frame ambience_book ask_book function_book hud_screen_fit hud_extended hud_strokes hud_sheet hud_model hud_warp hud_record hud_hits map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound weather_hush weather_plan grass_scatter sharp_icons camera_book vision_book gun_turn flight_route drop_list shake_rules feel_rules death_rules)
+foreach(bf2_menu_check IN ITEMS weapon_art map_contacts map_holes zone_motion scan_line penetrate_frame ambience_book music_deck ask_book function_book hud_screen_fit hud_extended hud_strokes hud_sheet hud_model hud_warp hud_record hud_hits map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound weather_hush weather_plan grass_scatter sharp_icons camera_book vision_book gun_turn flight_route drop_list shake_rules feel_rules death_rules)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
@@ -2979,6 +2979,8 @@ foreach(bf2_menu_check IN ITEMS weapon_art map_contacts map_holes zone_motion sc
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Command/AssetBook.cpp")
     elseif(bf2_menu_check STREQUAL "ambience_book")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Music/AmbienceBook.cpp")
+    elseif(bf2_menu_check STREQUAL "music_deck")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Music/MusicDeck.cpp")
     elseif(bf2_menu_check STREQUAL "music_book")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Music/MusicBook.cpp")
     elseif(bf2_menu_check STREQUAL "player_awards")
@@ -3470,6 +3472,24 @@ bf2_set_platform_compat(bf2_step_schedule_check)
 bf2_set_image(bf2_step_schedule_check 0)
 if(BUILD_TESTING)
     add_test(NAME bf2_step_schedule_check COMMAND bf2_step_schedule_check)
+endif()
+
+# [TEMP] [CHOSEN, not recovered] The way a round leaves the surface it bounces off (docs/retail-fixes.md). Content-free.
+add_executable(bf2_ricochet_exit_check EXCLUDE_FROM_ALL Code/Tests/ricochet_exit.cpp)
+bf2_configure_cpp_target(bf2_ricochet_exit_check)
+bf2_set_platform_compat(bf2_ricochet_exit_check)
+bf2_set_image(bf2_ricochet_exit_check 1)
+if(BUILD_TESTING)
+    add_test(NAME bf2_ricochet_exit_check COMMAND bf2_ricochet_exit_check)
+endif()
+
+# [TEMP] [CHOSEN, not recovered] The characters of a long list box row (docs/retail-fixes.md). Content-free.
+add_executable(bf2_list_box_row_check EXCLUDE_FROM_ALL Code/Tests/list_box_row.cpp)
+bf2_configure_cpp_target(bf2_list_box_row_check)
+bf2_set_platform_compat(bf2_list_box_row_check)
+bf2_set_image(bf2_list_box_row_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_list_box_row_check COMMAND bf2_list_box_row_check)
 endif()
 
 # [TEMP] [CHOSEN, not recovered] Metadata-only selection of the Windows x64 D3DX workaround.

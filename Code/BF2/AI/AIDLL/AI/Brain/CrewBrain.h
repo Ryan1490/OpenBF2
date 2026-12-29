@@ -88,6 +88,13 @@ bool seatTask(BotMain* bot, Task& task);    // for one on foot who has a seat
 bool seatsNear(int side, const Vec3& at, float metres);
 // A free seat in what `his` sits in, else in the closest vehicle to him with room for two.
 bool seatBeside(BotMain* bot, Information* his, unsigned int& seat, Vec3& at);
+// docs/squads.md, "Orders": a vehicle that his leader has pointed at. The nearest one within so many metres that nobody has and a bot of this side may
+// drive, by its handle, with where it stands and how many seats it has; kNobody: none. Bots who were on their way to it go elsewhere, and for as long as
+// somebody is sent into it (seatIn) no other one sets out for it.
+unsigned int emptyRide(int side, const Vec3& at, float metres, Vec3& where, int& seats);
+// A seat in that one which is free, and which no other bot is on his way to: the wheel before the others.
+bool seatIn(BotMain* bot, unsigned int vehicle, unsigned int& seat, Vec3& at);
+void freesFrom(BotMain* bot, const char* why);      // from the seat that was promised to him, if he does not sit in it yet
 void missesSeat(BotMain* bot, const char* why);     // he does not get to it
 
 } // namespace brain

@@ -87,6 +87,8 @@ bool aimsAt(Information* vehicle, const Vec3& at, float degrees);
 bool isGone(Information* info);
 // The strength of the best weapon he could use now against a strength type (1 light, 2 heavy); charges left out.
 float answerTo(Information* own, int strengthType);
+float reachOfAnswer(Information* own, int strengthType);       // how far the strongest of them goes, metres
+bool gunPoints(Information* vehicle, Vec2& way);        // where its first gun points; false: it has none
 // Whether he sees this one himself now.
 bool seesNow(Bot* bot, unsigned int handle, double within = 1.2);
 // The nearest enemy soldier he sees himself; < 0 without one.

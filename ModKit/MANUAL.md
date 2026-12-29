@@ -126,16 +126,25 @@ All lines `ObjectTemplate.asset.*`: `docs/command-assets.md` of the repository.
 - **Weather**: `openbf2.weather.mode original` in `openbf2.con` offers it and changes nothing. A level can have its own in `openbf2_weather.con`, beside its `Init.con` (`docs/weather.md`).
 - **Healing**: `ObjectTemplate.armor.regenEnabled 1` in the template of a soldier or a vehicle (`docs/armor-regeneration.md`).
 - **Sound**: `OpenBF2\Sound.con` turns our mix on; walls and rooms can be taken out one by one.
-- **Sounds of the deployment**: what a dead player hears while he chooses where to come in. Each map has it in its `Init.con`, or the mod for all of them in `OpenBF2\GameLogic.con`; a map that writes a line has only its own (`docs/music.md`):
+- **Sounds and music of the deployment**: what a dead player hears while he chooses where to come in. Each map has them in its `Init.con`, or the mod for all of them in `OpenBF2\GameLogic.con`; a map that says what is played has only its own lines (`docs/music.md`):
 
 ```
 rem                           file, or several with commas               how loud  seconds until the next one
 openbf2.deployAmbience.loop   sound/harbour.ogg                          0.6
 openbf2.deployAmbience.far    sound/far1.ogg,sound/far2.ogg              0.5       5 14
 openbf2.deployAmbience.battle 20
+
+rem                                  music: one after the other, and then the first again
+openbf2.deployAmbience.music         sound/waiting1.ogg,sound/waiting2.ogg   0.7
+rem                                  seconds: it comes, it goes, one goes into the next
+openbf2.deployAmbience.musicFade     3 2 4
+openbf2.deployAmbience.musicDelay    1
+openbf2.deployAmbience.musicResume   1
+openbf2.deployAmbience.musicOrder    list
 ```
 
-  `loop` goes on all the time (up to 4), `far` comes now and then, from one side or the other (up to 8), `battle` is how much is left of the noise of the battle, in percent (0 without this line), `none`: this map has none. Without any line one hears the battle from afar, as before.
+  `loop` goes on all the time (up to 4), `far` comes now and then, from one side or the other (up to 8), `fade 1.5 0.8` is how they come and go, `battle` is how much is left of the noise of the battle, in percent (without this line: nothing beside `loop` and `far`, all of it under music alone), `none`: this map has none. Without any line one hears the battle from afar, as before.
+  `music`: up to 8 pieces; a single one goes into itself, without a gap. `musicDelay`: seconds before it comes. `musicResume 1`: it goes on where it was the next time, `0` from the top. `musicOrder`: `list` or `random`. How it is played (`fade`, `musicFade`, `musicDelay`, `musicResume`, `musicOrder`) holds for all maps in `OpenBF2\GameLogic.con`, so that a map needs one `music` line. It is as loud as the player has the music, times his option *Music of the pages*.
 
 ## DirectX 12
 

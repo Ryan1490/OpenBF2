@@ -550,7 +550,6 @@ command.nobody | Personne
 command.free | Le poste est libre.
 command.bot | Un bot tient le poste.
 command.player | Un joueur tient le poste.
-command.spot | un point de la carte
 command.apply | Demander le poste
 command.asks | Demandé…
 command.asked | Demande envoyée, réponse dans quelques secondes.
@@ -767,8 +766,16 @@ command.job.take | Prend #
 command.job.hold | Tient #
 command.job.destroy | Détruit : #
 command.job.repair | Répare : #
-command.job.transport | Transporte vers #
+command.job.transport | Rejoint #
 command.job.follow | Suit #
+command.job.cover | Couvre #
+command.job.board | Monte dans #
+told.leader | son chef
+told.here | sa place
+told.near | un point près de #
+told.point | un point
+told.vehicle | un véhicule
+told.theirs | un véhicule ennemi
 command.asked | attend sa réponse
 command.agreed | accepté
 command.progress.2 | Fait
@@ -990,6 +997,9 @@ radio.why.dead | Seulement en jeu : apparaissez d'abord.
 radio.why.cooldown | En recharge.
 radio.why.allies | Des alliés sont trop près.
 radio.why.destroyed | L'installation est détruite.
+radio.why.object | Rien à détruire ni à réparer à cet endroit.
+radio.why.lost | Le véhicule est perdu de vue.
+radio.why.taken | Le véhicule est pris ou détruit.
 radio.why.none | Il n'y en a pas sur cette carte.
 radio.why.place | Pas à cet endroit.
 radio.why.empty | Plus rien à envoyer.
@@ -1089,7 +1099,7 @@ field.killer=auto | Toute seule
 field.killer=never | Jamais
 field.killerKey | Touche de la vue du tueur | Pour y aller, et pour revenir à vous.
 group.music | MUSIQUE DU MOD
-music.pages | Musique des pages | Celle que le mod a prévue pour l'attente avant de revenir et pour le retour au menu. Rien si le mod n'en a pas.
+music.pages | Musique des pages | Celle que le mod ou la carte a prévue pour l'attente avant de revenir, et celle du retour au menu. Rien s'il n'y en a pas.
 music.pages=never | Jamais
 music.pages=low | Faible
 music.pages=normal | Normal
@@ -2248,6 +2258,7 @@ squad.noChief | Aucun commandant à qui demander
 squad.sent | Ordre donné : #
 squad.asked2 | Demandé : #
 squad.orderHint | Choisissez un ordre puis l'endroit, ou clic droit sur la carte : ordres et demandes à cet endroit.
+squad.pressRide | Cliquez un véhicule vide sur la carte. Ailleurs : ils vous rejoignent. Clic droit : annuler.
 squad.orderAlive | Vos ordres se donnent une fois en vie.
 squad.chiefShort | Cdt
 squad.order.4 | Aller
@@ -2442,21 +2453,21 @@ help.facet.shield | Protéger
 help.facet.both | Les deux
 help.facet.decoys | Tromper
 help.order.attack | Vos bots vont prendre le drapeau visé : ils s'y rendent, se battent et restent dans son cercle jusqu'à la capture.
-help.order.attack.give | Choisissez l'ordre, puis cliquez le drapeau. Loin d'un drapeau, ils vont à l'endroit et s'y battent.
-help.order.attack.ends | Le drapeau est à vous, ou vous donnez un autre ordre.
+help.order.attack.give | Choisissez l'ordre, puis cliquez le drapeau. Ailleurs, ils nettoient l'endroit sur 25 m, puis le tiennent.
+help.order.attack.ends | Le drapeau est à vous ; ailleurs, 45 s sans ennemi ; ou un autre ordre.
 help.order.attack.note | Un seul homme ? Choisissez-le d'abord dans « Ordre à ».
-help.order.cover | Vos bots gardent un drapeau déjà à vous : ils se répartissent autour et tirent sur ce qui approche.
-help.order.cover.give | Choisissez l'ordre, puis cliquez un de vos drapeaux. Ailleurs, ils gardent l'endroit cliqué.
+help.order.cover | Vos bots n'y vont pas : ils se postent à couvert, à 20-60 m, d'où ils voient l'endroit, et tirent sur ce qui s'y montre.
+help.order.cover.give | Choisissez l'ordre, puis cliquez l'endroit. Sur un drapeau à vous, ils vont le garder, autour du mât.
 help.order.cover.ends | Plus d'ennemi depuis un moment, drapeau perdu, ou un autre ordre.
 help.order.cover.note | Un seul homme ? Choisissez-le d'abord dans « Ordre à ».
-help.order.go | Vos bots rejoignent l'endroit précis et le tiennent dans un rayon d'une douzaine de mètres.
+help.order.go | Vos bots y courent au plus vite, sans s'arrêter pour se battre, même sous le feu.
 help.order.go.give | Choisissez l'ordre, puis cliquez n'importe où sur la carte.
-help.order.go.ends | Ils y sont et tout est calme, ou vous donnez un autre ordre.
-help.order.go.note | Aucun drapeau n'est visé : ils ne chercheront pas à en prendre un.
-help.order.mount | Vos bots montent dans votre véhicule tant qu'il y a des places. Les autres vous suivent à pied.
-help.order.mount.give | Rien à cliquer sur la carte : l'ordre part aussitôt. Soyez déjà à bord.
-help.order.mount.ends | Vous donnez un autre ordre.
-help.order.mount.note | Sans véhicule, ils restent simplement tout près de vous.
+help.order.go.ends | Ils y sont depuis 30 s : ils sont de nouveau libres. Ou un autre ordre.
+help.order.go.note | Pour qu'ils y restent, donnez ensuite « Tenir ici ».
+help.order.mount | Vos bots prennent le véhicule vide que vous montrez, conducteur compris, et y attendent la suite.
+help.order.mount.give | À pied : cliquez un véhicule vide. Déjà à bord : l'ordre part aussitôt, et ils montent avec vous.
+help.order.mount.ends | Vous donnez un autre ordre : ils partent avec.
+help.order.mount.note | À côté du véhicule, une place vous est gardée. Ceux qui n'en ont pas vous suivent à pied.
 help.order.hold | Vos bots s'arrêtent là où ils sont et défendent leur place. Vous pouvez partir sans eux.
 help.order.hold.give | Rien à cliquer sur la carte : l'ordre part aussitôt.
 help.order.hold.ends | Seulement quand vous donnez un autre ordre.
@@ -2469,9 +2480,9 @@ help.order.follow | Vos bots vous accompagnent à quelques mètres et se battent
 help.order.follow.give | Rien à cliquer sur la carte : l'ordre part aussitôt.
 help.order.follow.ends | Vous donnez un autre ordre.
 help.order.follow.note | Ils ne prennent pas un drapeau si vous n'y allez pas.
-help.order.destroy | Vos bots vont détruire l'installation ennemie visée : antenne, canon ou station de drone.
-help.order.destroy.give | Choisissez l'ordre, puis cliquez l'installation. S'il n'y en a pas tout près, l'ordre vaut « Attaquer ».
-help.order.destroy.ends | L'installation est détruite, ou vous donnez un autre ordre.
+help.order.destroy | Vos bots vont détruire l'installation visée, ou le véhicule ennemi repéré : ils le suivent s'il bouge.
+help.order.destroy.give | Choisissez l'ordre, puis cliquez l'installation ou le véhicule. Sinon, l'ordre vaut « Attaquer ».
+help.order.destroy.ends | C'est détruit, le véhicule est perdu de vue depuis une minute, ou un autre ordre.
 help.order.destroy.note | Il faut un homme avec des explosifs. Sans lui, ils renoncent au bout d'un moment.
 help.command.attack | L'escouade va prendre le drapeau visé et reste dans son cercle jusqu'à la capture.
 help.command.attack.give | Choisissez une ou plusieurs escouades, l'ordre, puis l'endroit. Ou tirez une flèche depuis la marque de l'escouade.

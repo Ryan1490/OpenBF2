@@ -26,6 +26,9 @@ weaponTemplate.weaponType MineAT
 | `Zipline` | shoots a line down to where he goes, from a roof or over a drop |
 | `Support` | a gun made for it: more and longer covering fire |
 
+Who lays something goes on with it: an enemy a hundred metres off, a shot or a wounded comrade does not call him away. Somebody within 45 metres (18 when he has it in his hand) or fire keeps him from it (`keptFrom`); he sees to that and goes on where he was, for ten seconds, then he
+gives it up. Before, 34 of 46 road blocks in two matches of AIX were given up, most within four seconds. What his squad is about does not matter to a sniper who mines the way up to his nest.
+
 `Healing`, `Repair`, `Ammo`, `Revive`, `Smoke`, `AntiTank`, `Grenade`, `Sniper` and `Default` are described in
 [retail-fixes.md](retail-fixes.md), "Weapons say what bots use them for". A weapon without a type is what the original takes it for,
 with one exception: a round that sticks (`StickyCollisionComp`) no longer makes a weapon C4. It is a charge only when it has a trigger

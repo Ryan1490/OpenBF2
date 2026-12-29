@@ -233,6 +233,12 @@ void writePace(int side)
             share(held.why[HeldReaction], held.all), share(held.why[HeldSight], held.all), share(held.why[HeldRange], held.all),
             share(held.why[HeldPause], held.all), share(held.why[HeldOther], held.all), held.instead[1], held.instead[2],
             held.instead[3], held.instead[4], held.instead[7], held.instead[8], held.instead[9], held.instead[10]);
+    const TankStats& tanks = tankStats(side);
+    if (tanks.all > 0)
+        say(LogStats, "tanks %d: %d decisions of one with a launcher and a tank about: shoots %.1f%%, does not see it %.0f%%, a man first %.0f%%, reloads %.0f%%, out of reach "
+                      "%.0f%%, runs %.0f%%, ducks %.0f%%, goes on %.0f%%, something else %.0f%%", side, tanks.all, share(tanks.why[TankShot], tanks.all),
+            share(tanks.why[TankHidden], tanks.all), share(tanks.why[TankMan], tanks.all), share(tanks.why[TankReload], tanks.all), share(tanks.why[TankFar], tanks.all),
+            share(tanks.why[TankRuns], tanks.all), share(tanks.why[TankDucks], tanks.all), share(tanks.why[TankGoes], tanks.all), share(tanks.why[TankElse], tanks.all));
     say(LogStats, "eyes %d: still %.0f s with somebody about, a wall before them %.1f%%; %.0f s with nobody about, a wall %.1f%%", side, s.rests[1],
         share(s.stares[1], s.rests[1]), s.rests[0], share(s.stares[0], s.rests[0]));
     const WallStats& walls = wallStats(side);

@@ -161,6 +161,42 @@ static void shells()
         CHECK(pauseAt(0.6f, 0.5f, false, true, true) > pauseAt(0.6f, 0.5f, false, false, true) && pauseAt(0.6f, 0.9f, false, false, true) > pauseAt(0.6f, 0.1f, false, false, true));
         // Where nobody walks on: down more than some stairs go.
         CHECK(isDrop(1.2f, 4.0f) && isDrop(2.4f, 2.57f) && !isDrop(2.4f, 1.9f) && !isDrop(1.2f, 1.0f) && !isDrop(2.4f, -1.0f));
+        // A cliff is one for everybody; the steepest stairs of a wall are none.
+        CHECK(isCliff(1.2f, 4.0f) && isCliff(2.4f, 6.0f) && !isCliff(1.2f, 1.7f) && !isCliff(2.4f, 3.2f) && !isCliff(2.4f, 0.0f));
+        // A launcher and a tank: a shot at once when it looks elsewhere, is far, or he has something before him; not face to face in the open.
+        CHECK(strikesNow(false, 30.0f, false) && strikesNow(true, 90.0f, false) && strikesNow(true, 30.0f, true) && !strikesNow(true, 30.0f, false));
+        // Behind his cover he comes out for it after a moment: sooner when it does not aim at him, and when he is bold.
+        CHECK(outForTank(true, 0.5f) > outForTank(false, 0.5f) + 0.5 && outForTank(true, 0.9f) < outForTank(true, 0.1f) && outForTank(true, 0.0f) < 4.0);
+        // Where one goes with a launcher: in reach, with a view, from its side or its back rather than before its gun, and with something to kneel behind.
+        Spot ambush;
+        ambush.view = ambush.solid = ambush.hidesCrouched = true;
+        ambush.way = 15.0f;
+        ambush.threat = ambush.gun = 50.0f;
+        ambush.reach = 115.0f;
+        ambush.aside = 1.0f;
+        const float behind = spotScore(ambush, PurposeAmbush);
+        ambush.aside = 0.0f;
+        CHECK(behind > 1.5f * spotScore(ambush, PurposeAmbush) && spotScore(ambush, PurposeAmbush) > 0.0f);
+        ambush.aside = 1.0f;
+        ambush.hidesCrouched = false;
+        CHECK(behind > 1.2f * spotScore(ambush, PurposeAmbush));
+        ambush.hidesCrouched = true;
+        ambush.gun = 112.0f;
+        CHECK(spotScore(ambush, PurposeAmbush) == 0.0f);                // too far for it
+        ambush.gun = 50.0f;
+        ambush.view = false;
+        CHECK(spotScore(ambush, PurposeAmbush) == 0.0f);
+        // How far round its gun he is: 0 before it, 1 behind it.
+        CHECK(roundGun(1.0f, 0.0f, 50.0f, 0.0f) < 0.01f && roundGun(1.0f, 0.0f, -50.0f, 0.0f) > 0.99f && std::fabs(roundGun(1.0f, 0.0f, 0.0f, 50.0f) - 0.7f) < 0.05f);
+        // With a charge for a vehicle: he sets out when its gun is elsewhere, and once he runs he goes through with it.
+        CHECK(plantsNow(false, false, 40.0f, 0.2f, 45.0f) && !plantsNow(false, true, 40.0f, 0.2f, 45.0f) && plantsNow(false, true, 10.0f, 0.2f, 45.0f));
+        CHECK(plantsNow(true, true, 25.0f, 0.7f, 45.0f) && !plantsNow(true, true, 40.0f, 0.2f, 45.0f) && plantsNow(true, false, 60.0f, 0.7f, 45.0f) && !plantsNow(true, false, 90.0f, 0.2f, 45.0f));
+        CHECK(!plantsNow(true, false, 20.0f, 0.95f, 45.0f));
+        // Who lays a mine lets himself be kept from it by somebody near or by fire, not by one he sees a hundred metres off; least when it is in his hand.
+        CHECK(!keptFrom(false, 110.0f, 90.0f, 0.1f) && keptFrom(false, 30.0f, 200.0f, 0.0f) && keptFrom(false, -1.0f, 25.0f, 0.0f) && keptFrom(false, -1.0f, 1000.0f, 0.6f));
+        CHECK(!keptFrom(true, 30.0f, 30.0f, 0.4f) && keptFrom(true, 12.0f, 12.0f, 0.0f));
+        // Two with a launcher for each tank they know of, a quarter of the side at most; none without one.
+        CHECK(huntersWanted(0, 12, 2.0f) == 0 && huntersWanted(1, 12, 2.0f) == 2 && huntersWanted(3, 12, 2.0f) == 3 && huntersWanted(6, 32, 2.0f) == 8 && huntersWanted(2, 12, 0.0f) == 0);
         // Stunned, he gropes about: to both sides of where he looked, never round and round. The body follows the look.
         float faces = 1.0f, most = 0.0f;
         Swings blind;
@@ -571,6 +607,12 @@ static void rides()
     in.time = 1.0;
     enterPhase(mind, RideLoad, 0.0, "");
     CHECK(advance(in, rules, mind) && mind.phase == RideRoll);          // nor for nobody
+    enterPhase(mind, RideLoad, 0.0, "");
+    in.waits = in.pressed = in.told = true;
+    in.time = 500.0;
+    CHECK(!advance(in, rules, mind) && mind.phase == RideLoad);         // whom his leader has sent into it stays there, until he hears where it goes
+    in.waits = in.pressed = in.told = false;
+    CHECK(advance(in, rules, mind) && mind.phase == RideRoll);
 
     // It stops, whoever is told to gets off, and what has no armour is left there.
     in.time = 30.0;

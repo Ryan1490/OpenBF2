@@ -205,7 +205,7 @@ std::vector<Act> actsOf(Chair chair, Deed deed, const Aim& aim, const std::vecto
             act.kind = stance >= 0 ? Act::Stance : Act::Bot;
             act.who = bot;
             act.job = stance >= 0 ? stance : job;
-            act.where = stance >= 0 ? Act::Nowhere : Act::There;
+            act.where = stance >= 0 && !(deed == Mount && where == Act::There) ? Act::Nowhere : Act::There;
             acts.push_back(act);
         }
         return acts;
@@ -215,7 +215,7 @@ std::vector<Act> actsOf(Chair chair, Deed deed, const Aim& aim, const std::vecto
         Act all;
         all.kind = Act::Stance;
         all.job = stance;
-        all.where = Act::Nowhere;
+        all.where = deed == Mount && where == Act::There ? Act::There : Act::Nowhere;       // into what he looks at; else into his own
         acts.push_back(all);
     }
     else

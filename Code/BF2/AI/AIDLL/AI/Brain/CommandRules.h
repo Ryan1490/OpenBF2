@@ -165,6 +165,8 @@ struct MissionFacts
     int rank = RankBrain;
     bool flag = false, ours = false, changed = false;       // it is about a flag; it is ours; it has changed hands since
     bool gone = false, whole = false;       // the object is destroyed; it is as good as new
+    bool lost = false;                      // nobody has seen it for a while, or somebody else has it
+    double clears = 45.0, stays = 30.0;     // of the orders of a leader (docs/squads.md): Orders.clearHolds, Orders.goStays
     int men = 0;                            // of those who have it, alive
     double without = 0.0;                   // seconds nobody of them has been
     float metres = 0.0f, radius = 10.0f;
@@ -180,14 +182,17 @@ struct MissionFacts
 
 struct Ending { Outcome outcome; const char* why; };      // `why`: one word, as the pages know it
 
+
 inline Ending judge(const MissionFacts& in)
 {
     const Ending going = {in.contact ? OutcomeEngaged : OutcomeGoing, ""};
     const bool ordered = in.rank > RankBrain;               // a player's: it ends when it is done, or cannot be
     if (in.kind == MissionTake && in.flag && in.ours)
         return Ending{OutcomeDone, "taken"};
-    if (in.kind == MissionDestroy && in.gone)
+    if ((in.kind == MissionDestroy || in.kind == MissionHunt) && in.gone)
         return Ending{OutcomeDone, "destroyed"};
+    if ((in.kind == MissionHunt || in.kind == MissionBoard) && in.lost)
+        return Ending{OutcomeAbandoned, in.kind == MissionHunt ? "lost" : "taken"};
     if (in.kind == MissionRepair && in.whole)
         return Ending{OutcomeDone, "repaired"};
     if (in.kind == MissionHold && in.flag && !in.ours && (in.changed || !ordered))
@@ -203,15 +208,49 @@ inline Ending judge(const MissionFacts& in)
     const bool reached = in.there >= 0.0;
     if (in.kind == MissionTransport && reached)
         return Ending{OutcomeDone, "there"};
-    if (in.kind == MissionHold && reached && in.quiet > in.holds && in.there > in.holds)
+    if ((in.kind == MissionHold || in.kind == MissionWatch) && reached && in.quiet > in.holds && in.there > in.holds)
         return Ending{OutcomeDone, "quiet"};
-    if (in.kind == MissionTake && !in.flag && reached)
+    if (in.kind == MissionTake && !in.flag && in.there > in.clears && (in.quiet > in.clears || in.there > 4.0 * in.clears))         // whatever happens there, not for ever
+        return Ending{OutcomeDone, "there"};
+    if (in.kind == MissionRush && in.there > in.stays)
         return Ending{OutcomeDone, "there"};
     if (!reached && in.still > (ordered ? 150.0 : 75.0))
         return Ending{OutcomeAbandoned, "stuck"};
     if (!ordered && in.since > in.longest)
         return Ending{OutcomeAbandoned, "time"};
     return going;
+}
+
+// A place from which one covers another, 0: none.
+struct WatchFacts
+{
+    float nearest = 20.0f, farthest = 60.0f;        // Orders.coverNear, Orders.coverFar
+    float away = 0.0f;                      // metres from what is covered
+    float up = 0.0f;                        // above it
+    float walk = 0.0f;                      // metres to go there
+    float mate = 100.0f;                    // metres to the next one of them
+    bool sees = false;                      // it is in sight from there
+    bool crosses = false;                   // the way there leads through it
+};
+
+inline float watchWorth(const WatchFacts& in)
+{
+    if (!in.sees || in.away < in.nearest || in.away > in.farthest)
+        return 0.0f;
+    const float wide = in.farthest - in.nearest, right = 1.0f - std::fabs(in.away - in.nearest - 0.45f * wide) / (1.5f * wide + 0.01f), up = in.up < -4.0f ? -4.0f : in.up > 8.0f ? 8.0f : in.up;
+    return clamp01((0.55f * right + 0.035f * up) / (1.0f + in.walk / 90.0f)) * (in.mate < 7.0f ? 0.45f : 1.0f) * (in.crosses ? 0.35f : 1.0f);
+}
+
+// So many metres before it, on the side of whoever comes; he who is closer already stays where he is.
+inline Vec3 standOff(const Vec3& from, const Vec3& to, float metres)
+{
+    const float away = flat(from, to);
+    if (away <= metres)
+        return from;
+    Vec3 at = to;
+    at.x += (from.x - to.x) / away * metres;
+    at.z += (from.z - to.z) / away * metres;
+    return at;
 }
 
 // ---- an order for a squad that a player leads: he says yes or no, or lets it lie

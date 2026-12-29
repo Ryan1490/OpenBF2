@@ -36,6 +36,20 @@ bool playerInputPressed(const io::PlayerInput& input, int index)
         && input.inputs[index] > 0.5f;
 }
 
+// [CHOSEN, not recovered] docs/retail-fixes.md, "The click that gives up the post fires no shot". From BF2CE (AndreasLauvhjell, f01a6a1be).
+bool s_holdsFire = false;
+double s_holdsUntil = 0.0;                              // a moment at least: the button may be up for a frame between the two
+
+void holdFire(io::PlayerInput& input)
+{
+    if (!s_holdsFire)
+        return;
+    if (playerInputPressed(input, io::PIFire))
+        input.setInput(io::PIFire, 0.0f);
+    else if (!(WorldPref::getWorldTime() < s_holdsUntil))
+        s_holdsFire = false;
+}
+
 // first matching interface while walking the actual parent chain.
 world::IPlayerControlObject* playerControlAncestor(world::IObject* object)
 {
@@ -49,9 +63,16 @@ world::IPlayerControlObject* playerControlAncestor(world::IObject* object)
 }
 }
 
+void holdFireUntilReleased()
+{
+    s_holdsFire = true;
+    s_holdsUntil = WorldPref::getWorldTime() + 0.1;
+}
+
 // BF2.exe 0x00752F50
 bool BF2HudManager::filterPlayerInput(io::PlayerInput& input)
 {
+    holdFire(input);                                    // [CHOSEN, not recovered]
     if (m_field0bf || !(m_field248 || ownSpawnPage().lets) || !game || gameLogic->getGameStatus() != 1)       // lets: [CHOSEN, not recovered] docs/kits.md
         return true;
 

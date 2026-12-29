@@ -1046,6 +1046,38 @@ that read. Valid slots, loading order and the server are unchanged.
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Geom/XpLightManager.cpp`, `Code/BF2/RendDX9/BF2Render.cpp`
 
+### Client ricochets keep the same fraction as the server's
+
+- **Retail:** `calculateCollisionType` writes a value `v`. The server hands `1 - v` to
+  `GenericProjectile::ricochet` as the fraction that the round keeps (`bf2_w32ded.exe`
+  `0x0056A8D8`..`0x0056A8F2`). The client hands on `v` itself (`BF2.exe` `0x004E22A2`..`0x004E22B3`),
+  although the same function hands `1 - v` to `penetrate` (`0x004E2277`..`0x004E2295`). The fraction
+  scales the damage and the rest of the lifetime, and a round that keeps less than a tenth of its
+  damage does not bounce. So the client ends a round on hard ground, or shortly after, while that of
+  the server bounces on and can still hit.
+- **OpenBF2:** The client hands over `1 - v`.
+- **Applies to:** Client; all platforms. Found by reading the images; no retail game reproduction.
+- **Retail clients:** Nothing on the wire changes. The server still decides all damage.
+- **Source:** `Code/BF2/Game/GameLogic/ClientGameLogic.cpp`
+
+### List box rows are cut at 250 entries, and colour codes write past the row buffer
+
+- **Retail:** The painter of a list box (`BF2.exe` `0x007C5C80`) copies each row into a fixed array of
+  256 entries. A letter leaves at 250, so the rest of a longer row is not drawn. A colour code
+  (section sign, `C` and four digits) goes on by six entries without a test, so a row with some forty
+  of them writes past the array. The tooltip of a list has no test at all. `measureText`
+  (`0x007C5280`) stops at 250 for an array that nothing reads, and a code that the end of the text
+  cuts leads it past that end. Rows come from the chat and the kill messages, so other players write
+  them.
+- **OpenBF2:** The row keeps its first 256 entries on the stack and further ones on the heap, and only
+  the width of the column ends a row. `measureText` needs no array, and a cut code leads to the end of
+  the text.
+- **Applies to:** Client; every list box (chat, kill messages, score board, menus). Found by reading
+  the code; no retail game reproduction.
+- **Retail clients:** Drawing only; nothing is sent.
+- **Source:** `Code/BF2/Menu/ListBoxCharacterBuffer.h`, `BfNewListBoxNode.cpp`, `BfListBoxData.cpp`;
+  `Code/Tests/list_box_row.cpp` (`bf2_list_box_row_check`)
+
 ## Server
 
 ### AI radio messages consume one allowance
@@ -2601,6 +2633,53 @@ that read. Valid slots, loading order and the server are unchanged.
   clip unloaded. A subsequent explicit load can recover it.
 - **Applies to:** Windows client only, off by default. No change to successful loads or the protocol.
 - **Source:** `Code/BF2/Animation/BoneAnimation/BoneAnimation.cpp`
+
+### A grenade pull is cancelled when the weapon is put away
+
+- **Retail:** while a thrown weapon is pulled back (fire state 2 or 3) no other weapon can be
+  selected, and only the release of the fire button ends the pull. Putting the weapon away resets
+  its button counters, so the release is never delivered, and `ThrownFireComp::enable`/`disable`
+  keep both the fire state and the requesting-fire flag. A soldier killed while holding the alt
+  fire button of a grenade and then revived holds a weapon stuck in the throw animation and cannot
+  change weapons. Evidence: Linux ia-32 `bf2` `ThrownFireComp::enable` `0x826F6C0`, `disable`
+  `0x826F710`, `reset` `0x826F7D0`, `GenericFireArm::disableWeapon` `0x8252310`,
+  `isUnselectable` `0x8251EB0`; Windows `bf2_w32ded.exe` `enable` `0x5AEA30`, `disable`
+  `0x5AEA60`, `reset` `0x5AEAF0`. `[INFERRED]` The death and revive order that triggers it.
+- **OpenBF2:** enabling or disabling a thrown weapon cancels a throw that has not launched: the
+  requesting-fire flag is cleared and a fire state of 2 or 3 returns to idle. Nothing is thrown
+  and no ammunition is used. A pull interrupted by a ladder or water is cancelled too.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** No packet, event or file format changes. The server no longer keeps the
+  weapon in the throw. A retail client keeps its own copy of the state, so it may still show the
+  stuck weapon until the right fire button is pressed and released again. Not run against a
+  retail client.
+- **Source:** `Code/BF2/Game/Objects/Weapons/FireComponents/ThrownFireComp.cpp`
+
+### A ricochet never leaves into the surface it bounces off
+
+- **Retail:** `DefaultRicochetComp::ricochet` mirrors the velocity and then turns it within a fixed
+  cone of 0.2 (`BF2.exe` `0x0061A3D4`..`0x0061A464`, `bf2_w32ded.exe` `0x005B98FE`..`0x005B998E`).
+  Nothing checks the result. A flat bounce can point back into the surface, and the round goes on
+  through it.
+- **OpenBF2:** Such a way is mirrored out again, and no bounce leaves flatter than 0.3 degrees. The
+  cone stays random, and other bounces are unchanged.
+- **Applies to:** Client and server, from the same tick seed.
+- **Retail clients:** They keep their own way, so they draw such a bounce differently. The server
+  decides hits.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/RicochetComponents/RicochetExit.h`,
+  `DefaultRicochetComp.cpp`; `Code/Tests/ricochet_exit.cpp` (`bf2_ricochet_exit_check`)
+
+### A ricocheted round without `ObjectTemplate.minDamage` keeps its damage loss
+
+- **Retail:** `GenericProjectile::getDamage` answers the least damage as soon as it is not below the
+  damage of the round. Without `ObjectTemplate.minDamage` the least damage is the full damage of the
+  template, so the first ricochet takes nothing from such a round, and it deals its full damage again.
+- **OpenBF2:** From a ricochet to its next launch a round without that line keeps the damage that the
+  ricochet left. Penetration is unchanged. So is a projectile that bounces by itself: a mod may give
+  its grenades the ricochet component, and they touch the ground many times.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** The server decides damage. Nothing on the wire changes.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
 
 ### BoneAnimation::load keeps channel samples inside the declared sample block
 
@@ -4270,3 +4349,42 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **OpenBF2:** The axis along the link stays, and a link is as long as the piece of the rope that it stands for.
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Game/Objects/Game/RopeLink.cpp` (`setTransformation`)
+
+## A ninth seat does not stop the game
+
+- **Retail:** The key with which a bot changes to a seat is known for the first eight seats of a vehicle. For any other the AI raises the fatal error "No valid PcoId found at position", so that a co-op server ends as soon as it meets such a
+  vehicle (`AITemplateUnit.cpp`, line 66 of the original).
+- **OpenBF2:** The key of the first seat, as in the server of Project Reality.
+- **Applies to:** Whoever runs the AI; all platforms.
+- **Source:** `Code/BF2/AI/AIInterface/BFKnowledge/AITemplateUnit.cpp` (`pcoIdToPositionSelect`), from emilekm/OpenBF2 e8252e047
+
+### An icon in the world that turns keeps its shape
+
+- **Retail:** The icon of a soldier or a vehicle that `NameTagRenderer::drawIcons` turns (`IconRotation`) is right on a screen of 4:3 alone. `vsNametag_vehicleIcons` of the shipped `Nametag.fx` takes the shape of the screen out before it turns the icon and puts it back
+  afterwards, with `fAspectComp = 4.0/3.0`; nothing ever sets that variable, which has no semantic, and the engine knows no parameter without one. At 16:9 an icon that is turned by a quarter is 1.33 times too wide and 0.75 times too high, and at 21:9 it is worse.
+- **OpenBF2:** `fAspectComp` gets the width of the picture over its height before the icons are drawn. A mod whose shader has no such variable sees no difference.
+- **Applies to:** Client.
+- **Source:** `Code/BF2/Geom/NameTagRendererDraw.inl`, `Code/BF2/RendDX9/Effect.cpp`. Found by BF2CE (AndreasLauvhjell, `eb81f33d7`).
+
+### A mate with magazines left is not short of them
+
+- **Retail:** Who can give ammunition sees a red mark on the map beside each mate who runs short of it, from half of his magazines down. On another computer than that of the match the number is not known: the server tells of each man one thing alone, whether he
+  has a magazine to spare, and `Player::forceSetRemoteClientAmmo` writes 2 for that and 1 for none. Two of eight is less than half, so everybody has the mark, however much he carries.
+- **OpenBF2:** There 2 is what it means, enough, and only who has none to spare is marked. Where the match runs on the same computer the number is the true one and the rule is as it was.
+- **Applies to:** Client on a server, of whoever's making.
+- **Source:** `Code/BF2/Menu/Bf2MenuMapNode.cpp`. Found by BF2CE (AndreasLauvhjell, `73c6a6a90`).
+
+### Who speaks keeps the mark of his post
+
+- **Retail:** While a mate speaks, and for twelve seconds after it, `Bf2MenuMapNode::resolveTimedMarker` (BF2.exe `0x0077A9A0`) draws him with the picture that he had when that began, and without what he is: the star of the commander is gone whenever he says
+  something, and who has just taken the lead of a squad, or lost it, keeps the badge of before.
+- **OpenBF2:** For those of his own side the picture is that of the moment, as beside it on the map; the mark gives its colour and how long it lasts. Of an enemy whom somebody has spotted nothing more is told than before.
+- **Applies to:** Client.
+- **Source:** `Code/BF2/Menu/Bf2MenuMapNode.cpp`. Found by BF2CE (AndreasLauvhjell, `431399db5`, `073e693d1`).
+
+### The click that gives up the post fires no shot
+
+- **Retail:** *Resign* on the page of the commander puts him back behind his gun with the button of the mouse still down: he fires, and everybody around knows where he is.
+- **OpenBF2:** The trigger counts again once the button has been up.
+- **Applies to:** Client.
+- **Source:** `Code/BF2/Menu/BF2HudManagerPlayerFilter.cpp`, `Code/BF2/Menu/BF2HudManagerCommander.cpp`. Found by BF2CE (AndreasLauvhjell, `f01a6a1be`).

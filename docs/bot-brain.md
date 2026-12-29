@@ -455,7 +455,7 @@ Karkand with 64, 240 s: 642 times a gun went to and fro six times in a second, 1
 ### Not over the edge
 
 Where the mesh has no way for him, or not yet, he goes straight on for a moment (`WalkAsTold`). From a wall or a cliff that was straight down: five of eight falls in a match of Dragon Valley. Now he looks 1.2 and 2.4 metres ahead first (`isDrop`): where the ground goes down
-by more than 40 degrees he goes along the edge, or waits for a way, six seconds at most. `BotStats.log`: `fell: team 2 bot 47, 12.2 m down from ..., go to place travel, by straight on, no way known`.
+by more than 40 degrees he goes along the edge, or waits for a way, six seconds at most. A cliff (`isCliff`: steeper than any stairs) stops him whatever he goes by, also the original behaviours that take him to a vehicle or a target. `BotStats.log`: `fell: team 2 bot 47, 12.2 m down from ..., go to place travel, by straight on, no way known`.
 
 ### On his belly
 
@@ -466,7 +466,19 @@ and crawls to it, instead of waiting for them to come round. Behind something lo
 
 A vehicle with a gun that rifles do nothing to, and that has him in a clear line, makes him run out of it; he never
 lies down before it. On his way somewhere only one that aims at him or is within 45 m makes him turn round (`mindsTank`). A launcher is fired from cover, from more than 45 m, or when the gun points elsewhere. A charge is for a vehicle
-within `Armour.charge` metres that looks away; `BBFire` leaves the charge out of its choice of target otherwise.
+within `Armour.charge` metres that looks away; `BBFire` leaves the charge out of its choice of target otherwise. Once he runs he goes through with it (`plantsNow`): only a gun that is right on him from more than 28 metres, or very heavy fire, turns him back. Before, the gun had only to swing towards him: of 19 who set out
+in a match half gave up within a second.
+`BotBrain.log`: `his charge: over after 6.2 s, it is on`.
+
+Who has a launcher that is loaded and strong enough (`Armour.answer`) goes for it (`Armour.hunts`, 0: he waits behind his cover as the others do):
+
+- a tank whose gun is not on him, or that is more than 45 m away, or before which he has something to kneel behind, he shoots at before anything else he is about (`strikesNow`), also on his way somewhere;
+- behind his cover he comes out for a shot after one to three seconds (`outForTank`), and goes in again;
+- one he does not see, or that is out of reach, he goes for (`goesAfterTank`): a place in reach with a view, rather beside or behind its gun than before it (`roundGun`), with something to kneel behind, at most 75 metres of way. Three of a side for each tank. He stays up to fourteen seconds for his shots; when it has
+  driven on he goes to another place, or back to what his squad has for him;
+- a side that knows of tanks brings more launchers (`Armour.perTank` for each, a quarter of the side at most): whoever would come back as assault or support takes one (`huntersWanted`).
+
+`BotBrain.log`: `goes for a tank at ...`, `out for a shot at the tank`. `BotStats.log`: `tanks`: what came of each decision of one who has a launcher, with a tank about.
 
 ### Vehicles
 

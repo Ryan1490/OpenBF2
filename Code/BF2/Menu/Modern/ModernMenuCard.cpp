@@ -1366,7 +1366,7 @@ std::vector<const CardPerson*> Card::inPlace(const std::vector<CardPerson>& peop
 {
     std::vector<const CardPerson*> all, rest;
     for (const CardPerson& one : people)
-        if (one.kind == CardPerson::Landmark ? shows(Assets) : one.kind == CardPerson::Empty && !m_chief ? shows(one.fixed ? Guns : Vehicles)
+        if (one.kind == CardPerson::Landmark ? shows(Assets) : one.kind == CardPerson::Empty && !m_chief ? one.lit || shows(one.fixed ? Guns : Vehicles)
             : one.kind < CardPerson::Ally || m_chief || shows(People))
             all.push_back(&one);
     std::map<std::string, std::size_t> before;
@@ -1455,6 +1455,7 @@ void Card::people(const std::vector<CardPerson>& all)
             }
             one.told = person.word.empty() && person.kind == CardPerson::Ride && person.leader && person.squad ? std::to_string(person.squad) : person.word;
             one.lit = person.lit;
+            one.role = person.lit && person.kind == CardPerson::Empty;          // he is to press on one of them
             one.beyond = (m_card->across(person.x) - m_x) * m_zoom / m_wide > 0.84;
             one.turns = person.turns;
             one.tone = person.tone;

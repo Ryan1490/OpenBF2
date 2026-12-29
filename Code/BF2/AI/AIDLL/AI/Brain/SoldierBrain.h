@@ -83,6 +83,10 @@ ThinkStats& thinkStats();
 enum Held { HeldNot, HeldNoTarget, HeldReaction, HeldSight, HeldRange, HeldPause, HeldOther, kHeld };
 struct HeldStats { int all = 0; int why[kHeld] = {0, 0, 0, 0, 0, 0, 0}; int instead[16] = {0}; };
 HeldStats& heldStats(int side);
+// Decisions of one who has a launcher, with a tank about: what came of it.
+enum TankChance { TankShot, TankHidden, TankMan, TankReload, TankFar, TankRuns, TankDucks, TankGoes, TankElse, kTankChances };
+struct TankStats { int all = 0; int why[kTankChances] = {0}; };
+TankStats& tankStats(int side);
 
 // What he is at, for the observer, also with the details; 0 or empty without the brain.
 const char* doing(Bot* bot);
@@ -99,6 +103,7 @@ float turnSkill(Bot* bot, float skill);     // 0..1, for the speed at which he t
 float pressureOn(Bot* bot);                 // 0 calm .. 1 pinned down
 // Why he may not leave what he is at for a vehicle so far off; 0 = he may. `called`: back to the one that has brought him.
 const char* busyFor(BotMain* bot, float away, bool called = false);
+bool goesThrough(Bot* bot, Information* target);     // he runs to it with a charge, and lets nothing else tempt him
 float enemyInSight(Bot* bot);               // metres to the nearest enemy soldier he sees; < 0 without one
 float gunReach(Information* own);           // metres from which the gun in his hands is at its best, 0 = any
 

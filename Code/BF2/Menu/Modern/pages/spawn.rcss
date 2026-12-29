@@ -280,9 +280,9 @@
 .cardMark.bare .markLabel { margin: 0; line-height: 18dp; font-weight: bold; }
 
 /* What is in the air has colours that no side has: green for a drone that looks, violet for what jams, orange for shells. It comes and goes softly. */
-.cardAir { position: absolute; z-index: 1; pointer-events: none; animation: 0.55s cubic-out 1 airComes; transition: opacity 0.5s cubic-out; }
+.cardAir { position: absolute; z-index: 1; pointer-events: none; animation: 0.55s cubic-out 1 airComes; }
 .cardAir .airBody { animation: 0.55s cubic-out 1 airGrows; }
-.cardAir.gone { opacity: 0; }
+.cardAir.gone { opacity: 0; transition: opacity 0.5s cubic-out; }        /* only as it goes: as it comes its opacity is moved already */
 /* it breathes no more: an animation gives what lies in it an opacity of its own, and a circle that had gone stayed in sight */
 .cardAir.gone .airBody { animation: none; }
 @keyframes airComes { from { opacity: 0; } to { opacity: 1; } }

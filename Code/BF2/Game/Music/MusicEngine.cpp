@@ -67,14 +67,6 @@ void read()
         modlog::wrong("Music: %s, line %s", kRules, line.c_str());
 }
 
-// What the player has chosen for the music of our pages; that of the menu and of the loading page is as loud as he has it in the game.
-float ofPages()
-{
-    static const int s_setting = graphics::settingNamed("music.pages");
-    const std::string chosen = graphics::value(s_setting);
-    return chosen == "never" ? 0.0f : chosen == "low" ? 0.45f : chosen == "high" ? 1.0f : 0.75f;
-}
-
 void loudness()
 {
     if (!g_bfSound)
@@ -142,6 +134,14 @@ void goes(bool menuAfter)
 }
 
 } // anonymous namespace
+
+// What the player has chosen for the music of our pages; that of the menu and of the loading page is as loud as he has it in the game.
+float ofPages()
+{
+    static const int s_setting = graphics::settingNamed("music.pages");
+    const std::string chosen = graphics::value(s_setting);
+    return chosen == "never" ? 0.0f : chosen == "low" ? 0.45f : chosen == "high" ? 1.0f : 0.75f;
+}
 
 bool plays(Moment moment, const std::string& level)
 {

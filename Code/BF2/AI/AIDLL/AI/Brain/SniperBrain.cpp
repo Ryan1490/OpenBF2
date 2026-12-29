@@ -757,7 +757,8 @@ bool sniperTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& ta
     if (given.kind == TaskBoard || given.kind == TaskRide || given.kind == TaskDismount)
         no = "a vehicle";
     else if (byLeader && (told->mission.kind == MissionFollow || told->mission.kind == MissionTransport || told->mission.kind == MissionDestroy
-                          || told->mission.kind == MissionRepair))
+                          || told->mission.kind == MissionRepair || told->mission.kind == MissionRush || told->mission.kind == MissionBoard
+                          || told->mission.kind == MissionHunt))
         no = "his leader wants him for something else";
     else if (byLeader)
     {
@@ -818,7 +819,7 @@ bool nestReport(BotMain* bot, int task, ReportState state, const char* why)
     return true;
 }
 
-int kitFor(Bot* bot, int kit)
+static int sniperKitFor(Bot* bot, int kit)
 {
     const int kSniper = 1, kMedic = 5;
     if (!advanced(LayerBot) || (kit != kSniper && !(tuning().Sniper_perSide > 0.0f))
@@ -852,6 +853,31 @@ int kitFor(Bot* bot, int kit)
     if (chosen != kit && chosen == kSniper && sayDue(0x5A200000u | bot->getBotId(), 30.0))
         say(LogBot, "bot %u: sniper: comes back with the kit of one: %d of %d on side %d", bot->getBotId(), have, wanted, side);
     return chosen;
+}
+
+int kitFor(Bot* bot, int kit)
+{
+    const int chosen = sniperKitFor(bot, kit), kAssault = 2, kSupport = 3, kLauncher = 6;
+    if (!advanced(LayerBot) || (chosen != kAssault && chosen != kSupport) || !(tuning().Armour_perTank > 0.0f) || !(tuning().Armour_hunts > 0.0f))
+        return chosen;                      // a medic, an engineer or a sniper is worth as much
+    const int side = bot->getSide();
+    std::vector<Contact> known;
+    teamContacts(side, 90.0, known);
+    std::vector<unsigned int> tanks;
+    for (std::size_t i = 0; i < known.size(); ++i)
+        if (known[i].armoured && !known[i].fell && known[i].handle != kNobody && !isGone(informationManager->getInformation(known[i].handle))
+            && std::find(tanks.begin(), tanks.end(), known[i].handle) == tanks.end())
+            tanks.push_back(known[i].handle);
+    const int wanted = huntersWanted(static_cast<int>(tanks.size()), menOf(side), tuning().Armour_perTank);
+    int have = 0;
+    const std::vector<IAIPlayer*>& all = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)->getAllPlayers();
+    for (std::size_t i = 0; i < all.size(); ++i)
+        have += all[i] && all[i] != bot->getPlayer() && all[i]->getSide() == side && all[i]->getSpawnKit() == kLauncher ? 1 : 0;
+    if (have >= wanted)
+        return chosen;
+    if (sayDue(0x5A300000u | bot->getBotId(), 20.0))
+        say(LogBot, "bot %u: comes back with a launcher: %d of %d on side %d, which knows of %d tanks", bot->getBotId(), have, wanted, side, static_cast<int>(tanks.size()));
+    return kLauncher;
 }
 
 // ---- his rifle

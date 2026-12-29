@@ -35,6 +35,8 @@ const Told* errandOf(Bot* bot, Information* aircraft, SquadPlan& plan)
     if (!bot || !aircraft || !aircraft->isOfType(ITAir) || !crewsServe())
         return 0;
     const Told* const told = toldOf(bot);
+    if (told && told->mission.kind == MissionBoard)
+        return 0;                           // he was to get in, and no more
     int goal = -1;
     return told && told->rank > RankBrain && goalOf(static_cast<BotMain*>(bot), aircraft, plan, goal) ? told : 0;
 }

@@ -1586,8 +1586,7 @@ void CommandPage::fillSquads()
         if (squad.progress >= 0)
         {
             // Somewhere without a flag the server only has numbers for it.
-            const bool bare = !squad.place.empty() && squad.place.find_first_not_of("-0123456789/") == std::string::npos;
-            const std::string does = filled(m_text("command.job." + squad.job), "#", bare ? m_text("command.spot") : part(m_text, squad.place));
+            const std::string does = filled(m_text("command.job." + squad.job), "#", placeSaid(m_text, squad.place));
             one.told = joined(does, squad.progress == 0 && squad.seconds > 0 ? "~" + clock(squad.seconds) : std::string());
             one.tone = squad.progress == 2 ? 2 : squad.progress >= 3 ? 3 : 1;
             if (squad.progress >= 2)
@@ -2041,7 +2040,7 @@ void CommandPage::fillRoles()
 bool CommandPage::goalOf(const CommandSquad& squad, double& x, double& z, std::string& icon) const
 {
     static const char* const kOfOrder[] = { "go", "attack", "defend", "repair", "destroy", "destroy", "attack" };           // 4 to 10
-    static const std::pair<const char*, const char*> kOfJob[] = { { "move", "go" }, { "take", "attack" }, { "hold", "defend" }, { "destroy", "destroy" }, { "repair", "repair" },
+    static const std::pair<const char*, const char*> kOfJob[] = { { "move", "go" }, { "take", "attack" }, { "hold", "defend" }, { "cover", "defend" }, { "board", "go" }, { "destroy", "destroy" }, { "repair", "repair" },
                                                                   { "transport", "vehicle" }, { "follow", "follow" } };
     if (squad.duty.kind >= 4 && squad.duty.kind <= 10)
     {

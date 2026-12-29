@@ -18,6 +18,7 @@ void BF2HudManager::commanderResign()
     if (!player) return;
     if (hudMap) hudMap->setZoom(0, true);               // +D8 777980
     const int team = player->getTeam();
+    holdFireUntilReleased();                            // [CHOSEN, not recovered]
     static_cast<ISquadManager*>(squadManager)->resignCommander(team);
     player->disableVOHelpMessage(23);
     world::ICameraObject* camera = player->getCamera();

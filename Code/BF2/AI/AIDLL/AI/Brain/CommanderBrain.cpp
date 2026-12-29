@@ -69,6 +69,10 @@ struct Slot
     int leader = -1;                        // MissionFollow: whom
     double until = 0.0;                     // of a regroup, 0 = no end
     bool everybody = false;                 // of a bot: his leader has told all of them, not him alone
+    unsigned int vehicle = kNobody, vehicleId = 0;      // the one that he is to get into, or that they are after: its handle, and the object that it was then
+    double knownAt = 0.0;                   // MissionHunt: when his side last had it in sight
+    double freeAt = 0.0;                    // MissionBoard: when there last was a seat for him
+    bool lost = false;                      // it is out of sight for good, or somebody else has it
     bool over() const { return outcome == OutcomeDone || outcome == OutcomeAbandoned; }
 };
 
@@ -92,6 +96,8 @@ struct Shown { int squad = 0, asset = 0; double since = 0.0; };         // a req
 
 struct Leader { int player = -1; double seen = -1000.0; bool away = false; };
 
+struct Called { double time = -1000.0; Vec3 at = {0.0f, 0.0f, 0.0f}; };          // when a leader has told all of his bots to be with him or the like, and where that was
+
 struct Asked                                // an order in the making
 {
     MissionKind kind = MissionNone;
@@ -103,6 +109,8 @@ struct Asked                                // an order in the making
     std::string why;
     int leader = -1;
     double seconds = 0.0;
+    unsigned int vehicle = kNobody, vehicleId = 0;
+    double knownAt = 0.0;
 };
 
 // An order that lies with a squad led by a player. Only his yes makes it what his bots do.
@@ -131,6 +139,7 @@ struct Side
     std::map<int, Leader> leaders;          // of those led by a player
     std::map<int, Offer> offers;            // to them, by squad
     std::map<int, double> noTeller;         // by squad: since when nobody of flesh has ordered it
+    std::map<int, Called> called;           // by squad
     int post = -1;                          // the bot who has it, by his number as a player
     double freeSince = -1.0;
     int first = -1;                         // the installation a player wants repaired first (command::Post)
@@ -182,8 +191,8 @@ const char* sideWord(int side, int whose) { return side == whose ? "our" : "thei
 
 const char* kindName(MissionKind kind)
 {
-    static const char* const names[] = {"nothing", "takes", "holds", "destroys", "repairs", "rides to", "follows"};
-    return kind >= MissionNone && kind <= MissionFollow ? names[kind] : "?";
+    static const char* const names[] = {"nothing", "takes", "holds", "destroys", "repairs", "rides to", "follows", "goes to", "covers", "gets into", "hunts"};
+    return kind >= MissionNone && kind <= MissionHunt ? names[kind] : "?";
 }
 
 command::Job jobOf(const Told& told)
@@ -196,6 +205,10 @@ command::Job jobOf(const Told& told)
     case MissionRepair: return command::JobRepair;
     case MissionTransport: return command::JobTransport;
     case MissionFollow: return command::JobFollow;
+    case MissionRush: return command::JobMove;
+    case MissionWatch: return command::JobCover;
+    case MissionBoard: return command::JobBoard;
+    case MissionHunt: return command::JobDestroy;
     default: return command::JobNone;
     }
 }
@@ -560,7 +573,10 @@ const char* give(int side, int squad, int bot, int rank, int by, const Asked& as
     next.told.mission.fromPlayer = rank > RankBrain;
     next.told.mission.since = time;
     next.target = asked.target;
-    next.since = next.menAt = next.nearerAt = time;
+    next.vehicle = asked.vehicle;
+    next.vehicleId = asked.vehicleId;
+    next.knownAt = asked.knownAt;
+    next.since = next.menAt = next.nearerAt = next.freeAt = time;
     next.leader = asked.leader;
     next.until = asked.seconds > 0.0 ? time + asked.seconds : 0.0;
     const Objective* const aim = objective(asked.goal);
@@ -581,7 +597,110 @@ void callOff(int key, const char* why, double time)
     close(slot->second, OutcomeAbandoned, why, time);
 }
 
+// ---- the vehicles of theirs
+
+struct Prey { unsigned int handle = kNobody, object = 0; Vec3 at = {0.0f, 0.0f, 0.0f}; double time = 0.0; };
+
+Information* wholeOf(Information* one, int side)
+{
+    return !one || one->isOfType(ITSoldier) || one->isPrimary() ? one : informationManager->getInformation(one->getPrimaryObject(side));
+}
+
+void addPrey(Information* one, int side, const Vec3& at, double time, std::vector<Prey>& all)
+{
+    Information* const whole = wholeOf(one, side);
+    if (!whole || whole->isOfType(ITSoldier) || whole->isOfType(ITAir) || !whole->getMobile() || isGone(whole))     // after an aircraft nobody runs
+        return;
+    Prey prey;
+    prey.handle = whole->getHandle();
+    prey.object = whole->getObjectId();
+    prey.at = at;
+    prey.time = time;
+    all.push_back(prey);
+}
+
+// Those that his side knows of: one of them has seen it, or the drone or the scan has shown it.
+void preysOf(const Side& side, double age, double time, std::vector<Prey>& all)
+{
+    std::vector<Contact> told;
+    teamContacts(side.number, age, told);
+    for (std::size_t i = 0; i < told.size(); ++i)
+        if (!told[i].soldier && told[i].handle != kNobody)
+            addPrey(informationManager->getInformation(told[i].handle), side.number, told[i].place, told[i].time, all);
+    for (std::map<int, Known>::const_iterator it = side.seen.begin(); it != side.seen.end(); ++it)
+    {
+        IAIPlayer* const player = !it->second.soldier && time - it->second.time <= age ? players()->getPlayerFromId(it->first) : 0;
+        if (player && player->getIsAlive())
+            addPrey(infoOf(player, side.number), side.number, it->second.at, it->second.time, all);
+    }
+}
+
+// What stands where a leader points, and what he has before his eyes: that is looked at here, and not on his computer.
+void addPointedAt(const Side& side, int leader, const Vec3& at, double time, std::vector<Prey>& all)
+{
+    IAIPlayer* const he = players()->getPlayerFromId(leader);
+    Information* const own = isUp(he) ? infoOf(he, side.number) : 0;
+    const std::vector<IAIPlayer*>& everybody = players()->getAllPlayers();
+    for (std::size_t i = 0; own && i < everybody.size(); ++i)
+    {
+        IAIPlayer* const player = everybody[i];
+        if (!player || !player->getIsAlive() || player->getSide() == side.number)
+            continue;
+        Information* const whole = wholeOf(infoOf(player, side.number), side.number);
+        if (!whole || whole->isOfType(ITSoldier) || flat(whole->getPosition(), at) > tuning().Orders_rideReach || flat(whole->getPosition(), own->getPosition()) > 400.0f
+            || !clearLine(above(own->getPosition(), own->isOfType(ITSoldier) ? 0.6f : 2.0f), above(whole->getPosition(), 1.2f), own->getAIObject(), whole->getAIObject()))
+            continue;
+        addPrey(whole, side.number, whole->getPosition(), time, all);
+    }
+}
+
 // ---- following them
+
+// The vehicle that he has been sent into: whether he sits in it, and whether there still is a seat for him.
+void noteRide(Slot& slot, Bot* bot, Information* info, double time)
+{
+    if (slot.told.mission.kind != MissionBoard)
+        return;
+    Information* const ride = informationManager->getInformation(slot.vehicle);
+    const bool stands = ride && ride->getObjectId() == slot.vehicleId && !isGone(ride);
+    if (stands)
+        slot.told.mission.place = ride->getPosition();
+    Information* const sits = stands ? wholeOf(info, slot.side) : 0;
+    unsigned int seat = kNobody;
+    Vec3 at = {0.0f, 0.0f, 0.0f};
+    if (sits && sits->getHandle() == slot.vehicle)
+    {
+        slot.freeAt = time;
+        if (slot.thereAt < 0.0)
+        {
+            slot.thereAt = time;
+            say(LogCommander, "%s: sits in %s after %.0f s", who(slot).c_str(), ride->getName().c_str(), time - slot.since);
+        }
+    }
+    else if (stands && bot && seatIn(static_cast<BotMain*>(bot), slot.vehicle, seat, at))
+        slot.freeAt = time;
+    slot.lost = !stands || time - slot.freeAt > 4.0;
+}
+
+// The one that they are after: where it was last seen. That it is destroyed they know when they had it in sight, or stand near it.
+void noteHunt(Slot& slot, double time)
+{
+    if (slot.told.mission.kind != MissionHunt)
+        return;
+    std::vector<Prey> all;
+    const double known = tuning().Orders_huntKnown;
+    preysOf(sides[slot.side - 1], known, time, all);
+    for (std::size_t i = 0; i < all.size(); ++i)
+        if (all[i].handle == slot.vehicle && all[i].object == slot.vehicleId && all[i].time > slot.knownAt)
+        {
+            slot.knownAt = all[i].time;
+            slot.told.mission.place = all[i].at;
+        }
+    Information* const one = informationManager->getInformation(slot.vehicle);
+    if ((!one || one->getObjectId() != slot.vehicleId || isGone(one)) && (time - slot.knownAt < 12.0 || slot.metres < 80.0f))
+        slot.gone = true;
+    slot.lost = !slot.gone && time - slot.knownAt > known;
+}
 
 void noteTools(Slot& slot, const std::vector<Squad>& squads, double time)
 {
@@ -614,6 +733,7 @@ void look(Slot& slot, const std::vector<Squad>& squads, const std::vector<Known>
     std::vector<Vec3> men;
     float speed = 4.0f;
     BotMain* some = 0;
+    noteHunt(slot, time);
     if (slot.bot >= 0)
     {
         Bot* const bot = botOf(slot.bot);
@@ -625,6 +745,7 @@ void look(Slot& slot, const std::vector<Squad>& squads, const std::vector<Known>
             slot.endedAt = time;
             return;
         }
+        noteRide(slot, bot, info, time);
         if (info)
         {
             men.push_back(info->getPosition());
@@ -698,8 +819,8 @@ void look(Slot& slot, const std::vector<Squad>& squads, const std::vector<Known>
         slot.nearerAt = time;
     }
     facts.still = time - slot.nearerAt;
-    const float reach = std::max(mission.radius, mission.kind == MissionHold ? tuning().Squad_holdRadius : 12.0f);
-    if (slot.thereAt < 0.0 && !men.empty() && slot.metres < reach)
+    const float reach = std::max(mission.radius, mission.kind == MissionHold ? tuning().Squad_holdRadius : mission.kind == MissionWatch ? tuning().Orders_coverFar : 12.0f);
+    if (slot.thereAt < 0.0 && !men.empty() && slot.metres < reach && mission.kind != MissionBoard)
     {
         slot.thereAt = time;
         say(LogCommander, "%s: is there, %s %s, after %.0f s", who(slot).c_str(), kindName(mission.kind), slot.target.c_str(), time - slot.since);
@@ -707,6 +828,9 @@ void look(Slot& slot, const std::vector<Squad>& squads, const std::vector<Known>
     facts.there = slot.thereAt < 0.0 ? -1.0 : time - slot.thereAt;
     noteTools(slot, squads, time);
     facts.gone = slot.gone;
+    facts.lost = slot.lost;
+    facts.clears = tuning().Orders_clearHolds;
+    facts.stays = tuning().Orders_goStays;
     facts.whole = slot.whole;
     facts.noWay = slot.noWay >= 3;
     facts.noTool = slot.noTool;
@@ -717,7 +841,7 @@ void look(Slot& slot, const std::vector<Squad>& squads, const std::vector<Known>
     if (slot.until > 0.0 && ending.outcome <= OutcomeEngaged && (time > slot.until || facts.there >= 1.0))
         ending = Ending{OutcomeDone, facts.there >= 0.0 ? "there" : "time"};
     // A place he is told to keep by his leader is kept until he hears otherwise, and so is the post.
-    if ((slot.told.rank == RankStance || slot.squad == 0) && mission.kind == MissionHold && ending.outcome == OutcomeDone && !slot.until)
+    if ((slot.told.rank == RankStance || slot.squad == 0) && (mission.kind == MissionHold || mission.kind == MissionWatch) && ending.outcome == OutcomeDone && !slot.until)
         ending = Ending{facts.contact ? OutcomeEngaged : OutcomeGoing, ""};
     if (ending.outcome > OutcomeEngaged)
     {
@@ -734,8 +858,10 @@ void look(Slot& slot, const std::vector<Squad>& squads, const std::vector<Known>
 
 // ---- what players say
 
-Asked fromOrder(int side, int order, const Vec3& at)        // SquadOrder::orderId
+// SquadOrder::orderId. `leader`: a player who says it to his own squad (docs/squads.md, "Orders"); -1: it comes from above.
+Asked fromOrder(int side, int order, const Vec3& at, int leader = -1)
 {
+    const bool leads = leader >= 0;
     Asked asked;
     char place[48];
     std::snprintf(place, sizeof(place), "%.0f/%.0f", at.x, at.z);
@@ -748,6 +874,7 @@ Asked fromOrder(int side, int order, const Vec3& at)        // SquadOrder::order
     {
         goal = nearestObjective(at, order == 10 ? 90.0f : 45.0f, side, 0);
         asked.kind = MissionTake;
+        asked.radius = tuning().Orders_clears;
     }
     else if (order == 7 || order == 8)
     {
@@ -758,12 +885,33 @@ Asked fromOrder(int side, int order, const Vec3& at)        // SquadOrder::order
                 best = &posts[i];
         if (best)
             return askFor(side, order == 7 ? MissionRepair : MissionDestroy, kInstallations + static_cast<int>(best->object));
+        std::vector<Prey> preys;
+        if (leads && order == 8)
+        {
+            preysOf(sides[side - 1], tuning().Orders_huntKnown, now(), preys);
+            addPointedAt(sides[side - 1], leader, at, now(), preys);
+        }
+        const Prey* prey = 0;
+        for (std::size_t i = 0; i < preys.size(); ++i)
+            if (flat(preys[i].at, at) < tuning().Orders_huntReach && (!prey || flat(preys[i].at, at) < flat(prey->at, at)))
+                prey = &preys[i];
+        if (prey)
+        {
+            asked.kind = MissionHunt;
+            asked.at = prey->at;
+            asked.vehicle = prey->handle;
+            asked.vehicleId = prey->object;
+            asked.knownAt = prey->time;
+            asked.target = "their_vehicle";
+            return asked;
+        }
         asked.kind = order == 7 ? MissionHold : MissionTake;
+        asked.radius = order == 7 ? asked.radius : tuning().Orders_clears;
     }
     else
     {
         goal = order == 6 ? nearestObjective(at, 45.0f, side, 1) : -1;
-        asked.kind = MissionHold;
+        asked.kind = !leads || goal >= 0 ? MissionHold : order == 6 ? MissionWatch : MissionRush;
     }
     if (goal >= 0)
     {
@@ -772,7 +920,7 @@ Asked fromOrder(int side, int order, const Vec3& at)        // SquadOrder::order
     }
     const int near = nearestObjective(at, 120.0f, side, -1);    // a place without a name is called after the flag beside it
     if (near >= 0)
-        asked.target = objectives()[near].name;
+        asked.target = "near_" + objectives()[near].name;
     return asked;
 }
 
@@ -811,6 +959,14 @@ void endSquadOrder(int side, int squad, double time)
         desk()->clearLeaderOrder(side, squad);
 }
 
+// With "follow me" and the like goes one of the game's own orders, for the players of his squad (OrderWheel.cpp). It may come after the other one, and is no order for
+// the bots, who have been told.
+bool goesWithCall(const Side& side, int squad, const command::SquadOrders& lies, double time)
+{
+    const std::map<int, Called>::const_iterator call = side.called.find(squad);
+    return call != side.called.end() && time - call->second.time < 2.0 && (lies.leaderOrder == 4 || lies.leaderOrder == 6) && flat(call->second.at, lies.leaderPlace) < 12.0f;
+}
+
 // The shipped orders of a player, from the map or the radio: they lie with the squad on the server.
 void hearOrders(Side& side, const std::vector<Squad>& squads, double time)
 {
@@ -835,11 +991,16 @@ void hearOrders(Side& side, const std::vector<Squad>& squads, double time)
             continue;
         if (squad.led)
         {
-            if (leader)
+            if (leader && goesWithCall(side, squad.number, lies, time))
+                desk()->clearLeaderOrder(side.number, squad.number);
+            else if (leader)
             {
                 endStances(side.number, squad.number, time);
+                // His yes to what his commander wants is an order of his as well, and means what that one has meant.
+                const std::map<int, Offer>::const_iterator offer = side.offers.find(squad.number);
+                const bool taken = offer != side.offers.end() && offer->second.human && offer->second.id == lies.leaderOrder && flat(offer->second.at, lies.leaderPlace) < 1.0f;
                 give(side.number, squad.number, -1, RankLeader, side.leaders[squad.number].player,
-                     fromOrder(side.number, lies.leaderOrder, lies.leaderPlace), time);
+                     taken ? offer->second.asked : fromOrder(side.number, lies.leaderOrder, lies.leaderPlace, side.leaders[squad.number].player), time);
                 says(speakerOf(side.number, squad.number), true, false);
             }
         }
@@ -953,6 +1114,72 @@ const char* takeStance(int side, int squad, int bot, int leader, int stance, dou
     return give(side, squad, bot, RankStance, leader, asked, time);
 }
 
+// Into an empty vehicle that their leader has pointed at: as many as it has seats for, the nearest first, and one seat is for him when he stands beside it. The
+// others are to be with him. 0: nothing stands there that they could take.
+const char* boards(Side& side, const command::PlayerOrder& said, const Vec3& at, int leader, double time)
+{
+    Vec3 where = at;
+    int seats = 0;
+    std::vector<std::pair<float, Bot*> > bots;
+    SquadCoordinator* const all = said.squad > 0 ? SquadManager::m_instance->getSquadFromId(said.squad, said.team) : 0;
+    const unsigned int ride = all ? emptyRide(said.team, at, tuning().Orders_rideReach, where, seats) : kNobody;
+    Information* const whole = ride == kNobody ? 0 : informationManager->getInformation(ride);
+    if (!whole)
+        return 0;
+    for (int m = 0; m < all->getNumberOfSquadMembers(); ++m)
+    {
+        SquadMember* const member = all->getSquadMember(m);
+        if (!member->isBot() || (said.order.who != command::kEveryone && member->getPlayerId() != said.order.who))
+            continue;
+        Information* const own = isUp(member->getPlayer()) ? infoOf(member->getPlayer(), said.team) : 0;
+        const float away = !own ? 1e6f : flat(own->getPosition(), where) + (own->isOfType(ITSoldier) ? 0.0f : 500.0f);          // who rides in something else comes last
+        bots.push_back(std::make_pair(away, member->getBot()));
+    }
+    if (bots.empty())
+        return "nobody";
+    IAIPlayer* const he = players()->getPlayerFromId(leader);
+    Information* const his = isUp(he) ? infoOf(he, said.team) : 0;
+    if (his && his->isOfType(ITSoldier) && seats > 1 && flat(his->getPosition(), where) < 40.0f)
+        --seats;
+    std::sort(bots.begin(), bots.end(), [](const std::pair<float, Bot*>& a, const std::pair<float, Bot*>& b) { return a.first < b.first; });
+    const char* why = "";
+    for (std::size_t i = 0; i < bots.size(); ++i)
+    {
+        const int player = bots[i].second->getPlayerId();
+        if (static_cast<int>(i) >= seats)
+        {
+            takeStance(said.team, said.squad, player, leader, command::StanceMount, time);
+            continue;
+        }
+        Asked asked;
+        asked.kind = MissionBoard;
+        asked.at = where;
+        asked.radius = 6.0f;
+        asked.vehicle = ride;
+        asked.vehicleId = whole->getObjectId();
+        asked.target = "a_vehicle";
+        asked.why = "their leader has pointed at " + whole->getName();
+        stances[player] = command::StanceMount;
+        freesFrom(static_cast<BotMain*>(bots[i].second), "his leader sends him into another one");
+        why = give(said.team, said.squad, player, RankStance, leader, asked, time);
+    }
+    for (std::size_t i = 0; i < bots.size(); ++i)
+    {
+        const std::map<int, Slot>::iterator slot = slots.find(keyOfBot(bots[i].second));
+        if (slot != slots.end())
+            slot->second.everybody = said.order.who == command::kEveryone;
+    }
+    if (said.order.who == command::kEveryone)
+    {
+        endSquadOrder(said.team, said.squad, time);
+        Called& call = side.called[said.squad];
+        call.time = time;
+        call.at = where;
+    }
+    says(bots[0].second, !*why, false);
+    return why;
+}
+
 // For the console, which is nobody: the leader of the squad.
 int leaderFor(const command::PlayerOrder& said)
 {
@@ -967,7 +1194,7 @@ const char* obey(const command::PlayerOrder& said, double time)
     const int leader = leaderFor(said);
     const command::Order& order = said.order;
     const Vec3 at = {order.x, order.y, order.z};
-    static const int ids[command::kJobs] = {0, 4, 5, 6, 8, 7, 4, 4};        // command::Job to SquadOrder::orderId
+    static const int ids[command::kJobs] = {0, 4, 5, 6, 8, 7, 4, 4, 6, 4};  // command::Job to SquadOrder::orderId
     if (order.kind == command::OrderToSquad)
     {
         if (order.job == command::JobNone)
@@ -977,8 +1204,8 @@ const char* obey(const command::PlayerOrder& said, double time)
         }
         if (!order.hasPlace)
             return "place";
-        Asked asked = fromOrder(said.team, ids[order.job], at);
-        if ((order.job == command::JobDestroy || order.job == command::JobRepair) && asked.object == kNobody)
+        Asked asked = fromOrder(said.team, ids[order.job], at, said.commands ? -1 : said.player);
+        if ((order.job == command::JobDestroy || order.job == command::JobRepair) && asked.object == kNobody && asked.kind != MissionHunt)
             return "object";
         side.noTeller[said.squad] = time;
         if (!said.commands)
@@ -1010,14 +1237,17 @@ const char* obey(const command::PlayerOrder& said, double time)
         }
         if (!order.hasPlace)
             return "place";
-        Asked asked = fromOrder(said.team, ids[order.job], at);
-        if ((order.job == command::JobDestroy || order.job == command::JobRepair) && asked.object == kNobody)
+        Asked asked = fromOrder(said.team, ids[order.job], at, leader);
+        if ((order.job == command::JobDestroy || order.job == command::JobRepair) && asked.object == kNobody && asked.kind != MissionHunt)
             return "object";
         stances.erase(order.who);
         const char* const no = give(said.team, said.squad, order.who, RankStance, said.player, asked, time);
         says(bot, !*no, false);
         return no;
     }
+    if (order.kind == command::OrderStance && order.stance == command::StanceMount && order.hasPlace)
+        if (const char* const why = boards(side, said, at, leader, time))
+            return why;                     // else into what he sits in
     if (order.kind == command::OrderStance || order.kind == command::OrderRole)
     {
         SquadCoordinator* const all = said.squad > 0 ? SquadManager::m_instance->getSquadFromId(said.squad, said.team) : 0;
@@ -1046,9 +1276,15 @@ const char* obey(const command::PlayerOrder& said, double time)
         }
         if (order.kind == command::OrderStance && !*why)
             says(order.who == command::kEveryone ? speakerOf(said.team, said.squad) : botOf(order.who), true, false);
-        if (order.kind == command::OrderStance && order.who == command::kEveryone && !*why
-            && (order.stance == command::StanceFollow || order.stance == command::StanceHold || order.stance == command::StanceRegroup))
+        if (order.kind == command::OrderStance && order.who == command::kEveryone && !*why && order.stance != command::StanceFree)
+        {
             endSquadOrder(said.team, said.squad, time);
+            IAIPlayer* const he = players()->getPlayerFromId(leader);
+            Information* const his = he ? infoOf(he, said.team) : 0;
+            Called& call = side.called[said.squad];
+            call.time = his || order.hasPlace ? time : -1000.0;
+            call.at = order.hasPlace || !his ? at : his->getPosition();
+        }
         return why;
     }
     if (order.kind == command::OrderAsk)
@@ -2925,12 +3161,20 @@ bool mountTask(BotMain* bot, Task& task)
     const std::map<int, Slot>::const_iterator slot = slots.find(keyOfBot(bot));
     if (slot == slots.end() || slot->second.over())
         return false;
-    IAIPlayer* const leader = players()->getPlayerFromId(slot->second.leader);
-    Information* const his = isUp(leader) ? infoOf(leader, bot->getSide()) : 0;
     unsigned int seat = kNobody;
     Vec3 at = {0.0f, 0.0f, 0.0f};
-    if (!his || !seatBeside(bot, his, seat, at))
-        return false;
+    if (slot->second.told.mission.kind == MissionBoard)
+    {
+        if (!seatIn(bot, slot->second.vehicle, seat, at))
+            return false;
+    }
+    else
+    {
+        IAIPlayer* const leader = players()->getPlayerFromId(slot->second.leader);
+        Information* const his = isUp(leader) ? infoOf(leader, bot->getSide()) : 0;
+        if (!his || !seatBeside(bot, his, seat, at))
+            return false;
+    }
     task = Task();
     task.id = -3000000 - static_cast<int>(bot->getBotId());
     task.kind = TaskBoard;
@@ -2940,6 +3184,14 @@ bool mountTask(BotMain* bot, Task& task)
     task.until = task.since + 60.0;
     setsOutFor(bot, seat, task.since + 5.0);
     return true;
+}
+
+unsigned int boardsWhich(Bot* bot)
+{
+    if (!served || !bot || stances.empty())
+        return kNobody;
+    const std::map<int, Slot>::const_iterator slot = slots.find(keyOfBot(bot));
+    return slot == slots.end() || slot->second.over() || slot->second.told.mission.kind != MissionBoard ? kNobody : slot->second.vehicle;
 }
 
 std::string commandLine(int who, const std::string& line)

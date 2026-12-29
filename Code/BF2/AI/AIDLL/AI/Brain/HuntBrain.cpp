@@ -214,6 +214,58 @@ bool goesHunting(BotMain* bot, const CoverQuery& query, const Vec3& flag, float 
     return true;
 }
 
+bool goesAfterTank(BotMain* bot, const CoverQuery& query, const Contact& tank, float reach, float pressure, Hunt& hunt, Place& place)
+{
+    const double time = now();
+    const unsigned int id = bot->getBotId();
+    if (time < hunt.asked || time < hunt.rests || pressure > 0.5f || reach < 20.0f || coverBusy())
+        return false;
+    hunt.asked = time + 0.8 + 0.6 * chance(id, static_cast<unsigned int>(time), 75);
+    const int side = bot->getSide();
+    const Vec3 at = standsAt(query.own);
+    int others = 0;
+    for (std::map<unsigned int, Chase>::const_iterator it = chases.begin(); it != chases.end(); ++it)
+        others += it->first != id && it->second.side == side && time < it->second.until && it->second.man.handle == tank.handle ? 1 : 0;
+    CoverQuery ask = query;
+    if (others > 2 || flat(tank.place, at) > reach + 55.0f || !gunPoints(informationManager->getInformation(tank.handle), ask.gun))
+        return false;
+    std::vector<Contact> threats(1, tank);
+    for (std::size_t i = 0; query.threats && i < query.threats->size() && threats.size() < 3; ++i)
+        if ((*query.threats)[i].handle != tank.handle)
+            threats.push_back((*query.threats)[i]);
+    ask.threats = &threats;
+    ask.purpose = PurposeAmbush;
+    ask.reach = reach;
+    ask.radius = 12.0f;
+    ask.anchors.clear();
+    ask.anchors.push_back(at);
+    FootNavigator feet(query.own);
+    const float gun = std::atan2(ask.gun.y, ask.gun.x), away = std::min(0.55f * reach, 45.0f);
+    static const float turns[] = {1.6f, -1.6f, 2.3f, -2.3f, 3.1f};
+    for (std::size_t i = 0; i < sizeof(turns) / sizeof(turns[0]) && ask.anchors.size() < 4; ++i)
+    {
+        Vec3 spot = {tank.place.x + std::cos(gun + turns[i]) * away, tank.place.y, tank.place.z + std::sin(gun + turns[i]) * away};
+        if (flat(spot, at) < 70.0f && feet.settle(at, spot))
+            ask.anchors.push_back(spot);
+    }
+    hunt.rests = time + 1.5;                // it drives on: to another place, if it is not in sight from this one
+    if (!findCover(ask, tuning().Cover_worst, place))
+        return false;
+    hunt.on = hunt.tank = true;
+    hunt.looks = false;
+    hunt.man = tank;
+    hunt.since = time;
+    hunt.there = -1.0;
+    hunt.longest = 12.0 + place.spot.way / 3.0;
+    const Chase mine = {side, squadKey(bot), tank.place, time + hunt.longest, tank, true, false};
+    chases[id] = mine;
+    ++huntStats(side).tanks;
+    say(LogBot, "bot %u: goes for a tank at %.0f/%.0f, %.0f m away: to %.0f/%.0f, %.0f m to go, %.0f m from it, %.0f%% round its gun, %s, %.0f%% of the way in sight (score %.2f)", id,
+        tank.place.x, tank.place.z, flat(tank.place, at), place.at.x, place.at.z, place.spot.way, place.spot.gun, place.spot.aside * 100.0f,
+        place.spot.hidesCrouched ? "hides crouched" : place.spot.hidesProne ? "hides prone" : "open", place.spot.exposedWay * 100.0f, place.score);
+    return true;
+}
+
 bool goesLooking(BotMain* bot, Information* own, const Vec3& pole, float radius, float pressure, Hunt& hunt, Place& place)
 {
     const Tuning& t = tuning();
@@ -374,6 +426,7 @@ bool groupAt(BotMain* bot, float least, float most, float blast, int few, Vec3& 
 
 void stopHunt(BotMain* bot, Hunt& hunt, const char* why)
 {
+    hunt.tank = false;
     if (!hunt.on)
         return;
     const double time = now();
@@ -420,7 +473,9 @@ const char* huntEnds(BotMain* bot, Hunt& hunt, bool arrived, bool sees, bool cal
             if (mine != chases.end())
                 mine->second.there = true;  // now the others hold their fire: he sees the place himself
         }
-        if (sees && time - hunt.there > 6.0)
+        if (hunt.tank)
+            why = time - hunt.there > (sees ? 14.0 : 2.5) ? sees ? "he has had his shots at it" : "it is not in sight from there" : 0;
+        else if (sees && time - hunt.there > 6.0)
             why = "he has him in sight";
         else if (!sees && time - hunt.there > 2.5)
         {

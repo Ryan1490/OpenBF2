@@ -43,6 +43,7 @@ std::string weaponPicture(const std::string& item, const Help& help);
 std::string vehicleCalled(const std::string& name, const Help& help, std::string& picture);     // by its template
 std::vector<modernmenu::CardPerson> people(const Help& help);        // his side on the map
 float groundAt(float x, float z);
+bool emptyNear(double x, double z, double within, double& east, double& north);         // the vehicle with nobody in it that is nearest to there, as the map shows them
 std::string plainName(const std::string& item);                                         // "usrif_m4" is "M4": better than no name
 modernmenu::ArsenalThing stands(int slot);              // what he has in that place of his kit now, with what is on it
 modernmenu::ArsenalThing asItComes(int slot, const std::string& item);       // a weapon that he does not have, with what the mod has put on it

@@ -76,6 +76,8 @@ namespace brain {
     X(Board, furthest, 110, 0, 400)         /* metres to a vehicle worth the walk */                                 \
     X(Armour, range, 130, 0, 500)           /* metres at which a tank that has him in its sights makes him run */     \
     X(Armour, answer, 2.5f, 0, 100)         /* strength of a weapon worth standing up to it for */                   \
+    X(Armour, hunts, 1, 0, 1)               /* 0: who has a launcher waits behind his cover as the others do */     \
+    X(Armour, perTank, 2, 0, 8)             /* of a side who come back with a launcher for each tank it knows of; 0: as the original has it */ \
     X(Armour, wait, 4, 0, 60)               /* seconds out of its sight before he goes on */                         \
     X(Armour, charge, 45, 0, 200)           /* metres from which he runs at it with a charge, when it looks away */   \
     X(Cover, searchRadius, 20, 4, 60)       /* metres */                                                             \
@@ -197,6 +199,15 @@ namespace brain {
     X(Command, settles, 40, 0, 300)         /* seconds a mission stands before another one takes its place */        \
     X(Command, longest, 420, 60, 3600)      /* seconds for a mission of his own */                                   \
     X(Command, holds, 75, 10, 1800)         /* seconds a quiet place is held before the squad is free again */       \
+    X(Orders, clears, 25, 5, 100)           /* what a leader tells his bots (docs/squads.md): metres round a mere place that they clear */ \
+    X(Orders, clearHolds, 45, 0, 600)       /* and seconds without an enemy that they hold it */                     \
+    X(Orders, coverNear, 20, 0, 150)        /* metres from a place, from where they cover it: from there, */         \
+    X(Orders, coverFar, 60, 10, 200)        /* to there */                                                           \
+    X(Orders, goStays, 30, 0, 600)          /* seconds they stay where they had to go at once, then they are free */ \
+    X(Orders, rideReach, 12, 3, 60)         /* metres from where he points to an empty vehicle that he means */      \
+    X(Orders, huntReach, 40, 5, 200)        /* and to one of the enemy that his side knows of */                     \
+    X(Orders, huntKnown, 60, 5, 300)        /* seconds without a sight of that one until they give it up */          \
+    X(Orders, huntOff, 40, 0, 200)          /* metres before it where they stop: the launchers and the charges go on from there */ \
     X(Command, knows, 25, 5, 120)           /* seconds an enemy who was seen counts for the plan */                  \
     X(Command, strike, 2.4f, 0.3f, 20)      /* what a place has to be worth for artillery: 0.9 a man at a flag, 0.6 a vehicle */ \
     X(Command, safe, 60, 10, 200)           /* metres of ours from where the shells come down (measured: up to 55) */ \

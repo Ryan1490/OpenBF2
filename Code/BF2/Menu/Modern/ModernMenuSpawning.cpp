@@ -1382,6 +1382,22 @@ std::vector<modernmenu::CardPerson> people(const Help& help)
 
 float groundAt(float x, float z) { return spawncamera::groundAt(x, z); }
 
+bool emptyNear(double x, double z, double within, double& east, double& north)
+{
+    bool found = false;
+    for (const modernmenu::CardPerson& one : s.people)
+    {
+        const double away = std::hypot(one.x - x, one.z - z);
+        if (one.kind != modernmenu::CardPerson::Empty || one.fixed || away >= within)
+            continue;
+        within = away;
+        east = one.x;
+        north = one.z;
+        found = true;
+    }
+    return found;
+}
+
 bool frame(bool wanted, bool scores)
 {
     painting::frame();

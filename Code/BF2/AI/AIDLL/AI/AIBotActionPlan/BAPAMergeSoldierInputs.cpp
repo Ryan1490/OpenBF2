@@ -14,6 +14,7 @@
 #include "../AIKnowledge/Information.h"
 #include "../AIPlanInterpreter/MouseControl.h"
 #include "../AIUtils/MergeInputArithmetic.h"
+#include "../Brain/BrainBody.h"
 #include "../Brain/SoldierBrain.h"
 #include "../Main/IBotManager.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
@@ -72,7 +73,7 @@ bool BAPAMergeSoldierInputs::execute(Bot* bot, bool& ok, bool& done)
 {
     io::PlayerInput* input = bot->getInput();
     SensingAgent* sensing = bot->getSensingAgent();
-    const Vec2 move = sensing->getMoveDirection();
+    Vec2 move = sensing->getMoveDirection();
     InformationManager* registry=informationManager; // ELF 001D3F4F precedes the equipment callback.
     Information* self = registry->getInformation(bot->getCurrentEquipment());   // not null-checked
     const Mat4& t = self->getTransformation();
@@ -80,6 +81,11 @@ bool BAPAMergeSoldierInputs::execute(Bot* bot, bool& ok, bool& done)
     float pitchError = 0.0f;
     float yawError = 0.0f;
     const SoldierPose pose = self->getSoldierPose();
+    // [CHOSEN, not recovered] docs/bot-brain.md: an original behaviour that takes him to a vehicle or a target may lead over the edge of a wall.
+    if (pose != SPSwimming && brain::controls(static_cast<BotMain*>(bot)) && brain::overTheEdge(bot, move)) {
+        input->setInput(io::PISprint, 0.0f);
+        move.x = move.y = 0.0f;
+    }
     const bool sprint = bapinline::mappedInput(input, io::PISprint) != 0.0f;
 
     io::PlayerInputMap lastInput;
