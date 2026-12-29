@@ -1589,6 +1589,8 @@ bool isInFight(const Man& man)
     return plan && plan->members > 1 && (plan->mode == SquadBounds || plan->mode == SquadCapture);
 }
 
+const float kRushWaits = 6.0f;              // seconds, on an order to be there at once
+
 // How far off somebody still gets a seat in it.
 float reachOf(const Man& man, int key) { return tuning().Crew_reach * (man.key == key ? 1.0f : 0.7f); }
 
@@ -2163,6 +2165,13 @@ void update(Ride& ride, double time)
     rules.wait = ride.boat ? t.Cross_wait : t.Crew_wait;
     rules.lonely = comeBack(ride, time) ? std::max(t.Crew_lonely, t.Crew_wait) : t.Crew_lonely;
     rules.reach = ride.reach;
+    Bot* const drives = ride.seats[0].bot != kNobody ? IBotManager::instance->getBotFromId(ride.seats[0].bot) : 0;
+    const SquadPlan* const his = drives ? knownPlan(static_cast<BotMain*>(drives)) : 0;
+    if (his && his->told == MissionRush)    // there at once: only for those who are a few steps from it
+    {
+        rules.wait = std::min(rules.wait, kRushWaits);
+        rules.lonely = std::min(rules.lonely, 0.5f * kRushWaits);
+    }
     const RidePhase before = ride.mind.phase;
     if (!advance(facts, rules, ride.mind))
         return;

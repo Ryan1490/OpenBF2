@@ -679,7 +679,8 @@ void noteRide(Slot& slot, Bot* bot, Information* info, double time)
     }
     else if (stands && bot && seatIn(static_cast<BotMain*>(bot), slot.vehicle, seat, at))
         slot.freeAt = time;
-    slot.lost = !stands || time - slot.freeAt > 4.0;
+    slot.gone = !stands;
+    slot.lost = time - slot.freeAt > 4.0;
 }
 
 // The one that they are after: where it was last seen. That it is destroyed they know when they had it in sight, or stand near it.
