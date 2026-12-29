@@ -56,6 +56,7 @@ of the pixels let less than one percent through and nineteen of twenty less than
 
 `openbf2.smoke.play <round> [metres | x/y/z]` puts the smoke of a round there, in a match of this computer.
 `openbf2.smoke.log 1` writes a line for each smoke into `OpenBF2.log`, or `OpenBF2_server.log` on a dedicated server, with the sum of its cells: the same sum on both sides is the same smoke. `openbf2.smoke.log 2` writes a file `Smoke_<number>.walls` as well, with every face it has around it.
+`openbf2.smoke.watch 1` writes, five times a second, how much is left to see of what is in the middle of the picture, and what the smoke before it blocks (`names`, `laser`, `heat`...).
 
 ## What sees it
 
