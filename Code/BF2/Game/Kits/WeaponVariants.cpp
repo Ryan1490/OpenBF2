@@ -7,6 +7,7 @@
 #include "../Objects/IItemTemplate.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../../Core/EventManager.h"
+#include "../../Core/LastingListeners.h"
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
 #include "../../IO/Console/Console.h"
@@ -569,8 +570,8 @@ void dotsBegin()
     bool any = !rack().dots.empty();
     for (const Accessory& one : s_rack.accessories)
         any = any || !one.dots.empty();
-    if (any && !s_dotTeller.listens && eventManager)
-        s_dotTeller.listens = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_dotTeller, 0);
+    if (any)
+        lasting::listen(11, s_dotTeller, s_dotTeller.listens);
 #endif
 }
 

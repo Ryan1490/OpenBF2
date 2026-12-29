@@ -7,6 +7,7 @@
 #include "ShotLamps.h"
 #include "../Functions/FunctionEngine.h"
 #include "../../Core/EventManager.h"
+#include "../../Core/LastingListeners.h"
 #include "../../RendMisc/LampViews.h"
 
 namespace dice {
@@ -59,15 +60,15 @@ public:
 #endif
     }
 } s_answers;
-bool s_listening = false;
+bool s_listening = false, s_hearsLevels = false;
 
 } // namespace
 
 void listen()
 {
 #if !DEDICATED
-    if (!s_listening && eventManager)
-        s_listening = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_answers, 0) && eventManager->registerEventHandler(static_cast<EventCategory>(5), &s_answers, 0);
+    lasting::listen(11, s_answers, s_listening);
+    lasting::listen(5, s_answers, s_hearsLevels);
 #endif
 }
 

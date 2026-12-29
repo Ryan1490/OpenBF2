@@ -34,6 +34,7 @@
 #include "../../Core/ClassManager.h"
 #include "../../Core/SmartItf.h"
 #include "../../Core/EventManager.h"
+#include "../../Core/LastingListeners.h"
 #include "../../GeomMisc/MenuRend/IMemeTexture.h"
 #include "../../RendMisc/SecondView.h"
 #endif
@@ -568,15 +569,7 @@ void playerLeft(int player) { s.asks.erase(player); }
 
 void started()
 {
-    if (!s_started && eventManager)
-        s_started = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_answers, 0);
-}
-
-void stopped()
-{
-    if (s_started && eventManager)
-        eventManager->unregisterEventHandler(static_cast<EventCategory>(11), &s_answers);
-    s_started = false;
+    lasting::listen(11, s_answers, s_started);
 }
 
 void joins()

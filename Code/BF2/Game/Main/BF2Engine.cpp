@@ -88,6 +88,7 @@
 #if !DEDICATED
 #include "../VoipClient/BF2VoipClient.h"     // the "Bf2VoipClient" singleton (ds:0x9A4DA0)
 #include "../../Menu/HudWidescreen.h"
+#include "../../Core/LastingListeners.h"           // [CHOSEN, not recovered] docs/retail-fixes.md
 #include "../../Menu/Modern/ModernMenuBridge.h"   // [CHOSEN, not recovered] docs/graphics-settings.md
 #include "../GraphicsSettingsEngine.h"            // [CHOSEN, not recovered]
 #endif
@@ -1079,6 +1080,7 @@ bool BF2Engine::shutdown()
 #if !DEDICATED
     loadtimeline::shutdown();           // [CHOSEN, not recovered] docs/loading.md
     modern::stop();                     // [CHOSEN, not recovered] docs/graphics-settings.md
+    lasting::leave();                   // [CHOSEN, not recovered] Core/LastingListeners.h
     graphics::stopping();
     weather::unregisterHost();          // [CHOSEN, not recovered] docs/weather.md
     world::gridsearch::unregisterHost();    // [CHOSEN, not recovered] docs/grid-search.md

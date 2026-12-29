@@ -34,7 +34,6 @@ void playerLeft(int player);
 #if !DEDICATED
 // ---- the player of this computer
 void started();                                     // it answers the renderer from now on
-void stopped();
 void joins();
 void answerReceived(const void* data, unsigned int size);
 void frame();                                       // once for every picture of the game, when it is known from where it is seen
