@@ -11,6 +11,7 @@
 #include <RmlUi/Core/Log.h>
 
 #include <cstring>
+#include <vector>
 
 namespace modernmenu {
 namespace {
@@ -264,28 +265,34 @@ static bool isBlackShape(const Rml::String& source, const D3DSURFACE_DESC& desc,
 }
 
 // Each smaller size out of the one before it. The colours are premultiplied already, so nothing dark comes in from where the picture is empty.
+// One size is open at a time: with Direct3D 12 a texture has no second one open, and what D3DX leaves in them without a filter is a corner of the picture.
 static void halve(IDirect3DTexture9& texture, const D3DSURFACE_DESC& desc)
 {
+    std::vector<unsigned char> before(static_cast<std::size_t>(desc.Width) * desc.Height * 4), after;
+    D3DLOCKED_RECT open = {};
+    if (FAILED(texture.LockRect(0, &open, nullptr, D3DLOCK_READONLY)))
+        return;
+    for (UINT y = 0; y < desc.Height; ++y)
+        std::memcpy(&before[static_cast<std::size_t>(y) * desc.Width * 4], static_cast<const unsigned char*>(open.pBits) + y * open.Pitch, desc.Width * 4);
+    texture.UnlockRect(0);
     for (DWORD level = 1; level < texture.GetLevelCount(); ++level)
     {
-        D3DLOCKED_RECT from = {}, to = {};
-        if (FAILED(texture.LockRect(level - 1, &from, nullptr, D3DLOCK_READONLY)))
+        const UINT widest = desc.Width >> (level - 1) ? desc.Width >> (level - 1) : 1, highest = desc.Height >> (level - 1) ? desc.Height >> (level - 1) : 1;
+        const UINT wide = widest > 1 ? widest / 2 : 1, high = highest > 1 ? highest / 2 : 1, right = widest > 1 ? 4 : 0, below = highest > 1 ? widest * 4 : 0;
+        after.resize(static_cast<std::size_t>(wide) * high * 4);
+        for (UINT y = 0; y < high; ++y)
+            for (UINT x = 0; x < wide; ++x)
+            {
+                const unsigned char* const s = &before[(static_cast<std::size_t>(2) * y * widest + 2 * x) * 4];
+                for (int i = 0; i < 4; ++i)
+                    after[(static_cast<std::size_t>(y) * wide + x) * 4 + i] = static_cast<unsigned char>((s[i] + s[i + right] + s[i + below] + s[i + right + below] + 2) / 4);
+            }
+        if (FAILED(texture.LockRect(level, &open, nullptr, 0)))
             return;
-        if (SUCCEEDED(texture.LockRect(level, &to, nullptr, 0)))
-        {
-            const UINT wide = desc.Width >> level ? desc.Width >> level : 1, high = desc.Height >> level ? desc.Height >> level : 1;
-            const UINT right = desc.Width >> (level - 1) > 1 ? 4 : 0, below = desc.Height >> (level - 1) > 1 ? static_cast<UINT>(from.Pitch) : 0;
-            for (UINT y = 0; y < high; ++y)
-                for (UINT x = 0; x < wide; ++x)
-                {
-                    const unsigned char* const s = static_cast<const unsigned char*>(from.pBits) + 2 * y * from.Pitch + 8 * x;
-                    unsigned char* const d = static_cast<unsigned char*>(to.pBits) + y * to.Pitch + 4 * x;
-                    for (int i = 0; i < 4; ++i)
-                        d[i] = static_cast<unsigned char>((s[i] + s[i + right] + s[i + below] + s[i + right + below] + 2) / 4);
-                }
-            texture.UnlockRect(level);
-        }
-        texture.UnlockRect(level - 1);
+        for (UINT y = 0; y < high; ++y)
+            std::memcpy(static_cast<unsigned char*>(open.pBits) + y * open.Pitch, &after[static_cast<std::size_t>(y) * wide * 4], wide * 4);
+        texture.UnlockRect(level);
+        before.swap(after);
     }
 }
 
