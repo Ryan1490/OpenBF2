@@ -42,6 +42,7 @@
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Main/BF2Engine.h"
 #include "../../Game/Main/Game.h"
+#include "../../Game/Music/AmbienceEngine.h"
 #include "../../Game/Music/MusicEngine.h"
 #include "../../IO/Console/Console.h"
 #include "../../IO/Input/Input.h"
@@ -293,7 +294,7 @@ public:
         }
         std::string army;
         const bool comes = spawns && spawning::waits(army);
-        music::frame(modern::pageLeaves(), comes, army, comes ? modern::levelNamed() : std::string());     // docs/music.md
+        music::frame(modern::pageLeaves(), comes && !ambience::hasMusic(), army, comes ? modern::levelNamed() : std::string());     // docs/music.md
         const int page = pageOf(frame);
         player::walks(comesIn() && m_ui && !m_ui->writes() && !m_ui->arranging());
         const POINT pointed = m_pointed;

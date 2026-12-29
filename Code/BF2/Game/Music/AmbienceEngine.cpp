@@ -2,6 +2,7 @@
 #include "../../Core/ConsoleObjectMacro.h"
 
 #include "AmbienceEngine.h"
+#include "MusicEngine.h"
 
 #include "../Functions/ModLog.h"
 
@@ -31,8 +32,6 @@ Book s_book;
 bool s_listens = false;
 
 #if !DEDICATED
-const double kComes = 1.5, kGoes = 0.8;     // seconds
-
 // How loud one of them is. It is made for a sound once and stays, as that sound does: the engine asks it for each piece that it plays.
 struct Loud
 {
@@ -54,6 +53,23 @@ struct State
     bool             on = false;
     double           level = 0.0;
 } s;
+
+// A piece of the music. It is there twice, for one that is alone goes into itself.
+struct Piece
+{
+    std::string names[2];                   // how the engine calls it in each hand; empty: it cannot be played
+    double      seconds = 0.0;
+    bool        read = false;
+};
+
+struct Playing
+{
+    bool               dealt = false;       // the deck has what this level wants
+    Deck               deck;
+    std::vector<Piece> pieces;
+    std::string        heard[2];            // what each hand has
+    double             next = 0.0;          // when another file is read
+} m;
 double s_at = 0.0;
 int    s_volume = 100;
 
@@ -87,6 +103,94 @@ void trace(const char* format, ...)
     va_start(all, format);
     std::vfprintf(stderr, format, all);
     va_end(all);
+}
+
+// From its file: some megabytes, which stay as they are and are decoded as they are heard. The engine lets them go between two levels.
+void readPiece(std::size_t which)
+{
+    Piece& piece = m.pieces[which];
+    const std::string& file = s_book.now().music.files[which];
+    piece.read = true;
+    for (int hand = 0; hand < 2; ++hand)
+    {
+        const std::string name = "openbf2.music" + std::to_string(hand) + ":" + file;
+        if (!g_bfSound->getSound(name))
+        {
+            if (!io::fileManager || !io::fileManager->fileExists(file))         // it was told as the line was read
+                return;
+            g_bfSound->addMenuSound(name, file, 1.0f, false);
+            if (ISound* const made = g_bfSound->getSound(name))
+                made->getTemplate()->setVolumeGroup(1);                         // the music of the player, and not the effects of his menus
+        }
+        ISound* const sound = g_bfSound->getSound(name);
+        if (!sound || !sound->getTemplate()->checkSampleAvailable(0))
+            return;
+        piece.names[hand] = name;
+        const float* const parts = static_cast<const float*>(sound->getSampleInfo(0));      // before its loop, the loop, after it
+        piece.seconds = parts ? parts[0] + parts[1] + parts[2] : 0.0;
+    }
+    trace("Ambience: %s is %.1f s long\n", file.c_str(), piece.seconds);
+}
+
+void hush()
+{
+    for (const std::string& name : m.heard)
+        if (!name.empty() && g_bfSound)
+            g_bfSound->stopSound(name);
+    m = Playing();
+}
+
+// `waits`: he does, and wants to hear it.
+void musicFrame(double time, double step, bool waits)
+{
+    const Music& music = s_book.now().music;
+    if (!m.dealt)
+    {
+        m.dealt = true;
+        m.deck.begin(music);
+        m.pieces.resize(music.files.size());
+    }
+    if (!music.there() || !g_bfSound)
+        return;
+    const float mine = hfe::music::ofPages();
+    // The first one as he begins to wait and the others a second apart, so that no picture stands still for all of them.
+    for (std::size_t i = 0; waits && time >= m.next && i < m.pieces.size(); ++i)
+        if (!m.pieces[i].read)
+        {
+            readPiece(i);
+            m.next = time + 1.0;
+        }
+    std::vector<double> lengths;
+    for (const Piece& piece : m.pieces)
+        lengths.push_back(piece.seconds);
+    bool over[2];
+    for (int i = 0; i < 2; ++i)
+    {
+        ISound* const sound = m.heard[i].empty() ? 0 : g_bfSound->getSound(m.heard[i]);
+        over[i] = m.deck.hand(i).piece >= 0 && !(sound && sound->isPlaying());
+    }
+    m.deck.frame(step, waits && mine > 0.0f, lengths, over, lot());
+    for (int i = 0; i < 2; ++i)
+    {
+        const Deck::Hand& hand = m.deck.hand(i);
+        if ((hand.stops || hand.starts) && !m.heard[i].empty())
+        {
+            g_bfSound->stopSound(m.heard[i]);
+            m.heard[i].clear();
+        }
+        if (hand.starts)
+        {
+            Piece& piece = m.pieces[hand.piece];
+            if (!piece.read)
+                readPiece(hand.piece);
+            m.heard[i] = piece.names[i];
+            if (ISound* const sound = loud(m.heard[i], mine * hand.loud))
+                sound->playFrom(static_cast<float>(hand.at));
+            trace("Ambience: %s from %.1f s in hand %d\n", music.files[hand.piece].c_str(), hand.at, i);
+        }
+        else
+            loud(m.heard[i], mine * hand.loud);
+    }
 }
 
 void silence()
@@ -152,10 +256,13 @@ public:
             words.push_back(*m_args[i]);
         static const bool s_tests = std::getenv("OPENBF2_CONSOLE_LINES") != 0;         // for trials of the engine itself
         const std::string why = s_listens || s_tests ? s_book.say(words) : std::string("this is for the Init.con of a map, or for OpenBF2/GameLogic.con of a mod");
+        const bool named = m_what == "loop" || m_what == "far" || m_what == "music";
         if (!why.empty())
             modlog::wrong("%s: openbf2.%s: %s", modlog::where().c_str(), m_name.c_str(), why.c_str());
 #if !DEDICATED
-        std::istringstream files(why.empty() && words.size() > 1 && m_what != "battle" ? words[1] : std::string());
+        if (s_tests && !s_listens)
+            hush();
+        std::istringstream files(why.empty() && words.size() > 1 && named ? words[1] : std::string());
         for (std::string one; std::getline(files, one, ',');)
         {
             const std::size_t from = one.find_first_not_of(" \t"), to = one.find_last_not_of(" \t");
@@ -177,6 +284,7 @@ void levelBegins()
 {
 #if !DEDICATED
     silence();
+    hush();
 #endif
     s_book.begins();
     s_listens = true;
@@ -187,8 +295,8 @@ void levelScriptsRan() { s_listens = false; }
 
 #if !DEDICATED
 
-bool  plays() { return s_volume > 0 && s_book.now().there(); }
-float battle() { return s_book.now().battle; }
+bool  hasMusic() { return s_book.now().music.there(); }
+float battle() { return s_book.now().battleLeft(s_volume > 0, music::ofPages() > 0.0f); }
 int   volume() { return s_volume; }
 void  setVolume(int percent) { s_volume = (std::max)(0, (std::min)(100, percent)); }
 
@@ -196,8 +304,11 @@ void frame(bool waits)
 {
     const double time = now(), step = (std::max)(0.0, (std::min)(0.1, time - s_at));
     s_at = time;
-    const bool on = waits && plays() && g_bfSound && !graphics::levelLoading();
-    s.level = (std::max)(0.0, (std::min)(1.0, s.level + (on ? step / kComes : -step / kGoes)));
+    const bool ready = g_bfSound && !graphics::levelLoading(), on = waits && ready && s_volume > 0 && s_book.now().there();
+    if (ready || !m.heard[0].empty() || !m.heard[1].empty())
+        musicFrame(time, step, waits && ready);
+    const double seconds = on ? s_book.now().comes : s_book.now().goes, moved = seconds > 0.0 ? step / seconds : 1.0;
+    s.level = (std::max)(0.0, (std::min)(1.0, s.level + (on ? moved : -moved)));
     if (on && !s.on)
         begin();
     if (!s.on)

@@ -1089,7 +1089,7 @@ field.killer=auto | Toute seule
 field.killer=never | Jamais
 field.killerKey | Touche de la vue du tueur | Pour y aller, et pour revenir à vous.
 group.music | MUSIQUE DU MOD
-music.pages | Musique des pages | Celle que le mod a prévue pour l'attente avant de revenir et pour le retour au menu. Rien si le mod n'en a pas.
+music.pages | Musique des pages | Celle que le mod ou la carte a prévue pour l'attente avant de revenir, et celle du retour au menu. Rien s'il n'y en a pas.
 music.pages=never | Jamais
 music.pages=low | Faible
 music.pages=normal | Normal
