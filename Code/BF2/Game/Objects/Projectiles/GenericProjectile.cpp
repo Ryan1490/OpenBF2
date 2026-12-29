@@ -1239,6 +1239,7 @@ void GenericProjectile::activate()
         return;
 
     m_isActive = true;
+    m_keepsRicochetLoss = false;                 // [CHOSEN, not recovered] a new flight
     setObjectInDestroyList(false);
     m_playedImpactEffectAtTick = 0;              // the impact-effect throttle, cleared on launch
 
@@ -2268,7 +2269,13 @@ float GenericProjectile::getDamage(Vec3 point)
     const float damage = m_damage;                                       // +0x1C0
 
     if (m_template->getMinDamage() >= damage)
+    {
+        // [CHOSEN, not recovered] docs/retail-fixes.md: A ricocheted round without `ObjectTemplate.minDamage`
+        // keeps its damage loss.
+        if (m_keepsRicochetLoss && m_template->m_minDamage == -1.0f)
+            return damage;
         return m_template->getMinDamage();
+    }
 
     if (damage > m_template->getMinDamage() && m_template->m_distToStartLoseDamage > 0.0f)
     {
@@ -2384,7 +2391,11 @@ bool GenericProjectile::ricochet(const Vec3& impactOffset, const Vec3& incomingV
             m_template->m_projectileDamage, sampledLifetime,
             m_exactLaunchTime, m_startPos, m_damage);
         if (bounced)
+        {
+            // [CHOSEN, not recovered] getDamage. Not a grenade of a mod that has the component too: it bounces many times.
+            m_keepsRicochetLoss = !(m_collisionComp && m_collisionComp->getIsBouncing());
             return true;
+        }
     }
 
     if (m_collisionComp && m_collisionComp->getIsBouncing())     // ELF +0x48

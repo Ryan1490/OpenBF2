@@ -1,6 +1,7 @@
 // Ricochet decisions use a random stream separate from penetration.
 
 #include "DefaultRicochetComp.h"
+#include "RicochetExit.h"        // [CHOSEN, not recovered]
 #include "../../../../Platform/FloatPrecision.h"
 #include "../../../../Core/RandomSample.h"
 
@@ -251,6 +252,8 @@ bool DefaultRicochetComp::ricochet(const Vec3& impactOffset,
     }
     F::normalisePe(row2);
 #endif
+    // [CHOSEN, not recovered] docs/retail-fixes.md: A ricochet never leaves into the surface it bounces off.
+    ricochet_exit::keepOutOfSurface(row2, incomingVelocity, surfaceNormal);
     F::rebuild(row0,row1,row2,false);
 
     frame.m[0] = row0.x; frame.m[1] = row0.y; frame.m[2] = row0.z;

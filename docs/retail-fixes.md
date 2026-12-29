@@ -589,6 +589,20 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/ModRestartPolicy.h`, `Code/BF2/Game/Main/BF2Engine.cpp`,
   `Code/Tests/mod_restart_policy.cpp`
 
+### Client ricochets keep the same fraction as the server's
+
+- **Retail:** `calculateCollisionType` writes a value `v`. The server hands `1 - v` to
+  `GenericProjectile::ricochet` as the fraction that the round keeps (`bf2_w32ded.exe`
+  `0x0056A8D8`..`0x0056A8F2`). The client hands on `v` itself (`BF2.exe` `0x004E22A2`..`0x004E22B3`),
+  although the same function hands `1 - v` to `penetrate` (`0x004E2277`..`0x004E2295`). The fraction
+  scales the damage and the rest of the lifetime, and a round that keeps less than a tenth of its
+  damage does not bounce. So the client ends a round on hard ground, or shortly after, while that of
+  the server bounces on and can still hit.
+- **OpenBF2:** The client hands over `1 - v`.
+- **Applies to:** Client; all platforms. Found by reading the images; no retail game reproduction.
+- **Retail clients:** Nothing on the wire changes. The server still decides all damage.
+- **Source:** `Code/BF2/Game/GameLogic/ClientGameLogic.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance
@@ -1744,6 +1758,32 @@ Each entry is a heading that names the fix, followed by these fields:
   `AIStrategicObjectManager.cpp`; `Code/BF2/AI/AIDLL/AI/AIStrategic/SAI.cpp`;
   `Code/Tests/aidll/control_point_lookup_runtime.cpp`, `control_point_area_runtime.cpp` (headless regression check,
   `bf2_control_point_lookup_check`).
+
+### A ricochet never leaves into the surface it bounces off
+
+- **Retail:** `DefaultRicochetComp::ricochet` mirrors the velocity and then turns it within a fixed
+  cone of 0.2 (`BF2.exe` `0x0061A3D4`..`0x0061A464`, `bf2_w32ded.exe` `0x005B98FE`..`0x005B998E`).
+  Nothing checks the result. A flat bounce can point back into the surface, and the round goes on
+  through it.
+- **OpenBF2:** Such a way is mirrored out again, and no bounce leaves flatter than 0.3 degrees. The
+  cone stays random, and other bounces are unchanged.
+- **Applies to:** Client and server, from the same tick seed.
+- **Retail clients:** They keep their own way, so they draw such a bounce differently. The server
+  decides hits.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/RicochetComponents/RicochetExit.h`,
+  `DefaultRicochetComp.cpp`; `Code/Tests/ricochet_exit.cpp` (`bf2_ricochet_exit_check`)
+
+### A ricocheted round without `ObjectTemplate.minDamage` keeps its damage loss
+
+- **Retail:** `GenericProjectile::getDamage` answers the least damage as soon as it is not below the
+  damage of the round. Without `ObjectTemplate.minDamage` the least damage is the full damage of the
+  template, so the first ricochet takes nothing from such a round, and it deals its full damage again.
+- **OpenBF2:** From a ricochet to its next launch a round without that line keeps the damage that the
+  ricochet left. Penetration is unchanged. So is a projectile that bounces by itself: a mod may give
+  its grenades the ricochet component, and they touch the ground many times.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** The server decides damage. Nothing on the wire changes.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
 
 ### BoneAnimation::load keeps channel samples inside the declared sample block
 

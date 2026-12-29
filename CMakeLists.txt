@@ -2953,6 +2953,15 @@ if(BUILD_TESTING)
     add_test(NAME bf2_glyph_pixel_snap_check COMMAND bf2_glyph_pixel_snap_check)
 endif()
 
+# [TEMP] [CHOSEN, not recovered] The way a round leaves the surface it bounces off (docs/retail-fixes.md). Content-free.
+add_executable(bf2_ricochet_exit_check EXCLUDE_FROM_ALL Code/Tests/ricochet_exit.cpp)
+bf2_configure_cpp_target(bf2_ricochet_exit_check)
+bf2_set_platform_compat(bf2_ricochet_exit_check)
+bf2_set_image(bf2_ricochet_exit_check 1)
+if(BUILD_TESTING)
+    add_test(NAME bf2_ricochet_exit_check COMMAND bf2_ricochet_exit_check)
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Metadata-only selection of the Windows x64 D3DX workaround.
 add_executable(bf2_swiff_texture_load_policy_check EXCLUDE_FROM_ALL Code/Tests/swiff_texture_load_policy.cpp)
 bf2_configure_cpp_target(bf2_swiff_texture_load_policy_check)
