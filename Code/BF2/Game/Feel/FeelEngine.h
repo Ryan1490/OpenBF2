@@ -19,6 +19,20 @@ struct Presses;
 bool exposed(world::IPlayer& player);           // on foot, on a ladder, under a parachute, or in a seat without a roof
 
 // ---- both sides
+// A vehicle bursts twice, when it becomes a wreck and when the wreck is gone, and the game names the same object both times. Who lets the wreck burst holds one of these meanwhile.
+class WreckBursts
+{
+public:
+    explicit WreckBursts(world::IObject* object);   // a round is no wreck: nothing is said of it
+    ~WreckBursts();
+    WreckBursts(const WreckBursts&) = delete;
+    WreckBursts& operator=(const WreckBursts&) = delete;
+
+private:
+    const world::IObject* const m_before;
+};
+bool burstsAsWreck(const world::IObject* source);
+
 bool mayRun(world::IPlayer& player);            // not while a bomb that says so has stunned him
 
 // ---- server

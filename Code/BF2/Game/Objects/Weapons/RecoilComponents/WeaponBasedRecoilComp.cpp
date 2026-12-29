@@ -13,7 +13,9 @@
 #include "../../Base/Camera.h"
 #include "../../IObject.h"
 #include "../../ObjectLayoutAccess.h"
+#include "../../../Feel/ShakeEngine.h"              // [CHOSEN, not recovered] docs/camera-shake.md
 #include "../../../GameLogic/GameLogicExplosion.h"
+#include "../../../../Scene/Object/PlayerManager.h"
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
@@ -295,6 +297,12 @@ void WeaponBasedRecoilComp::updateComponent(float, unsigned int)
 void WeaponBasedRecoilComp::postFire(WeaponFireEvent& event)
 {
     IObject* const root = getRootParent(m_initObject);
+    // [CHOSEN, not recovered] docs/camera-shake.md: a weapon with CameraShakeComp shakes by that alone. It still pushes its vehicle.
+#if DEDICATED
+    const bool answered = false;
+#else
+    const bool answered = feel::answers(*m_initObject);
+#endif
     if (m_weaponTemplate->getRecoilForce() > 0.0f)
     {
         IPhysicsNode* const physics = static_cast<IPhysicsNode*>(
@@ -317,7 +325,7 @@ void WeaponBasedRecoilComp::postFire(WeaponFireEvent& event)
             const Vec3& position = m_initObject->getAbsolutePosition();
             GameLogicExplosion::handleExplosion(
                 position, explosionRadius, 0, 0.0f,
-                0, 0, 0, 0, 0, m_weaponTemplate->getRecoilForce(), 0, 0, 1.0f, true, false);
+                0, 0, 0, answered ? m_initObject : 0, 0, m_weaponTemplate->getRecoilForce(), 0, 0, 1.0f, true, false);
         }
     }
 
@@ -353,7 +361,11 @@ void WeaponBasedRecoilComp::postFire(WeaponFireEvent& event)
         Camera* const camera = cameraInterface
             ? static_cast<Camera*>(cameraInterface)
             : 0;
-        if (camera && m_weaponTemplate->getCameraRecoilSize() > 0.0f)
+        // That of a bot goes on: it aims with this camera, as it does at a server.
+        const bool shown = answered && playerManager && pco->getOccupingPlayer() == playerManager->getLocalHumanPlayer();
+        if (shown)
+            feel::note("kick left out", m_initObject, 0.0f, m_weaponTemplate->getCameraRecoilSize(), 0.0f);
+        if (camera && !shown && m_weaponTemplate->getCameraRecoilSize() > 0.0f)
         {
             camera->addRecoilImpulse(m_weaponTemplate->getCameraRecoilSpeed(),
                                      m_weaponTemplate->getCameraRecoilSize());

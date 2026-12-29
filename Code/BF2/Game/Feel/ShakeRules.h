@@ -20,6 +20,9 @@ struct Blow
     float whole  = 0.0f, gone = 50.0f;      // metres
     float time   = 0.25f;                   // seconds
     float axes[3] = { 1.0f, 1.0f, 0.6f };   // roll, side, rise
+    float wreck  = 1.0f;                    // of a vehicle: the share of the power that is left when its wreck bursts, too
+
+    float burst(bool ofWreck) const { return ofWreck ? power * wreck : power; }
 
     static const std::vector<std::string>& lines();
     bool        says(const std::string& line, const Words& words, std::string& complaint);     // false: it counts for nothing

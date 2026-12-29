@@ -23,8 +23,13 @@ On a weapon it counts when the weapon is fired, on a round or a vehicle when it 
 | `radius` | 0 50 | Metres with all of its power, and metres from which on there is nothing |
 | `time` | 0.25 | Seconds of the shock; what is left of it fades behind |
 | `axes` | 1 1 0.6 | How much of it is roll, to the side, up and down |
+| `wreck` | 1 | 0 to 10. Of a vehicle: the share of `power` that is left when its wreck bursts, too. 0: that one is not felt |
 
 What has this component has nothing to do with the shaking, the blur and the ringing of the original any more. `explosionForce` still pushes, and the damage stays what it is.
+
+- **A cannon** in the original kicks the camera (`recoil.cameraRecoilSize`), and with a `recoil.recoilForce` above 5 it rings in the ears of whoever stands by. Both are left out for a weapon
+  with this component. `recoilForce` still pushes the vehicle. The camera of a bot goes on being kicked, for it aims with it, and does so at a server.
+- **A vehicle bursts twice**: when it becomes a wreck, and when the wreck has lost its `wreckHitPoints` or its time is over. The game calls both by the same name; `wreck` tells them apart.
 
 ### VehicleShakeComp
 
@@ -58,6 +63,13 @@ ObjectTemplate.activeSafe GenericProjectile tnk_120_heat_r
 ObjectTemplate.createComponent CameraShakeComp
 ObjectTemplate.cameraShake.power 60
 ObjectTemplate.cameraShake.radius 6 45
+
+rem a tank that bursts, and its wreck
+ObjectTemplate.activeSafe PlayerControlObject us_tnk_m1a2
+ObjectTemplate.createComponent CameraShakeComp
+ObjectTemplate.cameraShake.power 90
+ObjectTemplate.cameraShake.radius 8 70
+ObjectTemplate.cameraShake.wreck 0.4
 
 rem a tank: neither a grenade nor a rocket beside it, a shell a little, a bomb well
 ObjectTemplate.activeSafe PlayerControlObject us_tnk_m1a2

@@ -322,7 +322,7 @@ Le détail : `docs/hud-extended.md` du dépôt.
 
 | Composant | Sur | Lignes |
 |---|---|---|
-| `CameraShakeComp` | une arme (au tir), un projectile ou un véhicule (quand il explose) | `cameraShake.power 60`, `.radius 6 45`, `.time 0.25`, `.axes 1 1 0.6` |
+| `CameraShakeComp` | une arme (au tir), un projectile ou un véhicule (quand il explose) | `cameraShake.power 60`, `.radius 6 45`, `.time 0.25`, `.axes 1 1 0.6` ; véhicule : `.wreck 0.4`, part de la force quand son épave explose à son tour |
 | `VehicleShakeComp` | un char qui roule, un avion qui passe | `vehicleShake.power 6`, `.radius 4 35`, `.speed 1 12`, `.frequency 10` |
 | `CameraResponseComp` | un soldat, un véhicule, un siège | `cameraResponse.threshold 40`, `.hitThreshold 15`, `.explosion 1`, `.fire 1`, `.vehicle 1` |
 

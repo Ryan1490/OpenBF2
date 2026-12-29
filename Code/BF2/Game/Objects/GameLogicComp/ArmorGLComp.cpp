@@ -39,6 +39,7 @@
 #include "../../../Scene/Object/PlayerManager.h"        // getLocalHumanPlayer (ResetStrategicObject's gate)
 #include "../../../Scene/Object/GroundContactArithmetic.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../Feel/FeelEngine.h"                      // [CHOSEN, not recovered] docs/camera-shake.md
 #include "../../IGame.h"                                // game->destroyObject
 #include "../../IGameLogic.h"                           // gameLogic - isServer / getGameStatus / giveDamage
 #include "../../Common/GameEvent.h"                     // revive: ECGameLogic 14 replication
@@ -1647,6 +1648,7 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
             }
             if (t->m_wreckExplosionDamage > 0.0f)
             {
+                const feel::WreckBursts wreck(m_object);           // [CHOSEN, not recovered] docs/camera-shake.md
                 IPlayer* lastHit = m_lastHitPlayer.get();
                 Vec3 pos = m_object->getAbsolutePosition();
                 gameLogic->handleExplosion(pos, m_template->m_wreckExplosionRadius,
@@ -1897,6 +1899,7 @@ void ArmorGLComp::updateWreckStatus()
     }
     if (t->m_wreckExplosionDamage > 0.0f)
     {
+        const feel::WreckBursts wreck(m_object);                   // [CHOSEN, not recovered] docs/camera-shake.md
         IPlayer* lastHit = m_lastHitPlayer.get();
         Vec3 pos = m_object->getAbsolutePosition();
         gameLogic->handleExplosion(pos, m_template->m_wreckExplosionRadius, m_template->m_wreckExplosionMaterial,

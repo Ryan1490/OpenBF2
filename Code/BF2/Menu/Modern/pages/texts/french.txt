@@ -1477,6 +1477,7 @@ shaking.time.unit | # s
 shaking.roll | Part de roulis | La vue penche d'un côté et de l'autre. Ligne : axes, premier nombre.
 shaking.side | Part de côté | La vue part à gauche et à droite. Ligne : axes, deuxième nombre.
 shaking.rise | Part de haut en bas | Ligne : axes, troisième nombre.
+shaking.wreck | Part de l'épave | Pour un véhicule seulement : ce qu'il reste de la puissance quand son épave explose à son tour. Ligne : wreck.
 shaking.slow | Tremble à partir de | Vitesse du véhicule. Ligne : speed, premier nombre.
 shaking.slow.unit | # m/s
 shaking.fast | Toute sa force à | Vitesse du véhicule. Ligne : speed, second nombre.

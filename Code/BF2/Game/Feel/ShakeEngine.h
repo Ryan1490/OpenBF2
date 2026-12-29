@@ -25,6 +25,7 @@ bool counts();                                                  // the mod has o
 // Something burst. false: its template has no component, or nothing of this counts here, and the original goes on. hit: it burst on what he sits in.
 bool blast(const Vec3& at, world::IObject* source, world::IObject* struck, world::IObject* controlled, bool hit);
 void fired(world::IObject& weapon, const Vec3& muzzle);
+bool answers(world::IObject& weapon);                           // its shot shakes by its component: the kick of the camera and the ringing of the original are left out
 void vehicleComes(world::IObject* object);
 void vehicleGoes(world::IObject* object);
 

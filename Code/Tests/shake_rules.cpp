@@ -50,6 +50,9 @@ static void lines()
     check(!say(blow, "power -3") && !say(blow, "power much") && !say(blow, "power nan") && !say(blow, "power inf") && blow.power == 60.0f, "no power below nothing, no word, no number that is none");
     check(!say(blow, "time 0") && !say(blow, "time 60") && near(blow.time, 0.3f), "a time that is one");
     check(!say(blow, "radius 6") && !say(blow, "power") && !say(blow, "power 3 4"), "as many words as the line has");
+    check(near(blow.burst(false), 60.0f) && near(blow.burst(true), 60.0f), "without a line a wreck shakes as much as its vehicle");
+    check(say(blow, "wreck 0.4") && near(blow.burst(true), 24.0f) && near(blow.burst(false), 60.0f), "a share for the wreck, and none for the vehicle");
+    check(say(blow, "wreck 0") && blow.burst(true) == 0.0f && !say(blow, "wreck -1") && !say(blow, "wreck 11") && !say(blow, "wreck") && blow.wreck == 0.0f && say(blow, "wreck 0.4"), "a still wreck, and what is no share");
     check(!say(blow, "strength 3", &why) && why.find("no such line") != std::string::npos, "an unknown line is told");
 
     Rumble rumble;
@@ -66,7 +69,7 @@ static void lines()
         check(dot != std::string::npos && say(copy, line.substr(dot + 12).c_str()), "what it writes of itself is read again");
         ++count;
     }
-    check(count == 5 && copy.power == blow.power && copy.gone == blow.gone && near(copy.axes[1], blow.axes[1]), "and says the same");
+    check(count == 6 && near(copy.wreck, 0.4f) && copy.power == blow.power && copy.gone == blow.gone && near(copy.axes[1], blow.axes[1]), "and says the same");
 }
 
 static void felt()

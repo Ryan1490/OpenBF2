@@ -1472,6 +1472,7 @@ shaking.time.unit | # s
 shaking.roll | Share of roll | The view tilts to one side and the other. Line: axes, first number.
 shaking.side | Share to the side | The view goes left and right. Line: axes, second number.
 shaking.rise | Share up and down | Line: axes, third number.
+shaking.wreck | Share of the wreck | Of a vehicle alone: what is left of the power when its wreck bursts, too. Line: wreck.
 shaking.slow | Shakes from | Speed of the vehicle. Line: speed, first number.
 shaking.slow.unit | # m/s
 shaking.fast | All of its power at | Speed of the vehicle. Line: speed, second number.

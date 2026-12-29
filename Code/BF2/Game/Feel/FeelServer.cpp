@@ -193,6 +193,15 @@ bool presses() { return gameLogic && gameLogic->isServer() && functions::on(func
 
 } // anonymous namespace
 
+namespace { const world::IObject* s_wreck = 0; }
+
+WreckBursts::WreckBursts(world::IObject* object) : m_before(s_wreck)
+{
+    s_wreck = object && object->getTemplate() && object->getTemplate()->getClassID() != world::CID_GenericProjectileTemplate ? object : 0;
+}
+WreckBursts::~WreckBursts() { s_wreck = m_before; }
+bool burstsAsWreck(const world::IObject* source) { return source && source == s_wreck; }
+
 bool friendlyBlasts() { return serverSettings && serverSettings->m_soldierSplashFriendlyFire > 0; }
 bool wholeBlur() { return s.wholeBlur; }
 void setWholeBlur(bool on) { s.wholeBlur = on; }
@@ -222,19 +231,23 @@ namespace {
 class Walls : public world::ObjectFlagPredicator
 {
 public:
-    explicit Walls(world::IObject* own) : world::ObjectFlagPredicator(0x100u), m_own(own) {}
+    Walls(world::IObject* own, world::IObject* burst) : world::ObjectFlagPredicator(0x100u), m_own(own), m_burst(burst) {}
     virtual bool predicate(world::IObject* object)
     {
-        return world::ObjectFlagPredicator::predicate(object) && !isSoldier(object) && world::getRootParent(object) != m_own;
+        if (!world::ObjectFlagPredicator::predicate(object) || isSoldier(object))
+            return false;
+        world::IObject* const root = world::getRootParent(object);
+        return root != m_own && root != m_burst;
     }
 
 private:
     world::IObject* const m_own;
+    world::IObject* const m_burst;
 };
 
 } // anonymous namespace
 
-bool covered(const Vec3& at, world::IPlayer& player)
+bool covered(const Vec3& at, world::IPlayer& player, world::IObject* source)
 {
     world::IObject* const body = player.getDefaultVehicle();
     if (!body || !world::objectManager)
@@ -246,11 +259,13 @@ bool covered(const Vec3& at, world::IPlayer& player)
     world::IObject* hit = 0;
     Vec3            point = { 0.0f, 0.0f, 0.0f }, normal = { 0.0f, 0.0f, 0.0f };
     int             part = 0;
-    Walls           walls(world::getRootParent(player.getVehicle() ? player.getVehicle() : body));
+    // The line begins inside of a vehicle that bursts, and that is no wall. What a round lies on is one.
+    world::IObject* const burst = source && source->getTemplate() && source->getTemplate()->getClassID() != world::CID_GenericProjectileTemplate ? world::getRootParent(source) : 0;
+    Walls           walls(world::getRootParent(player.getVehicle() ? player.getVehicle() : body), burst);
     return world::objectManager->intersectLine(hit, point, normal, part, from, way, &walls, true, false, true, true, 0);
 }
 
-float stunned(const Stun& stun, const Vec3& at, world::IPlayer& player, world::IPlayer* shooter, bool friendsHurt)
+float stunned(const Stun& stun, const Vec3& at, world::IPlayer& player, world::IObject* source, world::IPlayer* shooter, bool friendsHurt)
 {
     if (!player.getIsAlive() || !player.getDefaultVehicle() || !exposed(player))
         return 0.0f;
@@ -260,23 +275,25 @@ float stunned(const Stun& stun, const Vec3& at, world::IPlayer& player, world::I
     const float x = body.x - at.x, y = body.y - at.y, z = body.z - at.z, far = std::sqrt(x * x + y * y + z * z);
     if (far >= stun.gone)
         return 0.0f;
-    return stunShare(far, stun, covered(at, player));
+    return stunShare(far, stun, covered(at, player, source));
 }
 
 void serverBlast(const Vec3& at, float radius, world::IObject* source, world::IPlayer* shooter)
 {
     if (!world::playerManager)
         return;
-    if (const Stun* const stun = functions::on(functions::FeelStun) ? stunOf(source) : 0)
+    if (const Stun* const stun = functions::on(functions::FeelStun) && !burstsAsWreck(source) ? stunOf(source) : 0)      // as `stuns` has it
     {
         ai::IBFCollisionHandler* const bots = static_cast<ai::IBFCollisionHandler*>(ai::CommonSingletonServer::m_iBFCollisionHandler);
         for (world::IPlayer* const player : world::playerManager->getPlayers())
         {
-            const float share = player && knowsStun(*player) ? stunned(*stun, at, *player, shooter, friendlyBlasts()) : 0.0f;
+            const float share = player && knowsStun(*player) ? stunned(*stun, at, *player, source, shooter, friendlyBlasts()) : 0.0f;
             if (!(share > 0.0f))
                 continue;
             Stunned& one = s.stunned[player->getId()];
-            if (one.add(*stun, share) && player->getIsAIPlayer() && bots)
+            const bool is = one.add(*stun, share);
+            note(player->getIsAIPlayer() ? "server stuns a bot" : "server stuns", source, 0.0f, share, is ? one.left() : 0.0f);
+            if (is && player->getIsAIPlayer() && bots)
                 bots->handleStun(player->getId(), one.left());
         }
     }

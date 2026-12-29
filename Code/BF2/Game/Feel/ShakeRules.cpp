@@ -27,7 +27,7 @@ float bounded(float value) { return kMost * std::tanh(value / kMost); }
 
 const std::vector<std::string>& Blow::lines()
 {
-    static const std::vector<std::string> names = { "active", "power", "radius", "time", "axes" };
+    static const std::vector<std::string> names = { "active", "power", "radius", "time", "axes", "wreck" };
     return names;
 }
 
@@ -49,6 +49,8 @@ bool Blow::says(const std::string& line, const Words& words, std::string& compla
         std::copy(read, read + 3, axes);
         return true;
     }
+    if (line == "wreck")
+        return one(words, 0.0f, 10.0f, wreck, complaint);
     return complaint = "there is no such line", false;
 }
 
@@ -56,7 +58,8 @@ std::string Blow::script() const
 {
     std::ostringstream out;
     out << "ObjectTemplate.cameraShake.active " << (active ? 1 : 0) << "\nObjectTemplate.cameraShake.power " << power << "\nObjectTemplate.cameraShake.radius " << whole << ' ' << gone
-        << "\nObjectTemplate.cameraShake.time " << time << "\nObjectTemplate.cameraShake.axes " << axes[0] << ' ' << axes[1] << ' ' << axes[2] << '\n';
+        << "\nObjectTemplate.cameraShake.time " << time << "\nObjectTemplate.cameraShake.axes " << axes[0] << ' ' << axes[1] << ' ' << axes[2]
+        << "\nObjectTemplate.cameraShake.wreck " << wreck << '\n';
     return out.str();
 }
 

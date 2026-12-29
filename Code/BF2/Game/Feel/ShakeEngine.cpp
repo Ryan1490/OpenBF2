@@ -231,11 +231,15 @@ bool blast(const Vec3& at, world::IObject* source, world::IObject* struck, world
     const float far = own ? 0.0f : apart(at, where);
     float       from[2];
     side(at, where, from);
-    const float felt = arrives(blow->power * part(far, blow->whole, blow->gone), feels(*player), OfBlast, own), later = own ? 0.0f : blastDelay(far);
+    const bool  wreck = burstsAsWreck(source);
+    const float power = blow->burst(wreck);
+    const float felt = arrives(power * part(far, blow->whole, blow->gone), feels(*player), OfBlast, own), later = own ? 0.0f : blastDelay(far);
     s.shaker.add(degrees(felt), blow->time, blow->axes, from, later);
-    entry(own ? "struck" : "blast", source, far, blow->power, felt, later);
+    entry(own ? "struck" : wreck ? "wreck" : "blast", source, far, power, felt, later);
     return true;
 }
+
+bool answers(world::IObject& weapon) { return blowOf(&weapon) && counts(); }
 
 void fired(world::IObject& weapon, const Vec3& muzzle)
 {

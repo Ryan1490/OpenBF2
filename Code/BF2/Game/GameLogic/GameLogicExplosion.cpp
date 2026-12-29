@@ -337,7 +337,8 @@ void GameLogicExplosion::handleExplosion(const Vec3& position, float radius, int
     // [CHOSEN, not recovered] docs/camera-shake.md: what has CameraShakeComp has nothing to do with the shaking below, nor with the sound and the blur after a blast.
     // docs/stun.md: neither has what has ExplosionStunComp.
     const bool shakes = feel::blast(position, sourceProjectile, affectedObject, controlledObject, ownObject);
-    if (feel::stuns(position, sourceProjectile, player) || shakes)
+    // A cannon that is fired calls this without a source, and with its weapon when that one shakes by itself.
+    if (feel::stuns(position, sourceProjectile, player) || shakes || (!sourceProjectile && weapon && feel::answers(*weapon)))
     {
         explosionEffectManager->handleExplosionEffect(localPlayer, position, sourceProjectile);
         return;

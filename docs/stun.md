@@ -31,7 +31,8 @@ ObjectTemplate.explosionStun.time 4.5
 | `explosionStun.soundSpeed` | 55 | Per cent: how fast, and so how deep, the other sounds are |
 
 - **How long**: `time` by the square of what is left of it at his distance. Half of the way to the outer radius he is stunned for a quarter of the time, though a bomb still shakes him by half.
-- **A wall** between him and the blast takes half of it.
+- **A wall** between him and the blast takes half of it. A vehicle that bursts is none for its own blast.
+- **A vehicle** stuns once: when it bursts, and not again when its wreck does.
 - **Who**: on foot, lying there, or in a seat without a roof (`ObjectTemplate.isOpenVehicle`). A closed vehicle keeps it out.
 - **Friends**: their bombs stun only where they hurt (`sv.soldierSplashFriendlyFire`). His own always do.
 - **Several bombs**: one goes on into the next, for eight seconds in a row at the most. For five seconds after that the next one counts half.

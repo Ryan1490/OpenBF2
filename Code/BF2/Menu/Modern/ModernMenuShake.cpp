@@ -91,7 +91,8 @@ template<class Values> Sheet sheetOf(Values* values, const char* component, std:
 std::vector<Rail> railsOf(feel::Blow& a)
 {
     return { { "shaking.power", 0, 300, 5, &a.power }, { "shaking.whole", 0, 100, 1, &a.whole }, { "shaking.gone", 5, 500, 5, &a.gone }, { "shaking.time", 0.05f, 1.5f, 0.05f, &a.time },
-             { "shaking.roll", 0, 2, 0.1f, &a.axes[0] }, { "shaking.side", 0, 2, 0.1f, &a.axes[1] }, { "shaking.rise", 0, 2, 0.1f, &a.axes[2] } };
+             { "shaking.roll", 0, 2, 0.1f, &a.axes[0] }, { "shaking.side", 0, 2, 0.1f, &a.axes[1] }, { "shaking.rise", 0, 2, 0.1f, &a.axes[2] },
+             { "shaking.wreck", 0, 2, 0.05f, &a.wreck } };
 }
 std::vector<Rail> railsOf(feel::Rumble& a)
 {

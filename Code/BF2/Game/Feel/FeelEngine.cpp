@@ -184,7 +184,12 @@ bool stuns(const Vec3& at, world::IObject* source, world::IPlayer* shooter)
     world::IPlayer* const player = self();
     if (!stun || !player)
         return false;
-    const float share = stunned(*stun, at, *player, shooter, friendsHurt());
+    if (burstsAsWreck(source))              // it has stunned him when the vehicle burst; the ringing of the original stays out all the same
+    {
+        note("no stun of a wreck", source, 0.0f, 0.0f, 0.0f);
+        return true;
+    }
+    const float share = stunned(*stun, at, *player, source, shooter, friendsHurt());
     const bool  is = share > 0.0f && s.stunned.add(*stun, share);
     if (share > 0.0f)
     {

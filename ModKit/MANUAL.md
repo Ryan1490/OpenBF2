@@ -322,7 +322,7 @@ All of it: `docs/hud-extended.md` in the repository.
 
 | Component | On | Lines |
 |---|---|---|
-| `CameraShakeComp` | a weapon (when it is fired), a round or a vehicle (when it bursts) | `cameraShake.power 60`, `.radius 6 45`, `.time 0.25`, `.axes 1 1 0.6` |
+| `CameraShakeComp` | a weapon (when it is fired), a round or a vehicle (when it bursts) | `cameraShake.power 60`, `.radius 6 45`, `.time 0.25`, `.axes 1 1 0.6`; a vehicle: `.wreck 0.4`, the share of the power when its wreck bursts, too |
 | `VehicleShakeComp` | a tank that rolls, a jet that goes by | `vehicleShake.power 6`, `.radius 4 35`, `.speed 1 12`, `.frequency 10` |
 | `CameraResponseComp` | a soldier, a vehicle, a seat | `cameraResponse.threshold 40`, `.hitThreshold 15`, `.explosion 1`, `.fire 1`, `.vehicle 1` |
 
