@@ -112,6 +112,7 @@ come first. `tracer.visibleFrom` and `tracer.burn` may stand on either.
 | `tracer.width <centimetres>` | 7 | How thick what burns is. Far away it is never thinner than a point of the picture |
 | `tracer.length <seconds>` | 0.02 | As long as the way that it flies in this time. One's own is longer for a moment, back to the muzzle |
 | `tracer.halo <times> [bright]` | 13 0.8 | Its halo: how many times as wide, how bright |
+| `tracer.glow <strength> [size]` | 1 1 | Its light spills over whatever is about it in the picture, as in an eye or a lens, as long as one sees where it comes from: how strongly, how far. 0: not at all. Direct3D 11 and 12 |
 | `tracer.light <metres> [bright]` | 0 1 | How far, and how brightly, it lights what it flies past: well seen at night, hardly by day; Direct3D 12 |
 | `tracer.smoke <seconds> [covers] [metres]` | 0 0.4 0.35 | A thread of smoke behind it from the muzzle on, for shells: it hangs there so long, gets as wide as this and thins out |
 | `tracer.flicker <0 to 1>` | 0.15 | How unsteady it burns |

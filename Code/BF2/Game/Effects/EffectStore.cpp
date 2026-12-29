@@ -72,6 +72,7 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
         else if (what == "tracer.width") { tracer.said |= Tracer::Width; tracer.width = value(words, 0, 7.0f); }
         else if (what == "tracer.length") { tracer.said |= Tracer::Length; tracer.length = value(words, 0, 0.02f); }
         else if (what == "tracer.halo") { tracer.said |= Tracer::Halo; tracer.halo = value(words, 0, 13.0f); tracer.haloBright = value(words, 1, 0.8f); }
+        else if (what == "tracer.glow") { tracer.said |= Tracer::Glow; tracer.glow = value(words, 0, 1.0f); tracer.glowSize = value(words, 1, 1.0f); }
         else if (what == "tracer.light") { tracer.said |= Tracer::Light; tracer.light = value(words, 0, 0.0f); tracer.lightBright = value(words, 1, 1.0f); }
         else if (what == "tracer.flicker") { tracer.said |= Tracer::Flicker; tracer.flicker = value(words, 0, 0.15f); }
         else if (what == "tracer.smoke") { tracer.said |= Tracer::Smoke; tracer.smoke = value(words, 0, 0.0f); tracer.smokeCovers = value(words, 1, 0.4f); tracer.smokeWide = value(words, 2, 0.35f); }
@@ -363,6 +364,7 @@ void Tracer::addFrom(const Tracer& other)
     if (more & Width) width = other.width;
     if (more & Length) length = other.length;
     if (more & Halo) { halo = other.halo; haloBright = other.haloBright; }
+    if (more & Glow) { glow = other.glow; glowSize = other.glowSize; }
     if (more & Light) { light = other.light; lightBright = other.lightBright; }
     if (more & Flicker) flicker = other.flicker;
     if (more & Smoke) { smoke = other.smoke; smokeCovers = other.smokeCovers; smokeWide = other.smokeWide; }

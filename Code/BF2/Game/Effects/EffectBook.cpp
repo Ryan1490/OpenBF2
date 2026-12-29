@@ -247,6 +247,7 @@ const Row kOurs[] = {
     { "look", "tracer.width", Round | ItsTracer, "centimetres:number(0.1,200)", "7", "cm", "of a tracer with tracer.color: how thick what burns is. Far away it is never thinner than a point of the picture" },
     { "look", "tracer.length", Round | ItsTracer, "seconds:number(0.001,0.5)", "0.02", "s", "of a tracer with tracer.color: it is as long as the way that it flies in this time" },
     { "look", "tracer.halo", Round | ItsTracer, "times:number(1,60) [bright:number(0,4)]", "13 0.8", "", "of a tracer with tracer.color: how many times as wide as what burns, and how bright" },
+    { "look", "tracer.glow", Round | ItsTracer, "strength:number(0,6) [size:number(0.2,4)]", "1 1", "", "of a tracer with tracer.color: its light spills over whatever is about it in the picture, as in an eye or a lens; how strongly, how far. Direct3D 11 and 12" },
     { "look", "tracer.light", Round | ItsTracer, "metres:number(0,40) [bright:number(0,20)]", "0 1", "m", "#of a tracer with tracer.color: it lights what it flies past, as far as this and as brightly: at night, and hardly by day. With openbf2.lamps.many" },
     { "look", "tracer.smoke", Round | ItsTracer, "seconds:number(0,10) [covers:number(0,1)] [metres:number(0.02,3)]", "0 0.4 0.35", "s", "of a tracer with tracer.color: a thread of smoke behind it, all the way from the muzzle, that hangs there so long, gets wide and thins out" },
     { "look", "tracer.flicker", Round | ItsTracer, "part:number(0,1)", "0.15", "", "of a tracer with tracer.color: how unsteady it burns" },

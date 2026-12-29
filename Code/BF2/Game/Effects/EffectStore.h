@@ -46,7 +46,7 @@ struct Dust                                                                     
 };
 struct Tracer                                                                   // the lines tracer. of a round, or of the tracerTemplate that rounds name
 {
-    enum { Effect = 1, From = 2, Burn = 4, Ricochet = 8, Color = 16, Width = 32, Length = 64, Halo = 128, Light = 256, Flicker = 512, Glance = 1024, Smoke = 2048 };
+    enum { Effect = 1, From = 2, Burn = 4, Ricochet = 8, Color = 16, Width = 32, Length = 64, Halo = 128, Light = 256, Flicker = 512, Glance = 1024, Smoke = 2048, Glow = 4096 };
     unsigned    said = 0;                                                       // which of them the mod has
     std::string effect;
     float       visibleFrom = 0.0f, burns = 0.0f;                               // metres, seconds; 0: from the muzzle, to the end
@@ -55,6 +55,7 @@ struct Tracer                                                                   
     float       colour[3] = { 1.0f, 0.55f, 0.2f }, bright = 1.0f;               // tracer.color: it is a line of light
     float       width = 7.0f, length = 0.02f;                                   // centimetres, seconds of its way
     float       halo = 13.0f, haloBright = 0.8f;                                 // times as wide
+    float       glow = 1.0f, glowSize = 1.0f;
     float       light = 0.0f, lightBright = 1.0f, flicker = 0.15f;              // `light`: metres
     float       smoke = 0.0f, smokeCovers = 0.4f, smokeWide = 0.35f;           // seconds, share, metres in the end
     float       glances = 0.0f, glanceAngle = 20.0f, glanceSpeed = 0.4f, glanceLasts = 0.9f;

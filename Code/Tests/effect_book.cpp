@@ -184,6 +184,8 @@ int main(int count, char** given)
     takes("tracer.color", "1/0.5/0.2", true);
     takes("tracer.color", "red", false);
     takes("tracer.length", "3", false);
+    takes("tracer.glow", "1.5 2", true);
+    takes("tracer.glow", "9", false);
     takes("tracer.light", "4 2.5", true);
     takes("tracer.light", "4 30", false);
     takes("tracer.smoke", "1.5 0.2 0.4", true);

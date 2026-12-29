@@ -33,7 +33,7 @@ scenedepth::Screen g_screen("shaders/openbf2_tracers");
 TracersAsk         g_ask;
 void*              g_corners = 0;       // the vertex declaration
 
-struct Corner { float tail[4], head[4], light[4], at[4]; };             // TracerIn of openbf2_tracers.fx
+struct Corner { float tail[4], head[4], light[4], at[4], glow[4]; };            // TracerIn of openbf2_tracers.fx
 
 const float kNear = 0.08f;              // metres deep: what is nearer to the eye than that is left out
 
@@ -47,14 +47,15 @@ bool ready()
             { 0, 0, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
             { 0, 16, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 },
             { 0, 32, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 1 },
-            { 0, 48, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 2 }, D3DDECL_END() };
+            { 0, 48, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 2 },
+            { 0, 64, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 3 }, D3DDECL_END() };
         g_corners = vertexDeclarationCreate(corner);
     }
     return g_corners != 0;
 }
 
 // Into the space of the eye. False: all of it is behind, or beside the picture.
-bool seen(const float* last, const float* first, float core, float halo, const scenedepth::Frame& frame, float (&tail)[4], float (&head)[4])
+bool seen(const float* last, const float* first, float core, float halo, float spills, const scenedepth::Frame& frame, float (&tail)[4], float (&head)[4])
 {
     const float* const c = frame.camera;
     const float* const ends[2] = { last, first };
@@ -75,13 +76,29 @@ bool seen(const float* last, const float* first, float core, float halo, const s
     }
     for (int k = 0; k < 2; ++k)                         // beyond one edge with both ends
     {
-        const float edge = k ? frame.up : frame.across, wide = 1.5f * halo + 0.02f * std::fabs(tail[2]);
+        const float edge = k ? frame.up : frame.across, wide = 1.5f * halo + std::max(0.02f, spills) * std::fabs(tail[2]);
         if ((tail[k] - wide > edge * tail[2] && head[k] - wide > edge * head[2]) || (-tail[k] - wide > edge * tail[2] && -head[k] - wide > edge * head[2]))
             return false;
     }
     tail[3] = core;
     head[3] = halo;
     return true;
+}
+
+// How far its glow is seen about it, metres one metre away: openbf2_tracers.fx, Spills. More for a thick one that is near.
+float spillsOf(const TracerView& view, const scenedepth::Frame& frame)
+{
+    const float full = std::max(view.colour[0], std::max(view.colour[1], view.colour[2]));
+    float       nearest = 1.0e9f;
+    for (int end = 0; end < 2; ++end)
+    {
+        const float* const at = end ? view.head : view.tail;
+        const float x = at[0] - frame.camera[12], y = at[1] - frame.camera[13], z = at[2] - frame.camera[14];
+        nearest = std::min(nearest, std::sqrt(x * x + y * y + z * z));
+    }
+    const float high = 2.0f * frame.up, slim = std::pow(std::min(std::max(view.core / (std::max(nearest, 0.01f) * high * 0.0011f), 0.02f), 1.6f), 0.8f);
+    const float shines = 400.0f * view.glow * full * slim, wide = 0.0675f * view.glowSize;
+    return high * std::min(std::max(wide * std::log(std::max(0.128f * shines, 1.0f)), 0.34f * wide * std::log(std::max(0.21f * shines, 1.0f))), 0.4f);
 }
 
 } // anonymous namespace
@@ -112,22 +129,25 @@ void draw()
     {
         const TracerSmoke& one = g_ask.smokes[i];
         float tail[4], head[4];
-        if (!seen(one.old, one.young, one.thin, one.wide, frame, tail, head))
+        if (!seen(one.old, one.young, one.thin, one.wide, 0.0f, frame, tail, head))
             continue;
         const Vec3 middle = { 0.5f * (one.old[0] + one.young[0]), 0.5f * (one.old[1] + one.young[1]), 0.5f * (one.old[2] + one.young[2]) };
         const float clear = geom::weatherfx::throughMist(middle) * smokevolumes::through(middle);
         for (const float (&at)[2] : kAt)
         {
-            const Corner corner = { { tail[0], tail[1], tail[2], tail[3] }, { head[0], head[1], head[2], head[3] }, { one.ages[0], one.ages[1], one.covers * clear, 0.0f }, { at[0], at[1], 0.0f, 0.0f } };
+            const Corner corner = { { tail[0], tail[1], tail[2], tail[3] }, { head[0], head[1], head[2], head[3] }, { one.ages[0], one.ages[1], one.covers * clear, 0.0f }, { at[0], at[1], 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f } };
             corners.push_back(corner);
         }
     }
     const std::size_t threads = corners.size();
+    const bool reads = scenedepth::readNow(frame);
     for (int i = 0; i < g_ask.count; ++i)
     {
         const TracerView& view = g_ask.views[i];
         float tail[4], head[4];
-        if (!seen(view.tail, view.head, view.core, view.halo, frame, tail, head))
+        // Only where one can look what stands before it: elsewhere the ground would cut the glow in half.
+        const float spills = reads && view.glow > 0.0f ? spillsOf(view, frame) : 0.0f;
+        if (!seen(view.tail, view.head, view.core, view.halo, spills, frame, tail, head))
             continue;
         const Vec3  first = { view.tail[0], view.tail[1], view.tail[2] }, last = { view.head[0], view.head[1], view.head[2] };
         const float through[2] = { geom::weatherfx::throughMist(first) * smokevolumes::through(first), geom::weatherfx::throughMist(last) * smokevolumes::through(last) };
@@ -137,20 +157,20 @@ void draw()
         {
             const float clear = through[at[0] > 0.0f ? 1 : 0];
             const Corner one = { { tail[0], tail[1], tail[2], tail[3] }, { head[0], head[1], head[2], head[3] },
-                                 { view.colour[0] * clear, view.colour[1] * clear, view.colour[2] * clear, view.haloBright }, { at[0], at[1], view.left, view.widest } };
+                                 { view.colour[0] * clear, view.colour[1] * clear, view.colour[2] * clear, view.haloBright }, { at[0], at[1], view.left, view.widest },
+                                 { spills > 0.0f ? view.glow : 0.0f, std::max(view.glowSize, 0.1f), spills, 0.0f } };
             corners.push_back(one);
         }
     }
     if (corners.empty())
         return;
-    const bool reads = scenedepth::readNow(frame);
     const float* const projection = rendererGetRenderView()->getProjectionMatrixPtr()->m;
     const float width = static_cast<float>(frame.picture.Width), height = static_cast<float>(frame.picture.Height);
     g_screen.give("fogColor", raShaderConstantsAt(0xBC));
     g_screen.give("fogRange", raShaderConstantsAt(0xA8));
     g_screen.give4("TracerView", 1.0f / frame.across, 1.0f / frame.up, 1.0f / width, 1.0f / height);
     g_screen.give4("TracerDepth", frame.zero, frame.metres, projection[10], projection[14]);
-    g_screen.give4("TracerPixel", 2.0f * frame.up / height, 0.0f, 0.0f, 0.0f);
+    g_screen.give4("TracerPixel", 2.0f * frame.up / height, 0.0f, 2.0f * frame.up, 0.0f);
     if (reads) g_screen.raw()->SetTexture("SceneDepth", frame.depth);
     if (geom::g_LightManager)
     {

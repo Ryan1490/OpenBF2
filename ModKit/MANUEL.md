@@ -164,7 +164,7 @@ Fumée, feu, étincelles et poussière acceptent de nouvelles lignes, sur les m�
 
 - **Un traceur** peut emporter n'importe quel effet : `ObjectTemplate.tracer.effect e_mon_traceur` sur le projectile. `tracer.visibleFrom 30` ne le montre qu'à 30 m du canon, `tracer.burn 2.5` l'éteint après 2,5 s, `tracer.ricochet 0.3 e_ricochet` le fait rebondir trois fois sur dix quand il touche à plat.
 - **Un traceur lumineux** : `ObjectTemplate.activeSafe Particle p_tracer_y`, puis `ObjectTemplate.tracer.color 1/0.62/0.22` : toutes les balles qui portent ce traceur deviennent un trait de lumière, du canon
-  jusqu'à l'impact, et le tireur voit les siennes. `tracer.width 6` en centimètres, `tracer.halo 13 0.8`, `tracer.light 4` éclaire le sol au passage (Direct3D 12),
+  jusqu'à l'impact, et le tireur voit les siennes. `tracer.width 6` en centimètres, `tracer.halo 13 0.8`, `tracer.glow 1 1` (sa lumière déborde dans l'image ; force, taille), `tracer.smoke 1.8 0.5 0.6` (filet de fumée d'un obus), `tracer.light 4` éclaire le sol au passage (Direct3D 12),
   `tracer.glance 0.35 22 0.45 1` le fait ricocher. Pour essayer sans arme : `openbf2.effects.tracer p_tracer_y <x/y/z> <x/y/z> 800 0.3`.
 - **Un canon chaud fume** : `openbf2.effects.barrel e_ma_fumee 25 8` dans `openbf2.con`, après 25 tirs de suite et jusqu'à 8 secondes de repos, pour toutes les armes. Pour une seule : `ObjectTemplate.fx.play hot e_ma_fumee` sur elle.
 - **Un effet à la place d'un autre, partout** : `openbf2.effects.replace e_ancien e_nouveau` dans `openbf2.con`. Aucune arme ni aucun véhicule à modifier, et le son de l'ancien reste. Avec `meshes` à la fin, ses débris restent aussi.

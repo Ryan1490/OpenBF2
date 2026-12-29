@@ -164,7 +164,7 @@ Smoke, fire, sparks and dust take new lines, on the same templates as those of 2
 
 - **A tracer** can take any effect along: `ObjectTemplate.tracer.effect e_my_tracer` on the round. `tracer.visibleFrom 30` shows it from 30 m off the muzzle, `tracer.burn 2.5` puts it out after 2.5 s, `tracer.ricochet 0.3 e_ricochet` lets three out of ten glance off where they strike flat.
 - **A tracer that shines**: `ObjectTemplate.activeSafe Particle p_tracer_y`, then `ObjectTemplate.tracer.color 1/0.62/0.22`: every round that names this tracer draws a line of light, from the muzzle
-  to where it strikes, and whoever fires sees his own. `tracer.width 6` in centimetres, `tracer.halo 13 0.8`, `tracer.light 4` lights the ground that it flies past (Direct3D 12),
+  to where it strikes, and whoever fires sees his own. `tracer.width 6` in centimetres, `tracer.halo 13 0.8`, `tracer.glow 1 1` (its light spills over in the picture; strength, size), `tracer.smoke 1.8 0.5 0.6` (the thread of smoke of a shell), `tracer.light 4` lights the ground that it flies past (Direct3D 12),
   `tracer.glance 0.35 22 0.45 1` lets it glance off. Try them without a weapon: `openbf2.effects.tracer p_tracer_y <x/y/z> <x/y/z> 800 0.3`.
 - **A hot barrel smokes**: `openbf2.effects.barrel e_my_smoke 25 8` in `openbf2.con`, after 25 shots in a row and until it has cooled for 8 seconds, for all weapons. For one alone: `ObjectTemplate.fx.play hot e_my_smoke` on it.
 - **One effect for another, everywhere**: `openbf2.effects.replace e_old e_new` in `openbf2.con`. No weapon and no vehicle has to be changed, and the sound of the old one stays. With `meshes` at the end its flying parts stay, too.

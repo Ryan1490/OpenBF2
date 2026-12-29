@@ -9,7 +9,7 @@
 
 float4 TracerView : TracerView;         // 1 / the tangents of half the field of view; the size of a pixel of the picture
 float4 TracerDepth : TracerDepth;       // the two numbers that turn the depth buffer into metres; the two that turn metres into its values
-float4 TracerPixel : TracerPixel;       // metres that a pixel is wide, one metre away
+float4 TracerPixel : TracerPixel;       // metres that a pixel is wide, one metre away; z: that the picture is high there
 float4 TracerDay : TracerDay;           // what smoke gets of the sun and the sky
 
 texture SceneDepth : SceneDepth;
@@ -25,6 +25,7 @@ struct TracerIn
 	float4 head : TEXCOORD0;            // w: the same of its halo
 	float4 light : TEXCOORD1;           // how much of it comes through mist and smoke is in it; w: how bright the halo is
 	float4 corner : TEXCOORD2;          // -1 at the tail, 1 at the head; -1 and 1 at its sides; how much of its light is left at the tail; how thick it may look, metres one metre away
+	float4 glow : TEXCOORD3;            // of what spills over its edges: how strong, how large; how far it is seen, metres one metre away
 };
 struct TracerOut
 {
@@ -33,14 +34,14 @@ struct TracerOut
 	float4 tail : TEXCOORD1;
 	float4 head : TEXCOORD2;
 	float4 light : TEXCOORD3;
-	float2 left : TEXCOORD4;            // y: how thick it may look
+	float4 left : TEXCOORD4;            // y: how thick it may look; z, w: how strong its glow is, how large
 };
 
 TracerOut TracerCorner(TracerIn input)
 {
 	TracerOut output;
 	float2 from = input.tail.xy / input.tail.z, to = input.head.xy / input.head.z, along = to - from;
-	float whole = length(along), least = TRACER_LEAST * TracerPixel.x, wide = TRACER_WIDE * input.head.w;
+	float whole = length(along), least = max(TRACER_LEAST * TracerPixel.x, input.glow.z), wide = TRACER_WIDE * input.head.w;
 	float2 reach = float2(max(wide / input.tail.z, least), max(wide / input.head.z, least));
 	float largest = max(reach.x, reach.y);
 	along = whole > 0.00001 ? along / whole : float2(1.0, 0.0);
@@ -53,12 +54,19 @@ TracerOut TracerCorner(TracerIn input)
 	output.tail = input.tail;
 	output.head = input.head;
 	output.light = input.light;
-	output.left = input.corner.zw;
+	output.left = float4(input.corner.zw, input.glow.xy);
 	return output;
 }
 
-// Its light on the way to the eye through that point; of what burns (x), of the halo (y). `there`: metres deep; `metres`: along the ray.
-float2 Burns(TracerOut input, out float there, out float metres)
+// Of the line, where the ray through that point comes nearest: the place, metres along the ray and from it to the ray, how thick it is there, how much of its light; metres from its head to the ray.
+struct TracerNear
+{
+	float3 at;
+	float metres, away, thick, more, off;
+};
+
+// Its light on the way to the eye through that point; of what burns (x), of the halo (y).
+float2 Burns(TracerOut input, out TracerNear near_)
 {
 	float3 ray = float3(input.at.xy, 1.0), along = input.head.xyz - input.tail.xyz;
 	float whole = dot(along, along), each = dot(ray, ray), both = dot(ray, along);
@@ -66,9 +74,8 @@ float2 Burns(TracerOut input, out float there, out float metres)
 	// 0 at the tail, 1 at the head, which counts when the line goes the way of the ray
 	float s = saturate((both * dot(ray, input.tail.xyz) - each * dot(along, input.tail.xyz) + least) / max(turned, least + 0.0000001));
 	float3 at = input.tail.xyz + along * s;
-	there = at.z;
+	float there = at.z;
 	float3 beside = at - ray * (dot(ray, at) / each);
-	metres = length(at);
 	float away = length(beside), pixel = TracerPixel.x * max(there, 0.01);
 	// Thinner than a point of the picture it stays as thick as one, and gets darker instead: no part of it comes and goes.
 	float thick = input.tail.w * lerp(0.4, 1.0, s), wide = max(thick, 0.8 * pixel), reach = max(TRACER_WIDE * input.head.w, TRACER_LEAST * pixel);
@@ -84,6 +91,12 @@ float2 Burns(TracerOut input, out float there, out float metres)
 	float3 off = input.head.xyz - ray * (dot(ray, input.head.xyz) / each);
 	float ball = saturate(1.0 - 2.2 * length(off) / max(TRACER_WIDE * input.head.w, TRACER_LEAST * TracerPixel.x * max(input.head.z, 0.01)));
 	halo += 0.55 * (1.0 + 1.2 * along_) * ball * ball * ball;
+	near_.at = at;
+	near_.metres = length(at);
+	near_.away = away;
+	near_.thick = thick;
+	near_.more = more;
+	near_.off = length(off);
 	return float2(exp(-away * away / (wide * wide)) * lerp(0.45, 1.0, saturate(thick / wide)) * more, halo * lerp(0.4, 1.0, saturate(thick / wide)));
 }
 
@@ -97,15 +110,46 @@ float4 Shone(TracerOut input, float2 burns, float metres)
 	return float4((hot * burns.x * 2.4 + input.light.rgb * input.light.w * burns.y) * clear, covers * clear);
 }
 
+float SceneAt(float2 uv)
+{
+	return TracerDepth.y / (ProjectedDepth(tex2Dlod(TracerDepthMap, float4(uv, 0.0, 0.0)).r, TracerDepth.xy) - TracerDepth.x);
+}
+
+// Whether one sees that place, 0 to 1.
+float Shows(float3 at)
+{
+	float2 uv = at.xy / max(at.z, 0.01) * TracerView.xy * float2(0.5, -0.5) + 0.5 + 0.5 * TracerView.zw;
+	return saturate((SceneAt(saturate(uv)) - at.z) / (0.1 + 0.004 * at.z) + 1.0);
+}
+
+// What spills over in an eye or a lens: three bells, each wider than the one before. `away`: in heights of the picture.
+float Spills(float away, float size)
+{
+	return dot(exp(-away / (float3(0.006, 0.017, 0.05) * size)), float3(0.55, 0.28, 0.17));
+}
+float Slim(float heights) { return pow(clamp(heights / 0.0011, 0.02, 1.6), 0.8); }
+
+// It lies over whatever stands before the tracer, too, as long as the place that it comes from is seen. In the middle of the day its colour would be lost in that of the sky: it takes some of that away.
+float4 Glow(TracerOut input, TracerNear near_)
+{
+	float here = 1.0 / (TracerPixel.z * max(near_.at.z, 0.01)), head = 1.0 / (TracerPixel.z * max(input.head.z, 0.01));
+	float shines = 0.55 * Spills(near_.away * here, input.left.w) * Slim(input.tail.w * here) * near_.more * Shows(near_.at)
+		+ 0.75 * Spills(near_.off * head, 1.35 * input.left.w) * Slim(input.tail.w * head) * Shows(input.head.xyz);
+	shines *= input.left.z;
+	float full = max(max(input.light.r, max(input.light.g, input.light.b)), 0.001);
+	return float4(0.5 * (input.light.rgb + input.light.rgb * input.light.rgb / full) * shines, saturate(0.33 * shines) * saturate(full)) * AirClarity(near_.metres);
+}
+
 float4 TracerSeen(TracerOut input) : COLOR0
 {
-	float there, metres;
-	float2 burns = Burns(input, there, metres);
-	float scene = TracerDepth.y / (ProjectedDepth(tex2Dlod(TracerDepthMap, float4(input.at.zw, 0.0, 0.0)).r, TracerDepth.xy) - TracerDepth.x);
-	float before = scene - there;
+	TracerNear near_;
+	float2 burns = Burns(input, near_);
+	float there = near_.at.z, before = SceneAt(input.at.zw) - there;
 	burns *= saturate(before / float2(0.08 + 0.004 * there, 0.7 * input.head.w + 0.05) + 1.0);
-	clip(max(burns.x, burns.y) - 0.0005);
-	return Shone(input, burns, metres);
+	float4 glow = Glow(input, near_);
+	clip(max(max(burns.x, burns.y), 0.3 * max(glow.r, max(glow.g, glow.b))) - 0.0005);
+	float4 shone = Shone(input, burns, near_.metres);
+	return float4(shone.rgb + glow.rgb, 1.0 - (1.0 - shone.a) * (1.0 - glow.a));
 }
 
 struct TracerHeld
@@ -117,10 +161,11 @@ struct TracerHeld
 TracerHeld TracerAgainst(TracerOut input)
 {
 	TracerHeld output;
-	float there, metres;
-	float2 burns = Burns(input, there, metres);
+	TracerNear near_;
+	float2 burns = Burns(input, near_);
+	float there = near_.at.z;
 	clip(max(burns.x, burns.y) - 0.0005);
-	output.color = Shone(input, burns, metres);
+	output.color = Shone(input, burns, near_.metres);
 	#if OPENBF2_DEPTH == 1
 		output.depth = SurfaceDepth(there + 1.0);
 	#else
