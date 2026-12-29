@@ -312,6 +312,7 @@
 .foe .airPill { border: 1dp #ff5048a0; color: #ffdcd9; }
 /* where the enemy blinds him: over all that the map has there, and only he himself is seen in it */
 .cardAir.hole { z-index: 5; pointer-events: auto; }
+.cardAir.atonce { animation: none; }
 .jamTold { position: absolute; left: 50%; top: 50%; width: 260dp; margin: -23dp 0 0 -130dp; text-align: center; font-effect: outline( 2dp #090b13 ); }
 .jamSign { font-size: 17dp; line-height: 24dp; font-weight: bold; letter-spacing: 1dp; color: #ffffff; }
 .jamTime { font-size: 14dp; line-height: 20dp; color: #ff9a94; }

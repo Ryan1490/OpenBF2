@@ -127,7 +127,8 @@ the post: what that one orders lies with him in the same way. `Command.offers 0`
 
 What he asks for and is not ready yet he gets as soon as it is, when that is within `Command.promise` seconds; it is spent on nothing else until then.
 A line `ask <asset> x/y/z` asks for any of them, those of the mod included (docs/command-assets.md). Whatever becomes of it goes to him as a refusal, with
-the asset and the reason: `soon` for what he only has to wait for.
+the asset and the reason: `soon` for what he only has to wait for, `comes` for what is on its way. With a player at the post the server keeps what the game has no request for, shows it to him
+(`want <squad> <asset> x z`) and takes his no (`deny <squad> <asset>`): [What he asks for](squads.md#what-he-asks-for).
 
 Bots answer over the radio: one for all of them, the one who is meant, or the bot who leads, who also accepts the order of a player at the post the
 shipped way. "Negative" when it cannot be done, also later, when there is no way or it has come to nothing.

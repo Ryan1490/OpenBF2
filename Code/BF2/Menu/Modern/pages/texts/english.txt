@@ -880,8 +880,8 @@ ask.promised | granted, as soon as it is ready
 ask.promisedIn | granted · in #
 ask.comes | accepted · on its way
 ask.comes.scan | accepted · running
-ask.comesTo | accepted · comes to #
-ask.comesTo.artillery | accepted · fires at #
+ask.comesTo | coming to #
+ask.comesTo.artillery | firing at #
 ask.waits | asked for # ago
 ask.why.allies | allies are too near
 ask.why.base | too near to a base of the enemy

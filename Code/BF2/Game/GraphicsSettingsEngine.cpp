@@ -804,6 +804,8 @@ void frame(float seconds, bool playing, bool atMenu)
 
 std::string value(int index)
 {
+    if (index < 0)                              // settingNamed has not found it: a page or a mod may ask for one that there is not
+        return std::string();
     const State& s = state();
     const Setting& one = setting(index);
     if (one.place == ConsoleProperty)

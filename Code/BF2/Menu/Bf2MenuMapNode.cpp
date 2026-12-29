@@ -2246,7 +2246,7 @@ static void lookForLost(double time)
     std::vector<hfe::holes::Told> told;
     for (const hfe::command::ZoneState& one : hfe::command::state().zones)
         if (one.other && (hfe::command::jam::effectOf(one.effect) & hfe::command::jam::Map)) {
-            const hfe::holes::Told is = {one.id, static_cast<double>(one.x), static_cast<double>(one.z), static_cast<double>(one.radius), one.left};
+            const hfe::holes::Told is = {one.id, static_cast<double>(one.x), static_cast<double>(one.z), static_cast<double>(one.radius), one.left > 0 ? hfe::command::secondsLeft(one.left) : 0};
             told.push_back(is);
         }
     hfe::holes::look(s_lost, told, time - before);
@@ -5426,7 +5426,7 @@ void Bf2MenuMapNode::drawLostPlaces(System* system, const NodeState* state, cons
         });
         hfe::holes::ring(x, y, reach, map, [&](double left, double top, double wide, double angle) {
             const Rect there = {static_cast<float>(left - 0.5 * wide), static_cast<float>(top) - 0.7f, static_cast<float>(wide), 1.4f, 0.0f};
-            put(there, Color{1.0f, 0.31f, 0.28f, shown}, static_cast<float>(angle));
+            put(there, Color{1.0f, 0.31f, 0.28f, shown}, -static_cast<float>(angle));          // rotateQuad turns the other way round
         });
         const bool word = reach >= 38.0f && !hfe::command::mapWord().empty();
         if (word) drawWord(system, state, bounds, context, hfe::command::mapWord(), Color{1.0f, 0.95f, 0.95f, shown}, x, y - 5.0f);
