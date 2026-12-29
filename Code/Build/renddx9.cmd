@@ -309,6 +309,10 @@ set SOURCES2B=^
  "%BF2%\Geom\ParticleSystem\ParticleSystemManager.cpp" ^
  "%BF2%\Geom\ParticleSystem\CardParticles.cpp" ^
  "%BF2%\Geom\ParticleSystem\GroundColour.cpp" ^
+ "%BF2%\Geom\Lamps\Lamps.cpp" ^
+ "%BF2%\Geom\Lamps\LevelTree.cpp" ^
+ "%BF2%\Geom\Lamps\Probes.cpp" ^
+ "%BF2%\Geom\Lamps\FaceTree.cpp" ^
  "%BF2%\Geom\HemiMapManager\HemiMapManager.cpp" ^
  "%BF2%\Geom\ParticleSystem\ParticleSystemTemplate.cpp" ^
  "%BF2%\Geom\ParticleSystem\ParticleSystemTemplateType1.cpp" ^

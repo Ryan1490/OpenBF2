@@ -10,7 +10,7 @@ namespace stream {
 enum : uint8_t {
     OpBeginPass, OpEndPass, OpViewport, OpScissor, OpClear, OpPipeline, OpStencilReference, OpBlendFactor,
     OpVertexBuffer, OpIndexBuffer, OpConstants, OpTexture, OpSampler, OpDraw, OpDrawIndexed, OpUpdateBuffer,
-    OpUpdateTexture, OpCopyTexture, OpBeginQuery, OpEndQuery, OpDispatch
+    OpUpdateTexture, OpCopyTexture, OpBeginQuery, OpEndQuery, OpDispatch, OpShare, OpCopyStorage
 };
 
 // Objects are stored as indices into CommandList::objects(); -1 is "none".
@@ -31,6 +31,8 @@ struct UpdateBuffer { int32_t object; uint32_t offset, discard; };
 struct UpdateTexture { int32_t object; Region region; uint32_t rowPitch, slicePitch; };
 struct CopyTexture { int32_t destination, source; Region to, from; };
 struct Dispatch { int32_t program, writes[MaxComputeWrites], reads[MaxComputeReads]; uint32_t groups[3]; };
+struct Share { int32_t buffers[MaxSharedBuffers], textures[MaxSharedTextures]; };
+struct CopyStorage { int32_t destination, source; Region to; uint32_t offset, rowPitch; };
 
 } // namespace stream
 
@@ -72,6 +74,8 @@ struct CommandSink {
     virtual void endQuery(Query* query) = 0;
     virtual void dispatch(Compute* program, Buffer* const* writes, Texture* const* reads, const void* constants, uint32_t size, const uint32_t* groups)
     { (void)program; (void)writes; (void)reads; (void)constants; (void)size; (void)groups; }
+    virtual void share(Buffer* const* buffers, Texture* const* textures) { (void)buffers; (void)textures; }
+    virtual void copyStorage(Texture* destination, const Region& to, Buffer* source, uint32_t offset, uint32_t rowPitch) { (void)destination; (void)to; (void)source; (void)offset; (void)rowPitch; }
 };
 
 // Calls the sink once per command, and endPass for a pass the list left open. False for an unknown command.

@@ -793,6 +793,12 @@ public:
                 row.value = "0";                    // whatever was chosen with the other renderer: it does nothing here
                 row.why = "screen.renderer.needed";
             }
+            if (ofLamps(row.name) && !row.off && (graphics::rendererInUse() != "dx12" || !modHasLamps(row.name)))
+            {
+                row.off = true;
+                row.value = "0";
+                row.why = graphics::rendererInUse() != "dx12" ? "screen.renderer.needed" : "light.lamps.ofMod";
+            }
             // below the others of its heading
             auto after = rows.end();
             while (after != rows.begin() && (after - 1)->group != group)
@@ -811,6 +817,13 @@ public:
 
     // Drawn from the depth of the picture, which the game's own Direct3D 9 does not hand out.
     static bool readsDepth(const std::string& name) { return name == "shadows.contact" || name == "light.sunRays"; }
+
+    // Worked out by the graphics card with Direct3D 12 alone, and only where the mod has it: docs/lamps.md.
+    static bool ofLamps(const std::string& name) { return name == "light.lamps" || name == "light.bounce"; }
+    static bool modHasLamps(const std::string& name)
+    {
+        return dice::hfe::functions::on(name == "light.lamps" ? dice::hfe::functions::LampsMany : dice::hfe::functions::LampsBounce);
+    }
 
     // Whether that tab has the heading, and the mod does not hide the setting: contents.con.
     static bool onTab(const std::string& tab, const std::string& group, const std::string& name)

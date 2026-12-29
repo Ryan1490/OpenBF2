@@ -121,6 +121,22 @@ bool replay(const CommandList& list, CommandSink& sink)
             sink.dispatch(static_cast<Compute*>(object(a.program)), writes, reads, payload, length, a.groups);
             break;
         }
+        case OpShare: {
+            Share a;
+            read(a);
+            Buffer* buffers[MaxSharedBuffers];
+            Texture* textures[MaxSharedTextures];
+            for (uint32_t i = 0; i < MaxSharedBuffers; ++i) buffers[i] = buffer(a.buffers[i]);
+            for (uint32_t i = 0; i < MaxSharedTextures; ++i) textures[i] = texture(a.textures[i]);
+            sink.share(buffers, textures);
+            break;
+        }
+        case OpCopyStorage: {
+            CopyStorage a;
+            read(a);
+            sink.copyStorage(texture(a.destination), a.to, buffer(a.source), a.offset, a.rowPitch);
+            break;
+        }
         case OpBeginQuery:
         case OpEndQuery: {
             Bind a;

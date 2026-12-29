@@ -19,6 +19,7 @@
 #include "../Geom/XpLightManager.h"
 #include "../RendMisc/IRenderView.h"
 #include "../RendMisc/SmokeViews.h"
+#include "../Geom/Lamps/Lamps.h"
 #include "../Game/Smoke/SmokeVolume.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../../RendDX9Abi/Frontier.h"
@@ -190,38 +191,20 @@ bool ready(IDirect3DDevice9* device, const D3DSURFACE_DESC& target, bool slices)
     return !g_state.failed;
 }
 
-// The lamps, flashes and fires that count most in this smoke.
+// The lamps, flashes and fires that count most in this smoke. A flash is ten times as bright as the day: half of that is enough for something white.
 int lampsOf(const SmokeView& view, D3DXVECTOR4* places, D3DXVECTOR4* colours)
 {
     enum { Most = 8 };
-    static std::vector<world::LightSource*> lights;
-    lights.clear();
-    geom::g_LightManager->getVisibleLightsByMask(lights, 0u, 0u);
-    const float half = 0.5f * view.across * view.cell, middle[3] = { view.low[0] + half, view.low[1] + 0.5f * view.high * view.cell, view.low[2] + half };
-    float counts[Most] = {};
-    int   found = 0;
-    for (world::LightSource* const light : lights)
+    const float half = 0.5f * view.across * view.cell;
+    const Vec3  middle = { view.low[0] + half, view.low[1] + 0.5f * view.high * view.cell, view.low[2] + half };
+    geom::lamps::Shine shines[Most];
+    const int found = geom::lamps::brightest(middle, 14.0f, shines, Most);
+    for (int i = 0; i < found; ++i)
     {
-        const world::LightSourceTemplate* const made = static_cast<const world::LightSourceTemplate*>(light->getTemplate());
-        const float range = light->getAttenuationRange2();
-        if (!made || made->getLightTypeEnum() == 0 || !light->getEnabled() || range < 0.5f)     // 0: the sun
-            continue;
-        const Vec3& colour = light->getColor();
-        const Vec3& place = light->getAbsolutePosition();
-        const float x = place.x - middle[0], y = place.y - middle[1], z = place.z - middle[2], away = std::sqrt(x * x + y * y + z * z);
-        const float count = away < range + 14.0f ? (std::max)(colour.x, (std::max)(colour.y, colour.z)) * range / (range + away) : 0.0f;
-        if (!(count > 0.02f) || (found == Most && count <= counts[found - 1]))
-            continue;
-        int at = found < Most ? found++ : found - 1;
-        for (; at > 0 && counts[at - 1] < count; --at)
-        {
-            counts[at] = counts[at - 1];
-            places[at] = places[at - 1];
-            colours[at] = colours[at - 1];
-        }
-        counts[at] = count;
-        places[at] = D3DXVECTOR4(place.x, place.y, place.z, 1.0f / range);
-        colours[at] = D3DXVECTOR4(colour.x, colour.y, colour.z, 0.0f);
+        const geom::lamps::Shine& one = shines[i];
+        const float full = (std::max)(one.colour[0], (std::max)(one.colour[1], one.colour[2])), held = full > 1.0f ? (0.5f + 0.5f / full) : 1.0f;
+        places[i] = D3DXVECTOR4(one.place[0], one.place[1], one.place[2], one.place[3]);
+        colours[i] = D3DXVECTOR4(one.colour[0] * held, one.colour[1] * held, one.colour[2] * held, 0.0f);
     }
     return found;
 }

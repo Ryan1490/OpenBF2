@@ -195,12 +195,14 @@ struct Query : Object { QueryKind kind = QueryKind::Event; };
 using QueryRef = std::shared_ptr<Query>;
 struct Sampler : Object {};
 // [CHOSEN, not recovered] A program that the card runs without drawing (Direct3D 12): Device::createCompute, CommandList::dispatch. It reads one block of constants (b0) and textures (t0 to t3,
-// with s0, the nearest texel, and s1, a mean of four, both clamped), and it reads and writes buffers of createStorage (u0 and u1, as RWByteAddressBuffer or RWStructuredBuffer).
+// with s0, the nearest texel, and s1, a mean of four, both clamped), and it reads and writes buffers of createStorage (u0 to u7, as RWByteAddressBuffer or RWStructuredBuffer).
 struct Compute : Object {};
 using PipelineRef = std::shared_ptr<Pipeline>;
 using SamplerRef = std::shared_ptr<Sampler>;
 using ComputeRef = std::shared_ptr<Compute>;
-enum : uint32_t { MaxComputeWrites = 2, MaxComputeReads = 4 };
+enum : uint32_t { MaxComputeWrites = 8, MaxComputeReads = 4 };
+// What every shader of every draw may read beside its own textures (Direct3D 12, CommandList::share): buffers from t16 on, textures after them. Nothing of it is set for a draw.
+enum : uint32_t { FirstShared = 16, MaxSharedBuffers = 3, MaxSharedTextures = 3 };
 
 struct TextureDesc {
     uint32_t width = 1, height = 1, depth = 1, levels = 1;
@@ -347,6 +349,10 @@ public:
     void copyTexture(const TextureRef& destination, const Region& to, const TextureRef& source, const Region& from);
     // Runs a program in groups. Outside a pass: it ends an open one. What comes after it sees what it has written. An empty texture reads as 0.
     void dispatch(const ComputeRef& program, const BufferRef (&writes)[MaxComputeWrites], const TextureRef (&reads)[MaxComputeReads], const void* constants, uint32_t size, const uint32_t (&groups)[3]);
+    // From here on, in the lists that follow as well, until the next one. The caller keeps them alive; none is a buffer of zeros or a black texture. Outside a pass.
+    void share(const BufferRef (&buffers)[MaxSharedBuffers], const TextureRef (&textures)[MaxSharedTextures]);
+    // What a program has written becomes texels, row after row, `rowPitch` bytes apart (a multiple of 256; `offset` one of 512). Outside a pass. Not for Direct3D 11.
+    void copyStorage(const TextureRef& destination, const Region& to, const BufferRef& source, uint32_t offset, uint32_t rowPitch);
     void beginQuery(const QueryRef& query); // not for Event and Timestamp
     void endQuery(const QueryRef& query);
 

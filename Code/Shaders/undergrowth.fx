@@ -144,6 +144,9 @@ PixelOut GrassIn(Grass input, float3 ground, float3 lightmap, uniform int lamps,
 	for (int i = 0; i < lamps; i++)
 		added += LampColors[i].rgb * PointFalloff(world - LampPlaces[i].xyz, LampPlaces[i].w);
 	added = saturate(added) * lampShare;
+	#if OPENBF2_LAMPS
+		added += bf2_lamps(world, 0.0, 0.0, 1.0, 0.0, 1.0, LAMPS_OF_MAPPED);
+	#endif
 
 	// g: sun, b: sky, as in the ground's first pass.
 	float sun = lightmap.g * CloudsOver(world);

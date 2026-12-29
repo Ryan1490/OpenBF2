@@ -125,34 +125,15 @@ static bool psmOwnReady()
 static void psmOwnLamps(const Vec3& eye)
 {
     enum { Most = 8 };
-    static std::vector<world::LightSource*> lights;
-    lights.clear();
-    g_LightManager->getVisibleLightsByMask(lights, 0u, 0u);
-    float places[Most][4] = {}, colours[Most][4] = {}, counts[Most] = {};
-    int found = 0;
-    for (world::LightSource* const light : lights)
+    float places[Most][4] = {}, colours[Most][4] = {};
+    lamps::Shine shines[Most];
+    const int found = lamps::brightest(eye, -1.0f, shines, Most);
+    for (int i = 0; i < found; ++i)
     {
-        const world::LightSourceTemplate* const made = static_cast<const world::LightSourceTemplate*>(light->getTemplate());
-        const float range = light->getAttenuationRange2();
-        if (!made || made->getLightTypeEnum() == 0 || !light->getEnabled() || range < 0.5f)     // 0: the sun
-            continue;
-        const Vec3& colour = light->getColor();
-        const Vec3& place = light->getAbsolutePosition();
-        const float x = place.x - eye.x, y = place.y - eye.y, z = place.z - eye.z;
-        const float count = (std::max)(colour.x, (std::max)(colour.y, colour.z)) * range / (range + std::sqrt(x * x + y * y + z * z));
-        if (!(count > 0.02f) || (found == Most && count <= counts[found - 1]))
-            continue;
-        int at = found < Most ? found++ : found - 1;
-        for (; at > 0 && counts[at - 1] < count; --at)
-        {
-            counts[at] = counts[at - 1];
-            ::memcpy(places[at], places[at - 1], sizeof(places[at]));
-            ::memcpy(colours[at], colours[at - 1], sizeof(colours[at]));
-        }
-        counts[at] = count;
-        const float where[4] = { place.x, place.y, place.z, 1.0f / range }, shines[4] = { colour.x, colour.y, colour.z, 0.0f };
-        ::memcpy(places[at], where, sizeof(where));
-        ::memcpy(colours[at], shines, sizeof(shines));
+        const float* const c = shines[i].colour;
+        const float full = (std::max)(c[0], (std::max)(c[1], c[2])), held = full > 1.0f ? 0.35f + 0.65f / full : 1.0f;      // a flash is ten times as bright as the day
+        ::memcpy(places[i], shines[i].place, sizeof(places[i]));
+        for (int k = 0; k < 3; ++k) colours[i][k] = c[k] * held;
     }
     psmOwnRaw()->SetVectorArray("PictureLamp", reinterpret_cast<const D3DXVECTOR4*>(places), Most);
     psmOwnRaw()->SetVectorArray("PictureLampLight", reinterpret_cast<const D3DXVECTOR4*>(colours), Most);

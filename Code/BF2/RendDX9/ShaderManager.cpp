@@ -26,6 +26,7 @@
 #include "DiceEffect.h"
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/Debug.h"
+#include "../Geom/Lamps/Lamps.h"        // [CHOSEN, not recovered] docs/lamps.md
 #include "../Core/SettingsRepostitory.h"
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "../../RendDX9Abi/EngineFile.h"
@@ -513,6 +514,13 @@ void updateShaderDefines(void* shaderManager, void* base)
     pushDefine(sm, depthOfTheShaders());
     pushDefine(sm, "OPENBF2_THERMAL");
     pushDefine(sm, modShaderRules().thermal ? "1" : "0");
+    if (const unsigned int many = geom::lamps::shadersKnow())       // docs/lamps.md. Nothing without them: the shaders that are compiled already stay as they are
+    {
+        char number[16];
+        std::snprintf(number, sizeof(number), "%u", many);
+        pushDefine(sm, "OPENBF2_LAMPS");
+        pushDefine(sm, number);
+    }
     const engineshader::Looks looks = modLooks();
     for (std::size_t i = 0; i < looks.size(); ++i)
     {

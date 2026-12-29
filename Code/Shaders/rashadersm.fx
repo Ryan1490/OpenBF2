@@ -172,6 +172,9 @@ PixelOut SurfacePixel(Surface input)
 		#else
 			float3 around = Lights[0].color.w;
 		#endif
+		#if OPENBF2_LAMPS
+			around = bf2_lampsRound(position, normal, view, around, DiffuseSampler).rgb;
+		#endif
 		if (WeatherData[8].w > 0.0)
 			around += Lightning(normal) * OpenSky(position);
 		around *= 1.0 + 0.4 * Grazing(smooth, view);    // the sky along the outline
@@ -185,6 +188,9 @@ PixelOut SurfacePixel(Surface input)
 		color += Lights[0].specularColor.rgb * sun * (Highlight(normal, normalLength, light, view, SpecularPower) * gloss);
 		if (mirrored > 0.0)
 			color += SkyOnWater(normal, view, mirrored);
+		#if OPENBF2_LAMPS
+			color += bf2_lamps(position, normal, view, paint.rgb, gloss, SpecularPower, LAMPS_OF_MOVERS);
+		#endif
 		#if OPENBF2_THERMAL
 			if (ThermalSight())
 			{

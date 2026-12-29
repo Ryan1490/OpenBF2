@@ -51,6 +51,7 @@
 #include "SceneDepth.h"                       // [CHOSEN, not recovered] docs/contact-shadows.md, docs/sun-rays.md
 #include "Ra/ShaderPreparation.h"             // [CHOSEN, not recovered] docs/loading.md
 #include "../Geom/SunShadows.h"               // [CHOSEN, not recovered] docs/sun-shadows.md
+#include "../Geom/Lamps/Lamps.h"              // [CHOSEN, not recovered] docs/lamps.md
 #include "../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../Geom/Terrain.h"
 #include "../Geom/SkyDome.h"                 // the draw pass's RenderPathListener call
@@ -2274,6 +2275,7 @@ void Renderer::update(double time)
     if (geom::g_LightManager)
     {
         geom::g_LightManager->update(time);
+        geom::lamps::frame(timeF);                               // [CHOSEN, not recovered] docs/lamps.md
     }
     else
         noteOnce(2u, "LightManager::update");

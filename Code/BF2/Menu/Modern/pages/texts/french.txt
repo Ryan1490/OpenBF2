@@ -143,6 +143,13 @@ video.lights=3 | 200 m
 shadows.contact | Ombre de contact | Assombrit le pied des objets et des soldats, là où ils touchent le sol.
 shadows.contact=0 | Non
 shadows.contact=1 | Oui
+light.lamps | Lampes en nombre | Chaque lampe, éclair ou incendie éclaire ce qui l'entoure, et les murs arrêtent la lumière.
+light.lamps=0 | Non
+light.lamps=1 | Oui
+light.bounce | Lumière qui rebondit | Les murs et le sol renvoient la lumière qu'ils reçoivent, avec leur couleur.
+light.bounce=0 | Non
+light.bounce=1 | Oui
+light.lamps.ofMod | Ce mod ne l'a pas : openbf2.con
 video.shadows | Ombres calculées | Non : aucune ombre calculée, ni celles de 2005, ni les complètes.
 video.shadows=0 | Non
 video.shadows=3 | Oui

@@ -63,6 +63,9 @@ const Setting kSettings[] =
     { "video.effects",          "light",    VideoRecord,     "effects",                          "1 2 3",                             "3 1 2 3 3",                          NextLevel,  1, 2, 0, false },
     { "image.fineColors",       "light",    ConsoleProperty, "openbf2.image.fineColors",         "0 1",                               "0 0 0 0 1",                          AtOnce,     0, 1, 3, false },
     { "light.sunRays",          "light",    ConsoleProperty, "openbf2.sunRays.enabled",          "0 1",                               "-",                                  AtOnce,     0, 1, 0, false },
+    // Direct3D 12 and a mod that has them (docs/lamps.md)
+    { "light.lamps",            "light",    ConsoleProperty, "openbf2.lamps.enabled",            "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 2, 1, false },
+    { "light.bounce",           "light",    ConsoleProperty, "openbf2.lamps.round",              "0 1",                               "1 0 0 1 1",                          AtOnce,     0, 2, 1, false },
 
     { "weather.clouds",         "weather",  ConsoleProperty, "openbf2.weatherLook.clouds",       "0 1 2 3",                           "2 0 1 2 3",                          AtOnce,     0, 2, 1, false },
     { "weather.cloudShade",     "weather",  ConsoleProperty, "openbf2.weatherLook.cloudShade",   "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 1, 0, false },

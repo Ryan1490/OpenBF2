@@ -242,6 +242,17 @@ GroundLit LitBy(float4 light)
 	return lit;
 }
 
+// The lamps come here and not into the buffer, which ends at white.
+GroundLit LitAt(float4 light, float3 position, float3 normal)
+{
+	GroundLit lit = LitBy(light);
+	#if OPENBF2_LAMPS
+		lit.sky = bf2_lampsRound(position, normal, normalize(CameraPos.xyz - position), lit.sky, ColorSampler).rgb;
+		lit.sky += bf2_lamps(position, normal, 0.0, 1.0, 0.0, 1.0, LAMPS_OF_MAPPED);
+	#endif
+	return lit;
+}
+
 // The ground with the water and the snow on it. Each pass adds its `share` of the same answer; `grain` is what its own texture shows
 // here, 1 in the middle. `covered`: by the snow.
 float3 GroundIn(float3 paint, GroundLit lit, float3 position, float3 normal, float3 bent, DropPlace place, float grain, float share,
@@ -329,7 +340,7 @@ PixelOut FarPassPixel(FarVertex input)
 	float grain = FarGrain(Facing(normalize(input.normal)), input.top, input.sides, amount.rb);
 	float3 normal = normalize(input.normal);
 	float covered;
-	float3 color = GroundIn(GroundColor(input.uv.xy) * (grain * 2.0), LitBy(GroundLight(input.light)), input.position.xyz, normal, normal,
+	float3 color = GroundIn(GroundColor(input.uv.xy) * (grain * 2.0), LitAt(GroundLight(input.light), input.position.xyz, normal), input.position.xyz, normal, normal,
 	                        PlaceDrops(input.position.xyz), grain, 1.0, false, covered);
 	color = lerp(color, TerrainWaterColor.rgb, UnderWater(input.position.y));
 	output.color = float4(ThroughAir(color, AirDepth(input.position.xyz - CameraPos.xyz, input.position.w), input.position.xyz), 1.0);
@@ -391,7 +402,7 @@ PixelOut NearPass(NearVertex input, uniform bool steep, uniform bool mirror)
 	float3 bent = BentBy(seen * 0.012, input.position.xyz, normal);
 	// (With the mirror there is no sampler left for what is seen of the snow from near.)
 	float covered;
-	float3 color = GroundIn(GroundColor(input.uv.xy) * detail * 2.0, LitBy(GroundLight(input.light)), input.position.xyz, normal, bent,
+	float3 color = GroundIn(GroundColor(input.uv.xy) * detail * 2.0, LitAt(GroundLight(input.light), input.position.xyz, bent), input.position.xyz, normal, bent,
 	                        PlaceDrops(input.position.xyz), seen, share, !mirror, covered);
 	float3 fromEye = input.position.xyz - CameraPos.xyz;
 	if (mirror)

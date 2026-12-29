@@ -169,6 +169,21 @@ void CommandList::dispatch(const ComputeRef& program, const BufferRef (&writes)[
     put(OpDispatch, d, constants, size);
 }
 
+void CommandList::share(const BufferRef (&buffers)[MaxSharedBuffers], const TextureRef (&textures)[MaxSharedTextures])
+{
+    endPass();
+    Share s = {};
+    for (uint32_t i = 0; i < MaxSharedBuffers; ++i) s.buffers[i] = keep(buffers[i]);
+    for (uint32_t i = 0; i < MaxSharedTextures; ++i) s.textures[i] = keep(textures[i]);
+    put(OpShare, s);
+}
+
+void CommandList::copyStorage(const TextureRef& destination, const Region& to, const BufferRef& source, uint32_t offset, uint32_t rowPitch)
+{
+    endPass();
+    put(OpCopyStorage, CopyStorage{ keep(destination), keep(source), to, offset, rowPitch });
+}
+
 void CommandList::beginQuery(const QueryRef& query) { put(OpBeginQuery, Bind{ keep(query) }); }
 void CommandList::endQuery(const QueryRef& query) { put(OpEndQuery, Bind{ keep(query) }); }
 

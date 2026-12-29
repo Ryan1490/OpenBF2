@@ -7,6 +7,7 @@
 #include "ContactShadows.h"
 #include "SmokeVolumes.h"
 #include "SunRays.h"
+#include "../Geom/Lamps/Lamps.h"
 
 #include "RendDX9Base.h"
 #include "ShaderParameter.h"
@@ -233,6 +234,7 @@ void releaseDeviceObjects()
     g_state.failed = false;
     contactshadows::releaseDeviceObjects();
     smokevolumes::releaseDeviceObjects();
+    geom::lamps::releaseDeviceObjects();
     sunrays::releaseDeviceObjects();
 }
 

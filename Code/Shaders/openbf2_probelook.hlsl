@@ -1,0 +1,97 @@
+// OpenBF2 engine shaders: what the probes about the player say of the light at a place. docs/lamps.md
+//
+// Three grids about the camera, each probe with two small pictures of all ways (an octahedron laid flat, a border of one texel round it): what light comes from there and how much of the
+// sky, and how far one sees. A probe behind a wall counts for nothing, for it does not see as far as this place is away (after RTXGI, Majercik and others 2019). Whoever includes this says how
+// its maps are read: PROBE_LIGHT(uv), PROBE_FAR(uv), and has the grids in PROBE_GRID(n): the first probe in whole steps, and metres of a step. A shader of a surface hands the sampler on that it
+// has for its paint: PROBE_TAKES and PROBE_GIVES.
+
+#if !defined(PROBE_TAKES)
+	#define PROBE_TAKES
+	#define PROBE_GIVES
+#endif
+
+#define PROBE_ACROSS 24
+#define PROBE_HIGH 12
+#define PROBE_GRIDS 3
+#define PROBE_LIGHT_SIDE 8          // texels of one picture with its border
+#define PROBE_FAR_SIDE 16
+
+float2 ProbeFold(float3 way)
+{
+	way /= abs(way.x) + abs(way.y) + abs(way.z);
+	return way.y >= 0.0 ? way.xz : (1.0 - abs(way.zx)) * (way.xz >= 0.0 ? 1.0 : -1.0);
+}
+
+float3 ProbeUnfold(float2 flat)
+{
+	float3 way = float3(flat.x, 1.0 - abs(flat.x) - abs(flat.y), flat.y);
+	if (way.y < 0.0)
+		way.xz = (1.0 - abs(way.zx)) * (way.xz >= 0.0 ? 1.0 : -1.0);
+	return normalize(way);
+}
+
+int3 ProbeWrap(int3 cell)
+{
+	float3 size = float3(PROBE_ACROSS, PROBE_HIGH, PROBE_ACROSS), at = (float3)cell;
+	return (int3)(at - size * floor((at + 0.5) / size) + 0.25);
+}
+
+// Where a probe has its picture: floors side by side, rows of the ground downwards, one grid below the other.
+float2 ProbeUv(int3 slot, int grid, float2 flat, float side)
+{
+	float2 corner = float2(slot.y * PROBE_ACROSS + slot.x, grid * PROBE_ACROSS + slot.z);
+	return (corner * side + 0.5 * side + flat * (0.5 * side - 1.0)) / (float2(PROBE_ACROSS * PROBE_HIGH, PROBE_ACROSS * PROBE_GRIDS) * side);
+}
+
+// rgb: the light that comes back from what is lit, a: how much of the sky, of 1 for a roof under the open sky.
+float4 ProbesOfGrid(float3 place, float3 shifted, float3 normal, int grid, float4 where PROBE_TAKES)
+{
+	float3 at = shifted / where.w - where.xyz;
+	int3 first = (int3)floor(at);
+	float3 part = at - first;
+	float4 sum = 0.0;
+	float all = 0.0;
+	[loop] for (int i = 0; i < 8; ++i)
+	{
+		int3 off = int3(i & 1, (i >> 1) & 1, i >> 2);
+		int3 cell = first + off + (int3)where.xyz, slot = ProbeWrap(cell);
+		float3 share = lerp(1.0 - part, part, (float3)off), probe = cell * where.w;
+		float weight = max(share.x * share.y * share.z, 0.02);
+		float faces = dot(normalize(probe - place + normal * (0.3 * where.w)), normal) * 0.5 + 0.5;       // one that lies in the ground itself would turn over beside itself
+		weight *= faces * faces + 0.1;
+		float3 from = shifted - probe;
+		float away = length(from);
+		float2 far = PROBE_FAR(ProbeUv(slot, grid, ProbeFold(from / max(away, 0.001)), PROBE_FAR_SIDE)).xy;
+		float spread = abs(far.x * far.x - far.y) + 0.0004, beyond = away - far.x;
+		if (beyond > 0.0)
+		{
+			float seen = spread / (spread + beyond * beyond);
+			weight *= max(seen * seen * seen, 0.0002);
+		}
+		sum += weight * PROBE_LIGHT(ProbeUv(slot, grid, ProbeFold(normal), PROBE_LIGHT_SIDE));
+		all += weight;
+	}
+	return sum / max(all, 0.000001);
+}
+
+// `view`: from the place to the eye, one long.
+float4 ProbesSay(float3 place, float3 normal, float3 view PROBE_TAKES)
+{
+	float4 sum = 0.0;
+	float left = 1.0;
+	[loop] for (int grid = 0; grid < PROBE_GRIDS && left > 0.004; ++grid)
+	{
+		float4 where = PROBE_GRID(grid);
+		float3 shifted = place + (normal * 0.7 + view * 0.3) * (0.22 * where.w);
+		float3 at = shifted / where.w - where.xyz, last = float3(PROBE_ACROSS, PROBE_HIGH, PROBE_ACROSS) - 1.0;
+		float3 edge = min(at - 1.0, last - 1.0 - at);
+		float part = saturate(min(edge.x, min(edge.y, edge.z)) * 0.5) * left;
+		[branch] if (part > 0.004)
+		{
+			sum += part * ProbesOfGrid(place, shifted, normal, grid, where PROBE_GIVES);
+			left -= part;
+		}
+	}
+	sum.a += left;                      // far away nobody knows of a wall
+	return sum;
+}

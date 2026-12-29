@@ -79,7 +79,8 @@ bool stands(IObject* object)
     return !node || !node->getIsMobile();
 }
 
-void facesOf(const Region& region, IObject* object, std::map<unsigned int, bool>& known, std::vector<Vec3>& corners)
+// Without a region: all of them. `materials`: of each, if anybody wants to know.
+void facesOf(const Region* region, IObject* object, std::map<unsigned int, bool>& known, std::vector<Vec3>& corners, std::vector<unsigned int>* materials)
 {
     ICollisionMesh* const mesh = static_cast<ICollisionMesh*>(Layout::collisionMesh(object));
     if (!mesh || (Layout::flags(object) & 1u) || !object->hasCollisionLod(0))
@@ -106,8 +107,18 @@ void facesOf(const Region& region, IObject* object, std::map<unsigned int, bool>
         if (static_cast<unsigned int>(face.v0) >= size || static_cast<unsigned int>(face.v1) >= size || static_cast<unsigned int>(face.v2) >= size)
             continue;
         const unsigned short own = face.material;
-        if (stops(!source || !source->m_materialIndex ? own : own < source->m_materialCount ? source->m_materialIndex[own] : 0, known))
-            add(region, placed[face.v0], placed[face.v1], placed[face.v2], corners);
+        const unsigned int   material = !source || !source->m_materialIndex ? own : own < source->m_materialCount ? source->m_materialIndex[own] : 0;
+        if (!stops(material, known))
+            continue;
+        if (region)
+        {
+            add(*region, placed[face.v0], placed[face.v1], placed[face.v2], corners);
+            continue;
+        }
+        corners.push_back(placed[face.v0]);
+        corners.push_back(placed[face.v1]);
+        corners.push_back(placed[face.v2]);
+        if (materials) materials->push_back(material);
     }
 }
 
@@ -145,7 +156,25 @@ void groundOf(const Region& region, const Vec3& middle, std::vector<Vec3>& corne
     }
 }
 
+// Every part of it that stands still.
+void partsOf(const Region* region, IObject* object, std::map<unsigned int, bool>& known, std::vector<Vec3>& corners, std::vector<unsigned int>* materials)
+{
+    for (IResponsePhysics* part = static_cast<IResponsePhysics*>(Layout::responsePhysics(object)); part; part = part->getNextToCheck())
+    {
+        const unsigned int kind = part->getClassID();
+        if (part->getObject() && (kind == CID_ResponsePhysics || kind == CID_StaticResponsePhysics))
+            facesOf(region, part->getObject(), known, corners, materials);
+    }
+}
+
 } // namespace
+
+bool standsStill(IObject* object) { return object && stands(object); }
+
+void facesOfObject(IObject* object, std::map<unsigned int, bool>& known, std::vector<Vec3>& corners, std::vector<unsigned int>& materials)
+{
+    partsOf(0, object, known, corners, &materials);
+}
 
 bool wallsAbout(const Vec3& middle, std::vector<Vec3>& corners, float metres)
 {
@@ -160,12 +189,7 @@ bool wallsAbout(const Vec3& middle, std::vector<Vec3>& corners, float metres)
     std::map<unsigned int, bool> known;
     for (IObject* const object : objects)
         if (object && stands(object))
-            for (IResponsePhysics* part = static_cast<IResponsePhysics*>(Layout::responsePhysics(object)); part; part = part->getNextToCheck())
-            {
-                const unsigned int kind = part->getClassID();
-                if (part->getObject() && (kind == CID_ResponsePhysics || kind == CID_StaticResponsePhysics))
-                    facesOf(region, part->getObject(), known, corners);
-            }
+            partsOf(&region, object, known, corners, 0);
     return corners.size() > ground;
 }
 

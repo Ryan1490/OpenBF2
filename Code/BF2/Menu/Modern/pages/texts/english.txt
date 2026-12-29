@@ -143,6 +143,13 @@ video.lights=3 | 200 m
 shadows.contact | Contact shadow | Darkens the foot of things and soldiers, where they touch the ground.
 shadows.contact=0 | No
 shadows.contact=1 | Yes
+light.lamps | Many lamps | Every lamp, flash and fire lights what is about it, and walls hold the light back.
+light.lamps=0 | No
+light.lamps=1 | Yes
+light.bounce | Light that comes back | Walls and ground throw back the light that they get, in their colour.
+light.bounce=0 | No
+light.bounce=1 | Yes
+light.lamps.ofMod | This mod does not have it: openbf2.con
 video.shadows | Computed shadows | No: no computed shadow, neither those of 2005 nor the complete ones.
 video.shadows=0 | No
 video.shadows=3 | Yes

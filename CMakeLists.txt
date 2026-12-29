@@ -2086,6 +2086,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/DecalSystem/DecalShadowManager.cpp
             Geom/DecalSystem/DecalObject.cpp Geom/DecalSystem/DecalTemplate.cpp
             Geom/DecalSystem/DecalRenderer.cpp Geom/ParticleSystem/ParticleSystemManager.cpp Geom/ParticleSystem/CardParticles.cpp Geom/ParticleSystem/GroundColour.cpp
+            Geom/Lamps/Lamps.cpp Geom/Lamps/LevelTree.cpp Geom/Lamps/Probes.cpp Geom/Lamps/FaceTree.cpp
             Geom/HemiMapManager/HemiMapManager.cpp Geom/ParticleSystem/ParticleSystemTemplate.cpp
             Geom/ParticleSystem/ParticleSystemTemplateType1.cpp
             Geom/ParticleSystem/MeshParticleMesh/MeshParticleMeshTemplate.cpp

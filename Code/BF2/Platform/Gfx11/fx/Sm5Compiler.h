@@ -25,6 +25,9 @@ void setShaderCache(const std::string& folder);
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
                 bf2fx::Bytes& bytecode, std::string& error, bool toRead = false, bool strict = false);
 
+// CardPrograms.h, setSharedText: text that goes before the one of a shader that calls `name`.
+void setSharedText(const std::string& name, const std::string& text);
+
 // Constant buffer bytes of a shader this backend reflected, from the runtime's register values.
 // Shader::uniforms holds one entry per variable: kind = FX type (1 bool, 2 int, 3 float), index = byte offset in
 // the buffer, count = bytes, constant = first register in Registers::f.

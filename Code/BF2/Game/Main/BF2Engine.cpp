@@ -57,6 +57,7 @@
 #include "../Functions/FunctionEngine.h"
 #include "../Functions/ModFolder.h"
 #include "../Functions/ModLog.h"
+#include "../Lamps/LampsEngine.h"
 #include "../Weather/WeatherEngine.h"
 #include "../GameServer/ServerSettings.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -2243,6 +2244,7 @@ bool BF2Engine::initEngine()
     modInfo->init();                            // ModInfo vptr+0x10 = _ZN4dice3hfe7ModInfo4initEv
                                                 // A failed renderer initialization skips console/client setup and proceeds to
                                                 // network initialization. Preserve this behavior for renderer-free dedicated startup.
+    lamps::listen();                            // [CHOSEN, not recovered] docs/lamps.md: the renderer asks when it makes its shaders
     if (bf2EngineSetup->initRenderer())
     {
         if (!isDedicated())

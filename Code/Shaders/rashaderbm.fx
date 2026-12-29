@@ -221,6 +221,9 @@ PixelOut SurfacePixel(Surface input)
 		#else
 			float3 around = Lights[0].color.w;
 		#endif
+		#if OPENBF2_LAMPS
+			around = bf2_lampsRound(position, normal, view, around, DiffuseSampler).rgb;
+		#endif
 		if (WeatherData[8].w > 0.0)
 			around += Lightning(normal) * OpenSky(position);
 		#if HAS_REFLECTION
@@ -234,6 +237,11 @@ PixelOut SurfacePixel(Surface input)
 		#endif
 		if (film > 0.0)
 			color += SkyOnWater(normal, view, film);
+		#if OPENBF2_LAMPS && SHINES
+			color += bf2_lamps(position, normal, view, paint.rgb, gloss, SpecularPower, LAMPS_OF_MOVERS);
+		#elif OPENBF2_LAMPS
+			color += bf2_lamps(position, normal, view, paint.rgb, 0.0, 1.0, LAMPS_OF_MOVERS);
+		#endif
 		#if HAS_GI
 			float4 occlusion = tex2D(GISampler, input.uv);
 			#if OPENBF2_THERMAL
