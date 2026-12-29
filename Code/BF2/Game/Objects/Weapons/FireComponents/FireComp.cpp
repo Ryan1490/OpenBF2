@@ -1,6 +1,7 @@
 // Shared firing component and template behavior.
 
 #include "../../FireCompTemplate.h"
+#include "../../Fx/EffectBundle.h"
 #include "../../../../Platform/X87Compat.h"
 #include "../../TickConversion.h"
 #include "FireComp.h"
@@ -1127,6 +1128,9 @@ bool FireComp::launchProjectile(int index)
 
     if (m_allowEffects)
     {
+#if !DEDICATED
+        const WithShot shot;                               // [CHOSEN, not recovered] docs/retail-fixes.md
+#endif
         for (IObject* child = firearm()->getChild(); child; child = child->getSibling())
             child->handleMessage(static_cast<TemplateMessage>(0), player, false);
     }

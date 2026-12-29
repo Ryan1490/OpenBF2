@@ -715,6 +715,7 @@ void EffectBundle::startEffects()
             (*i)->setFovOverride(fovOverride && firstPerson);
             (*i)->reserved03(firstPerson);
 #if !DEDICATED
+            if (WithShot::now()) (*i)->goesWithShot();
             if (fxtrace::armed())
                 ++startedInstances;
 #endif

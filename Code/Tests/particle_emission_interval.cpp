@@ -53,6 +53,19 @@ int main()
     for (const float now : { 5.0f, 600.0f, ten, 100.0f * ten })
         check(turns(psmEmissionInterval(1000.0, now + step), now, now + step) <= 40, "one that has run for days ends");
 
+    // With a shot: the first one at once, the others as far apart, and as many of them.
+    using dice::hfe::geom::psmLastParticle;
+    using dice::hfe::geom::kWithShot;
+    for (const float every : { 0.0227f, 0.05f, 0.0008f })
+        for (const float picture : { 0.0f, 0.01f, 0.03f })
+        {
+            const float last = psmLastParticle(kWithShot, 0.0f, every);
+            check(turns(every, last, picture) == 1 + turns(every, 0.0f, picture), "the first one goes with the shot");
+            check(psmLastParticle(last < 0.0f ? every + last : last, picture, every) == (last < 0.0f ? every + last : last), "and only the first one");
+        }
+    check(psmLastParticle(0.0f, 0.0f, 0.05f) == 0.0f && psmLastParticle(0.7f, 0.8f, 0.05f) == 0.7f, "whatever else begins does so as it did");
+    check(turns(1.0f, psmLastParticle(kWithShot, 0.0f, 1.0f), 0.5f) == 0 && turns(1.0f, psmLastParticle(kWithShot, 0.0f, 1.0f), 0.91f) == 1, "a slow one is a tenth of a second earlier");
+
     std::printf(s_failed ? "particle emission interval: %d check(s) failed\n" : "particle emission interval: all checks passed\n", s_failed);
     return s_failed ? 1 : 0;
 }

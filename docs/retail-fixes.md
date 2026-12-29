@@ -82,6 +82,17 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Retail clients:** See it as before.
 - **Source:** `BF2FrameInterpolator::comesFrom`, `FireComp::setupProjectile`, `GenericProjectile::isSeenFrom`
 
+### The flash comes after its shot
+
+- **Retail:** An emitter waits one interval before its first particle. The flame of a 25 mm gun, 44 particles a second, comes 23 ms after the
+  shot, its glow 45 ms, its smoke 50 ms. As the round was not drawn before its first step ended (above), nobody saw that the flame was late. A round
+  that is seen to leave the barrel is on its way for 10 to 20 m before there is any fire at the muzzle.
+- **OpenBF2:** What starts on a weapon when it fires has its first particle with the shot, and the others as far apart as before: the same number of
+  them. One that waits longer than a tenth of a second is only so much earlier. `emitDelay` counts as it did.
+- **Applies to:** Client; all platforms. What is drawn only.
+- **Retail clients:** See it as before.
+- **Source:** `EffectBundle::startEffects`, `WithShot`, `Code/BF2/Geom/ParticleSystem/EmissionInterval.h`, `Code/Tests/particle_emission_interval.cpp`
+
 ### Whoever shoots does not see his own tracers
 
 - **Retail:** The round of a weapon in the hands of a soldier starts between his eyes and flies along his view, and so does its tracer. The mesh
