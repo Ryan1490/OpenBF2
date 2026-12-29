@@ -22,6 +22,8 @@ Two views, and a button for each: *My squad* and *All squads*. Whoever has no sq
   that of other squads.
 - **While the player is dead** the game is seen through [the camera](cameras.md) of whoever is chosen, under the rules of `openbf2.kits.squadView`. Where a commander's cameras need a
   dish that does not stand, *His eyes* is grey and the page says why.
+  From one mate to the next the picture of before is kept and fades out over the new one. In that one picture the view stays as it was, with its own tilt and width: the vehicle of
+  the next mate has no say in it yet.
 - **While he lives the map** has the middle of the page, as large as that of a commander: all of his side in blue, his squad in green with its numbers, the enemies that have been seen in red
   ([which ones](commander.md#the-enemies-on-it)), what falls out of the sky, and where the squad has been sent: a chip with the order, green from its leader and orange from the commander, and a line to it.
   In the list of all squads each has the colour of its men on the map.
