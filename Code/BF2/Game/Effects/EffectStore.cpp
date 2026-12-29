@@ -74,7 +74,7 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
         else if (what == "tracer.halo") { tracer.said |= Tracer::Halo; tracer.halo = value(words, 0, 13.0f); tracer.haloBright = value(words, 1, 0.8f); }
         else if (what == "tracer.light") { tracer.said |= Tracer::Light; tracer.light = value(words, 0, 0.0f); }
         else if (what == "tracer.flicker") { tracer.said |= Tracer::Flicker; tracer.flicker = value(words, 0, 0.15f); }
-        else if (what == "tracer.smoke") { tracer.said |= Tracer::Smoke; tracer.smoke = value(words, 0, 0.0f); tracer.smokeCovers = value(words, 1, 0.22f); tracer.smokeWide = value(words, 2, 0.35f); }
+        else if (what == "tracer.smoke") { tracer.said |= Tracer::Smoke; tracer.smoke = value(words, 0, 0.0f); tracer.smokeCovers = value(words, 1, 0.4f); tracer.smokeWide = value(words, 2, 0.35f); }
         else if (what == "tracer.glance")
         {
             tracer.said |= Tracer::Glance;

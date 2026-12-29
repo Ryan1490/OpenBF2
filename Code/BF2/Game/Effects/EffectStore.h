@@ -56,7 +56,7 @@ struct Tracer                                                                   
     float       width = 7.0f, length = 0.02f;                                   // centimetres, seconds of its way
     float       halo = 13.0f, haloBright = 0.8f;                                 // times as wide
     float       light = 0.0f, flicker = 0.15f;                                  // metres that it lights
-    float       smoke = 0.0f, smokeCovers = 0.22f, smokeWide = 0.35f;           // seconds, share, metres in the end
+    float       smoke = 0.0f, smokeCovers = 0.4f, smokeWide = 0.35f;           // seconds, share, metres in the end
     float       glances = 0.0f, glanceAngle = 20.0f, glanceSpeed = 0.4f, glanceLasts = 0.9f;
 
     bool shines() const { return (said & Color) != 0; }
