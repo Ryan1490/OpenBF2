@@ -31,6 +31,7 @@ int kitFor(Bot* bot, int kit);
 bool marksOne(BotMain* bot, Information* own, float pressure, bool rests, bool threatened);
 int snipersRifle(Bot* bot);                 // his weapon for it, -1 when he is none: from the hip he fires it at arm's length only
 bool aimLook(Bot* bot, Vec3& direction);    // through the scope, at him
+std::string aimSays(Bot* bot);              // for the statistics: how he holds it
 bool scanLook(Bot* bot, Vec3& direction);   // from his nest, at the ways to what he watches
 int aimPosture(Bot* bot);                   // a Posture from which he has him in a clear line
 int rifleToHold(Bot* bot);                  // -1: it is in his hands

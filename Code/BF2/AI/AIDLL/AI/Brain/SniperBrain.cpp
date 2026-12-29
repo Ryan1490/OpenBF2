@@ -3,7 +3,9 @@
 #include "SniperBrain.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <map>
+#include <string>
 
 #include "BrainLog.h"
 #include "BrainSettings.h"
@@ -68,6 +70,7 @@ struct Mind
     Vec3 picksFrom = {0.0f, 0.0f, 0.0f};
 
     // ---- his nest
+    bool post = false;                      // a lookout above a flag of ours, not a nest that looks at one
     bool has = false, there = false, near = false;          // `near`: his leader wants him about there, not 60 metres off
     Vec3 nest = {0.0f, 0.0f, 0.0f}, middle = {0.0f, 0.0f, 0.0f};
     bool walks = true;
@@ -130,6 +133,15 @@ Mind* mindOf(Bot* bot)
     return it == minds.end() || it->second.soldier != bot->getCurrentEquipment() ? 0 : &it->second;
 }
 
+// Nobody of his side goes there for a while.
+void spoils(const Mind& mind, Bot* bot, double seconds)
+{
+    if (mind.near || mind.post)
+        spoilLookout(mind.nest, seconds);
+    else
+        spoilNest(mind.nest, bot->getSide(), seconds);
+}
+
 Mind& freshMind(Bot* bot)
 {
     Mind& mind = minds[bot->getBotId()];
@@ -138,7 +150,7 @@ Mind& freshMind(Bot* bot)
         const unsigned int draws = mind.draws;
         const double slot = mind.slot;
         if (mind.has && mind.there && now() - mind.askedAt < 5.0)
-            spoilNest(mind.nest, bot->getSide(), 90.0);     // he was killed in it: they know the place
+            spoils(mind, bot, 90.0);     // he was killed in it: they know the place
         mind = Mind();
         mind.soldier = bot->getCurrentEquipment();
         mind.draws = draws;
@@ -230,6 +242,7 @@ void takeNest(BotMain* bot, Mind& mind, const Vec3& at, const Vec3& middle, bool
     mind.there = mind.trapped = mind.reported = false;
     mind.roped = ropeMisses(bot);
     mind.near = near;
+    mind.post = false;
     mind.nest = at;
     mind.middle = middle;
     mind.since = time;
@@ -313,6 +326,9 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
     const int us = bot->getSide() == 2 ? 1 : 0;
     std::vector<Vec3> grounds;
     std::vector<float> worths;
+    const Lookout* tower = 0;
+    float towers = 0.0f;
+    Vec3 under = asked;
     for (std::size_t i = 0; i <= all.size(); ++i)
     {
         GroundFacts facts;
@@ -327,6 +343,15 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
             facts.enemies += !known[k].fell && flat(known[k].place, place) < 60.0f ? 1 : 0;
         grounds.push_back(place);
         worths.push_back(groundWorth(facts));
+        float his = 0.0f;
+        const Lookout* const roof = facts.ours && flat(at, place) < 160.0f ? lookoutFor(bot, own, place, his) : 0;
+        his *= roof ? towerWorth(roof->facts.high) * worths.back() : 0.0f;
+        if (his > towers && FootNavigator(own).reaches(at, roof->at))
+        {
+            towers = his;
+            tower = roof;
+            under = place;
+        }
     }
     NestWish wish;
     wish.leaves = mind.left;
@@ -369,6 +394,21 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
         score = his;
         nest = one;
         middle = place;
+    }
+    if (tower && towers > score && towers >= 0.09f && keepLookout(bot, tower->at, 4.0))
+    {
+        const Lookout post = *tower;
+        mind.picks.clear();
+        mind.walks = true;
+        mind.high = post.facts.high;
+        mind.count = 0;
+        for (unsigned int turn = 0; turn < 5 && mind.count < kNestViews; ++turn)
+            mind.count += lookFrom(post.at, 0.0f, turn * 2u, mind.views[mind.count]) ? 1 : 0;
+        takeNest(bot, mind, post.at, under, false, time);
+        mind.post = true;
+        say(LogBot, "bot %u: sniper: takes a roof above a flag of ours at %.0f/%.0f/%.0f, %.0f m up, %.0f m from it, %.0f m to go (worth %.2f, the best nest %.2f)", bot->getBotId(),
+            mind.nest.x, mind.nest.y, mind.nest.z, mind.high, flat(mind.nest, under), metresTo(at, mind.nest), towers, score);
+        return true;
     }
     // The search takes some seconds for each of them. A good one he takes at once.
     if (waits && score < 0.45f && time - mind.lookSince < 15.0)
@@ -500,7 +540,7 @@ bool nestGoesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& pla
 {
     const Tuning& t = tuning();
     const Vec3 at = standsAt(own);
-    if (!(mind.near ? keepLookout(bot, mind.nest, 4.0) : keepNest(bot, mind.nest, 4.0)))
+    if (!(mind.near || mind.post ? keepLookout(bot, mind.nest, 4.0) : keepNest(bot, mind.nest, 4.0)))
     {
         leave(bot, mind, "another has it", time, 1.0);
         return false;
@@ -529,7 +569,7 @@ bool nestGoesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& pla
             const bool misses = ropeMisses(bot) - mind.roped > 2;
             if (misses || !ropeUpTo(bot, plan, mind.nest))
             {
-                spoilNest(mind.nest, bot->getSide(), 180.0);
+                spoils(mind, bot, 180.0);
                 leave(bot, mind, misses ? "his hook does not hold" : "no place to throw his hook from", time, 1.0);
                 return false;
             }
@@ -537,7 +577,7 @@ bool nestGoesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& pla
         }
         else if (time - mind.since > (mind.walks ? 45.0 : 95.0) + mind.way / 1.6f)
         {
-            spoilNest(mind.nest, bot->getSide(), 120.0);
+            spoils(mind, bot, 120.0);
             leave(bot, mind, "does not get there", time, 2.0);
             return false;
         }
@@ -573,7 +613,7 @@ bool nestGoesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& pla
         leave(bot, mind, "enough shots from one place", time, 0.0);
     else if (end == NestFound)
     {
-        spoilNest(mind.nest, bot->getSide(), 60.0);
+        spoils(mind, bot, 60.0);
         const bool slides = tuning().Sniper_rope > 0.0f && mind.high > 4.0f && leavesByLine(bot, plan.route.empty() ? mind.middle : plan.route.front());
         leave(bot, mind, slides ? "they have found him, off by a line" : "they have found him", time, slides ? 6.0 : 0.0);
     }
@@ -767,7 +807,7 @@ bool nestReport(BotMain* bot, int task, ReportState state, const char* why)
     Mind* const mind = mindOf(bot);
     if (mind && mind->has && mind->task.id == task && (state == ReportFailed || state == ReportRefused) && !mind->there)
     {
-        if (mind->near)
+        if (mind->near || mind->post)
             spoilLookout(mind->nest, 120.0);
         else
             spoilNest(mind->nest, bot->getSide(), 120.0);
@@ -1022,6 +1062,19 @@ Off offOf(const float* m, const Vec3& aim)
 
 } // namespace
 
+std::string aimSays(Bot* bot)
+{
+    const Mind* const mind = mindOf(bot);
+    Information* const own = selfOf(bot);
+    if (!mind || !own || mind->mark == kNobody)
+        return std::string();
+    const Off off = offOf(cameraOf(bot), mind->point);
+    char text[160];
+    std::snprintf(text, sizeof(text), ", %.0f m away, %.2f/%.2f degrees off him, turns %.3f/%.3f of what he asks%s%s", mind->away, off.yaw * 180.0f / kPi, off.pitch * 180.0f / kPi,
+                  mind->yaw.rate, mind->pitch.rate, mind->turnedUp ? ", scope up" : "", mind->clear ? "" : ", not clear");
+    return text;
+}
+
 bool aimLook(Bot* bot, Vec3& direction)
 {
     Mind* const mind = mindOf(bot);
@@ -1045,7 +1098,7 @@ bool aimLook(Bot* bot, Vec3& direction)
     if (mind->turnedAt < 0.0 || up != mind->turnedUp)
     {
         mind->yaw.begin(up ? 0.10f : 0.20f);                // measured with the rifles of the original game
-        mind->pitch.begin(up ? 0.03f : 0.15f);
+        mind->pitch.begin(up ? 0.08f : 0.15f);              // too much rather than too little: he comes to it slowly, and not past it
     }
     if (step == 0.0f)
         mind->yaw.has = mind->pitch.has = false;

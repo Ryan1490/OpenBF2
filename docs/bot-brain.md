@@ -362,6 +362,8 @@ twenty metres above everybody.
   and to two or more in the open who stand close together, 20 metres away at least (one is enough with `grenade.onlyHidden 0`).
 - **Measured** (300 s matches of AIX, the flights as `BF2_TRACE_GRENADES` tells them): before, 18 of 64 hand grenades went off in the air without having touched
   anything, up to 21 metres up. Now none of 20, and all 20 within 5 metres of the place, 1.7 in the middle.
+- **Smoke to get forward** (`smokesForward`): his squad is under fire, what it is after more than 18 m away, and the one who shoots 25 to 120 m: a bit more than half way to him. The rule of the original system asked for a goal more than 30 m
+  away, and no bound is that long.
 - `AutoController.log`, at every throw: `throw: bot 12 ushgr_m67, 0.70 of its speed, flat, for x/y/z, ends at x/y/z, up 1 m, 3 touches, 0.6 m beside, 2 flights`.
 
 ### At arm's length
@@ -385,7 +387,8 @@ lasts, nine seconds from the last shell:
 - whoever is within `Dive.clear` metres (75) of its middle runs out of it as fast as he can, stunned by the blast or not, also if he has only just come into the game there. Nothing makes him lie down or duck again on the way: with that he did
   not get anywhere. The first shell within 20 m knocks him down for half a second;
 - into a house, if one is nearer than the edge: a roof, and walls on five sides of eight. A lean-to is none;
-- whoever is outside does not go in: he waits if the next 45 metres of his way lead there. In a house he stays.
+- whoever is outside does not go in: he waits if the next 45 metres of his way lead there. In a house he stays;
+- its edge is not one line (`barrageReach`): who runs goes on ten metres past it, and who got out has fourteen metres to spare for 20 s. With one line for both he went to and fro on it, for his squad's order led back in.
 
 Measured (scripts/banc/artillerie.py of the workshop, a salvo every 32 s on the biggest group, those within 40 m as the shells arrive): 28 of 46 killed by them before, 21 of 64 since (bf2, two matches each); with the shells of AIX 27 of 54 without the rule (`Dive.barrage 0`), 13 of 49 with it.
 
@@ -429,10 +432,40 @@ that way was tried and is worse than it sounds: what they do not sense they do n
 
 `BotBrain.log`: `bot 12: fires at mine_at_projectile, 13 m away, 400 left of it`, `leaves ... alone`. A track on a map tells him nothing of where a beacon is.
 
+### No to and fro
+
+What makes a bot turn round again and again is one threshold for both ways. So: heavier fire sends him down than keeps him there (`ducksFrom`), and a few steps before the cover that he runs to he does not go down any more (`ducksOnWay`);
+a place behind him costs sixteen metres instead of nine; an order that comes in the first 2.5 s of his way waits until he is there, unless somebody shoots at him (`goesOnFirst`).
+
+Stunned, he looks to both sides of where he looked when it came (`gropes`). It used to be both sides of where he looks now: each step added to the last one, and he turned round and round.
+
+A stop at a cover (`pauseAt`) is a glance when it is quiet, and one to two seconds more when they shoot at him or are within 90 metres: out again at once, one in four had left a cover 1.2 s after he had come to it.
+
+### How he turns
+
+A bot used to look where he meant to at once: 32 degrees in one frame, past it, and back in three. And while he sprinted the original turned his body to the next stretch of his way by up to 40 degrees a frame.
+
+- his head and his body gather speed and slow down (`Turn`): `Eyes.seconds` (0.22) until he looks there, half of it when startled, under fire or shooting; 0: at once, as before. Whoever aims through a scope or fights at arm's length does it as told;
+- running he looks where he goes. Looking aside took him out of his sprint every time;
+- off his way by 22 degrees and more he jogs along it, whatever he faces, until he has come round (`BAPAMergeSoldierInputs`);
+- somebody right behind him he looks for over one shoulder, not over both in turn (`turnedTo`).
+
+Karkand with 64, 240 s: 642 times a gun went to and fro six times in a second, 121 since; 1.6 turns back a minute for each man, 1.2 since.
+
+### Not over the edge
+
+Where the mesh has no way for him, or not yet, he goes straight on for a moment (`WalkAsTold`). From a wall or a cliff that was straight down: five of eight falls in a match of Dragon Valley. Now he looks 1.2 and 2.4 metres ahead first (`isDrop`): where the ground goes down
+by more than 40 degrees he goes along the edge, or waits for a way, six seconds at most. `BotStats.log`: `fell: team 2 bot 47, 12.2 m down from ..., go to place travel, by straight on, no way known`.
+
+### On his belly
+
+Where only lying hides him from them and they shoot at him, he crawls the last metres to cover, up to 13 (`crawlsOn`), and keeps to it until it is quiet; further he runs. Pinned down there for two seconds he looks for a place where he can kneel
+and crawls to it, instead of waiting for them to come round. Behind something low under heavy fire he crawls the last 8 metres, too. Never before a tank.
+
 ### Armour
 
 A vehicle with a gun that rifles do nothing to, and that has him in a clear line, makes him run out of it; he never
-lies down before it. A launcher is fired from cover, from more than 45 m, or when the gun points elsewhere. A charge is for a vehicle
+lies down before it. On his way somewhere only one that aims at him or is within 45 m makes him turn round (`mindsTank`). A launcher is fired from cover, from more than 45 m, or when the gun points elsewhere. A charge is for a vehicle
 within `Armour.charge` metres that looks away; `BBFire` leaves the charge out of its choice of target otherwise.
 
 ### Vehicles

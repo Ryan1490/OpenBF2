@@ -7,6 +7,7 @@
 #include "BrainLog.h"
 #include "BrainSettings.h"
 #include "BrainWorld.h"
+#include "LookoutRules.h"
 #include "RopeBrain.h"
 #include "../AIBot/BotMain.h"
 #include "../AIKnowledge/Information.h"
@@ -22,8 +23,8 @@ namespace brain {
 namespace {
 
 const float kStep = 8.0f;
-const float kRises[] = {0.4f, 3.5f, 6.5f, 10.0f, 14.0f, 19.0f};     // above the ground there: the first is a hill
-const int kLevelCount = sizeof(kRises) / sizeof(kRises[0]);
+const float kHill = 0.4f;                   // the first level: the ground there
+const int kLevelCount = 1 + kRiseCount;
 const std::size_t kKept = 36, kByRope = 20, kMost = 1500;            // of those one walks to, and of those that want a hook
 
 struct Mark { Vec3 at; float weight; };
@@ -257,7 +258,7 @@ void searchNests(Information* own)
         ++asked;
         Vec3 on = {one.ground.x + x, 0.0f, one.ground.z + z};
         const float ground = terrain()->getTerrainAltitude(on.x, on.z);
-        on.y = ground + kRises[level];
+        on.y = ground + (level == 0 ? kHill : kRises[level - 1]);
         bool walks = false;
         if (!MeshNavigator::floorAt(one.ground, on, 3.5f, 1.8f, 1.8f, walks) || isWet(on, 0.2f))
             continue;

@@ -168,6 +168,8 @@ std::sin
         // [CHOSEN, not recovered] docs/navmesh.md: the engine takes him onto a ladder when he looks up.
         if (bot->getBotNavigation()->takesLadder())
             dir.y = 0.35f;
+        else if (sprint && pose != SPSwimming)
+            brain::turnsInto(bot, dir);     // [CHOSEN, not recovered] docs/bot-brain.md: not all at once
         const Mat4& camera = *static_cast<const Mat4*>(bot->getPlayer()->getCameraTransformation());
         mouseControlLookAtDirection(bot, dir, camera, pitchError, m_lastPitchError, yawError, m_lastYawError, 0.0f,
                                     controlInfo, input, 0.0f, 0.0f, 0.0f);
@@ -226,11 +228,13 @@ std::sin
         Vec2 forward = {t.m[8], t.m[10]}, right = {t.m[0], t.m[2]};
         bapinline::normalize(forward);
         bapinline::normalize(right);
-        const bool turns = std::fabs(yawError) >= 0.6981317f;
-        input->setInput(io::PIYaw, turns ? signedSqrtClamped(right.x * move.x + right.y * move.y) : 0.0f);
+        // Off his way by 22 degrees and more he jogs along it, whatever he faces, until he has come round.
+        const float aside = right.x * move.x + right.y * move.y, along = forward.x * move.x + forward.y * move.y;
+        const bool turns = std::fabs(std::atan2(aside, along)) >= 0.38f;
+        input->setInput(io::PIYaw, turns ? signedSqrtClamped(aside) : 0.0f);
         if (turns) {
             input->setInput(io::PISprint, 0.0f);
-            input->setInput(io::PIThrottle, signedSqrtClamped(forward.x * move.x + forward.y * move.y));
+            input->setInput(io::PIThrottle, signedSqrtClamped(along));
         }
     }
     m_lastPitchError = pitchError;

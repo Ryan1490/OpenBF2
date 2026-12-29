@@ -100,10 +100,12 @@ Each entry is a heading that names the fix, followed by these fields:
   tracer leave the head of the soldier who shoots.
 - **OpenBF2:** The tracer is seen to leave the muzzle, where the weapon has its flash for whoever looks (`..._1p`, `..._3p`), and eases onto its
   path as above. So does the round itself when it leaves with more than 60 m/s, a rocket for one; a grenade is where it is all along. They
-  start and fly as before. A tracer with `tracer.color` is made for him, too (docs/effects.md, "Tracers that shine").
+  start and fly as before. A tracer with `tracer.color` is made for him, too (docs/effects.md, "Tracers that shine"). The mesh of one without it
+  lies behind the place where the tracer is, stretched to several metres (`tracerScaler`): it comes out of the muzzle and grows as it goes, or it
+  would reach back through whoever fires.
 - **Applies to:** Client; all platforms. What is drawn only.
 - **Retail clients:** See it as before.
-- **Source:** `FireComp::setupProjectile`, `Game/Effects/EffectMoments.cpp`, `muzzleAt`
+- **Source:** `FireComp::setupProjectile`, `Game/Effects/EffectMoments.cpp`, `muzzleAt`, `GenericProjectile::getVisualAbsoluteTransformation`
 
 ### Low-health warning clears on respawn
 
