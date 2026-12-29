@@ -53,6 +53,7 @@ const float kTurret = 2.3f;
 
 // Whether nothing a bot cannot see through stands between two points.
 bool clearLine(const Vec3& from, const Vec3& to, IAIObject* ignore = 0, IAIObject* alsoIgnore = 0);
+bool isShelter(const Vec3& at);             // in a house: a roof, and walls on five sides of eight
 
 // ---- enemies
 

@@ -1,0 +1,39 @@
+#pragma once
+// [CHOSEN, not recovered] docs/bot-brain.md, "Inside a house": in a room each door and each window has one of them beside it, his back to the wall.
+
+#include "../../../../Math/Vec3.h"
+
+namespace dice {
+namespace hfe {
+namespace ai {
+
+class Bot;
+class BotMain;
+class Information;
+
+namespace brain {
+
+struct RoomPost
+{
+    Vec3 stand = {0.0f, 0.0f, 0.0f};        // beside it, inside
+    Vec3 beyond = {0.0f, 0.0f, 0.0f};       // three metres out of it: what he hides from there
+    bool door = false;                      // one walks through it
+};
+
+struct RoomWish
+{
+    Vec3 look = {0.0f, 0.0f, 0.0f};         // where his task has him look
+    Vec3 centre = {0.0f, 0.0f, 0.0f};       // he stays within so many metres of it, 0: wherever
+    float within = 0.0f;
+};
+
+enum RoomAnswer { RoomNone, RoomTaken, RoomPosted };        // no room; a room, and nothing for him to do there; a post
+
+RoomAnswer findPost(BotMain* bot, Information* own, const RoomWish& wish, double time, RoomPost& post);
+void leavesRoom(Bot* bot);
+void forgetRooms();                         // a new map
+
+} // namespace brain
+} // namespace ai
+} // namespace hfe
+} // namespace dice

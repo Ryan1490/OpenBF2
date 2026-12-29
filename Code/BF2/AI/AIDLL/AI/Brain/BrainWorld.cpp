@@ -157,6 +157,21 @@ bool isGone(Information* info)
     return !physical || physical->getManDown() || !(physical->getHealth() > 0.0f);
 }
 
+// Shells do nothing to him in there: a roof, and walls on five sides of eight. Under a lean-to they are killed from the side.
+bool isShelter(const Vec3& at)
+{
+    if (clearLine(above(at, 1.8f), above(at, 10.0f)))
+        return false;
+    int walls = 0;
+    const Vec3 from = above(at, 1.3f);
+    for (int i = 0; i < 8 && walls < 5 && walls + 8 - i >= 5; ++i)
+    {
+        const Vec3 to = {from.x + std::cos(i * 0.7853982f) * 9.0f, from.y, from.z + std::sin(i * 0.7853982f) * 9.0f};
+        walls += clearLine(from, to) ? 0 : 1;
+    }
+    return walls >= 5;
+}
+
 void teamContacts(int side, double age, std::vector<Contact>& out)
 {
     freshen();

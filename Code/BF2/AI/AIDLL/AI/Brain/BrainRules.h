@@ -132,15 +132,19 @@ struct Barrage
     Vec3 middle = {0.0f, 0.0f, 0.0f};
     double last = -1000.0;
     int shells = 0;
+    bool sure = false;
 
     bool takes(const Vec3& at, double time) const
     {
         const float x = at.x - middle.x, z = at.z - middle.z;
         return shells > 0 && time - last < 12.0 && x * x + z * z < 85.0f * 85.0f;
     }
-    void add(const Vec3& at, double time)
+    bool lasts(double time) const { return sure && time > last - 1.0 && time - last < 9.0; }      // the next shell is due
+    // A howitzer of BF2 bursts over 15 m, one of AIX over 40.
+    void add(const Vec3& at, double time, float blastRadius)
     {
         ++shells;
+        sure = sure || shells > 1 || blastRadius >= 25.0f;
         const float part = 1.0f / static_cast<float>(shells < 6 ? shells : 6);
         middle.x += (at.x - middle.x) * part;
         middle.y += (at.y - middle.y) * part;
@@ -148,8 +152,22 @@ struct Barrage
         last = time;
     }
 };
+// The next 45 metres of his way lead into it, and he is not in it yet.
+inline bool entersBarrage(const Vec3& at, const Vec3& to, const Vec3& middle, float clear)
+{
+    const float x = to.x - at.x, z = to.z - at.z, length = std::sqrt(x * x + z * z);
+    const float mx = middle.x - at.x, mz = middle.z - at.z;
+    if (mx * mx + mz * mz < clear * clear || length < 0.1f)
+        return false;
+    float along = (mx * x + mz * z) / length;
+    along = along < 0.0f ? 0.0f : along > length ? length : along;
+    along = along > 45.0f ? 45.0f : along;
+    const float dx = mx - x / length * along, dz = mz - z / length * along;
+    return dx * dx + dz * dz < clear * clear;
+}
 // Seconds flat for a shell that far away: the first one surprises him; under the others he runs.
-inline float barrageFlat(float away, bool first) { return first ? 0.8f : away < 14.0f ? 0.5f : 0.0f; }
+inline float barrageFlat(float away, bool first) { return first && away < 20.0f ? 0.5f : 0.0f; }
+inline bool takesRoof(float metresToIt, float metresOut) { return metresToIt < 0.6f * metresOut; }
 
 // ---- postures
 

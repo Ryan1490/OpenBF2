@@ -13,6 +13,7 @@
 #include "BrainSettings.h"
 #include "CoverMap.h"
 #include "CoverStance.h"
+#include "RoomBrain.h"
 #include "CrewBrain.h"
 #include "Detour.h"
 #include "GearBrain.h"
@@ -121,6 +122,13 @@ struct Mind
     float clearMetres = 0.0f;
     double clearUntil = -1.0;
     const char* clearWhy = "charges of ours go off here";
+    bool shells = false;                    // it is artillery that he runs from
+    bool inRoom = false;                    // docs/bot-brain.md, "Inside a house"
+    RoomPost room;
+    double roomAt = 0.0;
+    double shelledSince = -1.0;
+    Vec3 shelledAt = {0.0f, 0.0f, 0.0f};
+    bool waitsShells = false;               // his way leads into it: not now
     double throwUntil = -1.0;               // he has pressed, and what he throws is still in his hand
     bool holdsBack = false;                 // the second button is down for a softer throw
     bool lent = false;                      // a gadget's plan runs: the body does as it says
@@ -430,6 +438,7 @@ void take(Mind& mind, Information* own, int task, const char* why, double time)
     mind.arrived = way < tuning().Cover_there;
     mind.placeTask = task;
     mind.placeWhy = why;
+    mind.inRoom = false;
     mind.placeBest = way;
     mind.placeBestAt = time;
     mind.wayDone = mind.wayShown = 0.0f;
@@ -771,6 +780,25 @@ bool seekRefuge(BotMain* bot, Information* own, Mind& mind, double time)
     return true;
 }
 
+std::vector<Barrage> barrages;
+
+// The salvo that comes down where he stands; in a house there is none.
+const Barrage* underBarrage(const Vec3& at, double time)
+{
+    for (std::size_t i = 0; i < barrages.size(); ++i)
+        if (barrages[i].lasts(time) && flat(at, barrages[i].middle) < tuning().Dive_clear)
+            return isShelter(at) ? 0 : &barrages[i];
+    return 0;
+}
+
+bool isRoofed(const Vec3& at, double time)
+{
+    for (std::size_t i = 0; i < barrages.size(); ++i)
+        if (barrages[i].lasts(time) && flat(at, barrages[i].middle) < tuning().Dive_clear)
+            return isShelter(at);
+    return false;
+}
+
 // Out of the reach of the charges of his own side, on the side he is on, or the next where he can stand.
 bool getsClear(Information* own, Mind& mind, double time)
 {
@@ -778,6 +806,22 @@ bool getsClear(Information* own, Mind& mind, double time)
     const Vec3 at = standsAt(own);
     const float from = std::atan2(at.z - mind.clearOf.z, at.x - mind.clearOf.x);
     FootNavigator feet(own);
+    // Into a house, when one is nearer than the edge of it.
+    if (mind.shells)
+        for (int i = 0; i < 36; ++i)
+        {
+            const float angle = from + 0.5235988f * (i % 12), metres = 4.0f + 5.0f * (i / 12);
+            Vec3 to = {at.x + std::cos(angle) * metres, at.y, at.z + std::sin(angle) * metres};
+            if (!takesRoof(metres, mind.clearMetres - flat(at, mind.clearOf)) || !feet.settle(at, to) || flat(to, at) > metres + 2.0f
+                || !isShelter(to))
+                continue;
+            mind.place = Place();
+            mind.place.at = to;
+            mind.place.spot.way = metresTo(at, to);
+            take(mind, own, mind.placeTask, "under a roof, out of the artillery", time);
+            mind.refuge = true;
+            return true;
+        }
     for (std::size_t i = 0; i < sizeof(turns) / sizeof(turns[0]); ++i)
     {
         const float angle = from + turns[i], metres = mind.clearMetres + 4.0f;
@@ -855,6 +899,13 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
 // What he hides from there: whoever presses him most, or the side he watches.
 bool facesWhat(const Mind& mind, const Task& task, const Vec3& at, Contact& against)
 {
+    if (mind.inRoom && mind.sawAt < 0.0f && flat(at, mind.room.stand) < 2.5f)
+    {
+        against = Contact();                // through that door they come
+        against.place = mind.room.beyond;
+        against.sure = false;
+        return true;
+    }
     if (!mind.threats.empty())
     {
         against = mind.threats[0];
@@ -909,7 +960,7 @@ void settleBehind(BotMain* bot, Information* own, Mind& mind, const Task& task, 
         }
     }
     // They have moved, or he has come to the middle of a long wall: along it to where it ends.
-    if (mind.stance.kind == StanceNone && !mind.threats.empty() && (mind.hidden.standing || mind.hidden.crouched) && time > mind.edgeAt + 2.0
+    if (mind.stance.kind == StanceNone && !mind.inRoom && !mind.threats.empty() && (mind.hidden.standing || mind.hidden.crouched) && time > mind.edgeAt + 2.0
         && task.kind != TaskWork && !task.nest && mind.hunter == kNobody && pressure < 0.6f && !coverBusy())
     {
         mind.edgeAt = time;
@@ -1294,7 +1345,7 @@ void choosePosture(BotMain* bot, Information* own, Mind& mind, float pressure, d
         wanted = mind.act == ActFire ? seeingPosture(own, mind.prey, mind.stance.shows) : mind.stance.shows;
     else if (mind.act == ActSnipe)
         wanted = aimPosture(bot);
-    else if (mind.act == ActClose)
+    else if (mind.act == ActClose || (mind.act == ActRefuge && mind.shells))
         wanted = Standing;                  // he has to come round to him, fast
     else if (mind.act == ActSuppress)
         wanted = in.threat > rules.lieFrom && mind.belt ? Prone : Crouching;
@@ -1466,8 +1517,12 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
     // Blinded he is behind something or on his knees; out of the gas he runs, whoever sees him.
     if (gassed && !fleeing)
         choices.add(ActBlind, LevelSurvive, 0.96f, "tear gas");
-    else if (blind && !fleeing)
+    else if (blind && !fleeing && !(mind.shells && onWay && mind.refuge))
         choices.add(ActBlind, LevelSurvive, 0.98f, "a flash");
+    // From under the artillery he runs, stunned or not, whoever shoots at him.
+    const bool runs = mind.shells && onWay && mind.refuge && !fleeing;
+    if (runs && !isShelled(mind, time))
+        choices.add(ActRefuge, LevelSurvive, 1.5f, "out from under the artillery");
     if (plants)
         choices.add(ActCharge, hunted || bot->isC4Placed() ? LevelSurvive : LevelTask, 0.95f, "a charge for a vehicle", fire);
     if (hunted && !fleeing)
@@ -1483,9 +1538,9 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
             choices.add(ActRefuge, LevelSurvive, run, "a tank has him in its sights");
     }
     const bool shelled = isShelled(mind, time) && !fleeing && !hunted;
-    if (shelled && !canFire)
+    if (shelled && (!canFire || runs))
         choices.add(ActDive, LevelSurvive, 0.97f, "a shell burst close by");
-    if (shelled && canFire)
+    if (shelled && canFire && !runs)
         choices.add(ActFire, LevelSurvive, 0.97f, "shelled, an enemy in sight", fire);
     // Somebody stands before him: whoever turns his back on him now, or ducks, is dead.
     const bool close = reacted && !swims(own) && !fleeing && !hunted && fightsClose(bot, own, blind || time < mind.startledUntil - 0.4, time);
@@ -1507,7 +1562,7 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
                     "under fire in the open");
     if (exposed && going && !close && pressure > nerve + 0.25f && flat(mind.place.at, standsAt(own)) > 12.0f)
         choices.add(ActRefuge, LevelSurvive, curve(pressure, nerve, 0.95f), "under fire on the way, the place is far");
-    if (low && pressure > nerve + 0.3f)
+    if (low && !runs && pressure > nerve + 0.3f)
         choices.add(ActDuck, LevelSurvive, pressure, "too much fire");
     else if (exposed && !going && pressure > nerve + 0.15f
              && flat(mind.threats[0].place, standsAt(own)) > t.Posture_lieFrom)
@@ -1544,7 +1599,7 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
                         mind.placeWhy);
         if (task.kind == TaskWork && isAtWork(bot) && !going)
             choices.add(ActWork, LevelTask, 0.9f, "his work");
-        choices.add(ActWatch, LevelTask, 0.35f, taskName(task.kind));
+        choices.add(ActWatch, LevelTask, mind.waitsShells ? 0.84f : 0.35f, mind.waitsShells ? "artillery on his way" : taskName(task.kind));
         if (mind.sawAt < 0.0f && !blind && !gassed && gadget::throws(bot))
             choices.add(ActWatch, LevelTask, 0.86f, "a throw first");
         else if (!blind && !gassed && pressure < 0.4f && gadget::lobsAtGroup(bot))
@@ -1736,6 +1791,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
         forgetNests();
         forgetSnipers();
         forgetClose();
+        forgetRooms();
         forgetWorld();
         forgetSquads();
     }
@@ -1792,8 +1848,39 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     follow(bot, own, mind, task, time);
     settleBehind(bot, own, mind, task, pressure, time);
     const bool low = mind.hidden.crouched || mind.hidden.prone || mind.behind;
+    if (const Barrage* const salvo = swims(own) ? 0 : underBarrage(standsAt(own), time))
+    {
+        if (!mind.shells || time > mind.clearUntil)
+            say(LogBot, "bot %u: artillery: out of here, %.0f m from the middle of it", id, flat(standsAt(own), salvo->middle));
+        mind.clearOf = salvo->middle;
+        mind.clearMetres = t.Dive_clear;
+        mind.clearUntil = salvo->last + 9.0;
+        mind.clearWhy = "out from under the artillery";
+        mind.shells = true;
+    }
     const bool clears = time < mind.clearUntil && flat(standsAt(own), mind.clearOf) < mind.clearMetres;
-    if (clears && (!mind.refuge || mind.arrived || flat(mind.place.at, mind.clearOf) < mind.clearMetres))
+    if (mind.shells && mind.shelledSince < 0.0)
+    {
+        mind.shelledSince = time;
+        mind.shelledAt = standsAt(own);
+    }
+    const bool roofed = mind.shells && clears && !underBarrage(standsAt(own), time);
+    if (mind.shells && (!clears || roofed))
+    {
+        say(LogBot, "bot %u: artillery: %s after %.1f s, %.0f m from where it caught him", id, roofed ? "under a roof" : "out of it", time - mind.shelledSince,
+            flat(standsAt(own), mind.shelledAt));
+        mind.shells = false;
+        mind.shelledSince = -1.0;
+    }
+    const bool waited = mind.waitsShells;
+    // Under a roof he stays until it is over.
+    mind.waitsShells = isRoofed(standsAt(own), time);
+    for (std::size_t i = 0; i < barrages.size() && !clears && mind.hasPlace && !mind.arrived; ++i)
+        mind.waitsShells = mind.waitsShells || (barrages[i].lasts(time) && entersBarrage(standsAt(own), mind.place.at, barrages[i].middle, t.Dive_clear));
+    if (mind.waitsShells && !waited)
+        say(LogBot, "bot %u: artillery: his way leads into it, he waits", id);
+    const bool toRoof = mind.shells && mind.refuge && !mind.arrived && isShelter(mind.place.at);
+    if (clears && !toRoof && (!mind.refuge || mind.arrived || flat(mind.place.at, mind.clearOf) < mind.clearMetres))
         getsClear(own, mind, time);
     if (mind.refuge && mind.arrived && time > mind.clearUntil && (!low || (pressure < 0.2f && time > mind.waitUntil)))
     {
@@ -1838,6 +1925,30 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
         const bool floats = swims(own) && (!mind.hasPlace || mind.arrived) && time > mind.nextSearch;
         if ((mind.placeTask != task.id || shown || floats) && seek(bot, own, mind, task, squad, time) && mind.arrived)
             report(bot, task.id, ReportDone, mind.placeWhy);
+    }
+
+    // In a house: beside a door or a window that nobody watches.
+    const bool stays = task.kind == TaskHold || task.kind == TaskCapture || task.kind == TaskCover;
+    if (placed && stays && !task.nest && mind.hasPlace && mind.arrived && !mind.refuge && !mind.afterBoat && !mind.hunt.on && mind.placeTask == task.id
+        && mind.sawAt < 0.0f && pressure < 0.35f && mind.hunter == kNobody && !swims(own) && time > mind.roomAt && !hasGearJob(bot) && !coverBusy())
+    {
+        RoomWish wish;
+        wish.look = task.look;
+        if (task.kind != TaskCover && task.radius > 1.0f)
+        {
+            wish.centre = task.kind == TaskCapture && squad.flag ? squad.pole : squad.objective;
+            wish.within = task.radius;
+        }
+        RoomPost post;
+        const RoomAnswer answer = findPost(bot, own, wish, time, post);
+        mind.roomAt = time + (answer == RoomPosted ? 5.0 : answer == RoomTaken ? 4.0 : 3.0) * (0.8 + 0.4 * chance(id, static_cast<unsigned int>(time), 173));
+        if (answer == RoomPosted)
+        {
+            if (flat(post.stand, standsAt(own)) > 0.7f && (!mind.inRoom || flat(post.stand, mind.room.stand) > 0.7f))
+                goTo(mind, own, task.id, post.stand, post.door ? "beside the door" : "beside the window", time);
+            mind.room = post;
+            mind.inRoom = true;
+        }
     }
 
     // Longer in their sight than he meant to be: the nearest cover on his way will do.
@@ -1991,6 +2102,7 @@ bool clearOut(Bot* bot, const Vec3& of, float metres)
     mind->clearMetres = metres;
     mind->clearUntil = now() + 4.0;
     mind->clearWhy = "charges of ours go off here";
+    mind->shells = false;
     return true;
 }
 
@@ -2148,7 +2260,8 @@ bool drives(Bot* bot, bool& sprint)
     // With somebody close by whom he only hears he walks, his gun up.
     const Clue* const clue = !pressed && mind->sawAt < 0.0f && mind->act != ActRefuge ? clueFor(bot, true) : 0;
     const bool wary = clue && clue->heard.away < tuning().Hear_near && now() - clue->heard.last < 2.0;
-    mind->running = may && !wary && hurries(flat(at, to), own->getMobile()->getSprintStamina(), mind->running, pressed, rules);
+    mind->running = may && ((mind->shells && own->getMobile()->getSprintStamina() > 0.02f)
+                            || (!wary && hurries(flat(at, to), own->getMobile()->getSprintStamina(), mind->running, pressed, rules)));
     sprint = mind->running && bot->getBotNavigation()->poseOnWay() < 0 && !turnsOnDetour(bot->getBotId(), at)
              && !bot->getBotNavigation()->turnsSoon(at, own->getMobile()->getSpeed(), tuning().Pace_turns);
     if (sprint)
@@ -2788,8 +2901,6 @@ float enemyInSight(Bot* bot)
     return mind ? mind->sawAt : -1.0f;
 }
 
-static std::vector<Barrage> barrages;
-
 void explosion(const Vec3& at, float radius)
 {
     const Tuning& t = tuning();
@@ -2809,7 +2920,9 @@ void explosion(const Vec3& at, float radius)
             barrages.push_back(Barrage());
             salvo = &barrages.back();
         }
-        salvo->add(at, time);
+        salvo->add(at, time, radius);
+        if (!salvo->sure)
+            salvo = 0;
     }
     for (std::map<unsigned int, Mind>::iterator it = minds.begin(); it != minds.end(); ++it)
     {
@@ -2821,11 +2934,12 @@ void explosion(const Vec3& at, float radius)
         float seconds = diveTime(away, radius, t.Dive_range, t.Dive_longest);
         // Out from under it, unless there is a roof over him.
         const Vec3 his = standsAt(own);
-        if (salvo && flat(his, salvo->middle) < t.Dive_clear && !swims(own) && clearLine(above(his, 1.8f), above(his, 10.0f)))
+        if (salvo && flat(his, salvo->middle) < t.Dive_clear && !swims(own) && !isShelter(his))
         {
-            const bool first = time > mind.clearUntil || flat(mind.clearOf, salvo->middle) > 60.0f;
+            const bool first = !mind.shells || time > mind.clearUntil || flat(mind.clearOf, salvo->middle) > 60.0f;
             if (first)
                 say(LogBot, "bot %u: artillery: out of here, %.0f m from the middle of it", it->first, flat(his, salvo->middle));
+            mind.shells = true;
             mind.clearOf = salvo->middle;
             mind.clearMetres = t.Dive_clear;
             mind.clearUntil = time + 9.0;

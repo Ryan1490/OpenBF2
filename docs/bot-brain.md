@@ -377,12 +377,24 @@ post, he keeps at it for 1.2 s. Now 1.7 s, 2.5 s for one behind him, 3.0 s for o
 
 ### Under artillery
 
-A salvo falls for some twenty-five seconds about one place, a shell every four. Whoever threw himself down stayed down for as long as shells came: of 34 bots who were killed by a howitzer in four matches, 22 died of a later shell than the first.
+A salvo falls for ten to twenty-five seconds about one place. Whoever threw himself down stayed down for as long as shells came: of 34 bots who were killed by a howitzer in four matches of AIX, 22 died of a later shell than the first.
 
-From `Dive.barrage` metres of blast radius (25; 0: as before) shells that come down within 85 m and 12 s of each other are one `Barrage` (`BrainRules.h`). He is down for 0.8 s at the first one, then runs until he is `Dive.clear` metres (75)
-from the middle of it, and throws himself down again, for half a second, only for a shell within 14 m. Under a roof he stays.
+Shells of `Dive.barrage` metres of blast radius (15, a howitzer of BF2; 0: as before) that come down within 85 m and 12 s of each other are one `Barrage` (`BrainRules.h`): two make sure, or one of 25 metres and more (AIX: 40). While it
+lasts, nine seconds from the last shell:
 
-`BotBrain.log`: `artillery: out of here, 39 m from the middle of it`.
+- whoever is within `Dive.clear` metres (75) of its middle runs out of it as fast as he can, stunned by the blast or not, also if he has only just come into the game there. Nothing makes him lie down or duck again on the way: with that he did
+  not get anywhere. The first shell within 20 m knocks him down for half a second;
+- into a house, if one is nearer than the edge: a roof, and walls on five sides of eight. A lean-to is none;
+- whoever is outside does not go in: he waits if the next 45 metres of his way lead there. In a house he stays.
+
+Measured (scripts/banc/artillerie.py of the workshop, a salvo every 32 s on the biggest group, those within 40 m as the shells arrive): 28 of 46 killed by them before, 21 of 64 since (two matches each).
+
+`BotBrain.log`: `artillery: out of here, 39 m from the middle of it`, `artillery: out of it after 2.3 s, 14 m from where it caught him`, `artillery: his way leads into it, he waits`.
+
+### An automatic gun that sees all round
+
+`autoControllerTemplate.fov` is a cone about where the gun points, as in BF2142. A gun that followed a boat 520 m away had a helicopter 69 m behind it for 25 s and never knew (`AutoController.log`, `bot 65 weighs ...`: not on its list).
+From 180 degrees on there is no cone: whatever is within `viewDistance` and in a clear line is seen. 179 and less are as they were.
 
 ### What a mod points out
 
