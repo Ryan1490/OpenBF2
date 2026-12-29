@@ -190,7 +190,11 @@ void draw()
         light = Vec3{ 0.4f * (sun.x + shade.x), 0.4f * (sun.y + shade.y), 0.4f * (sun.z + shade.z) };
         day = (std::min)((std::max)(((std::max)(light.x, (std::max)(light.y, light.z)) - 0.2f) / 0.6f, 0.0f), 1.0f);
     }
-    const bool reads = scenedepth::readNow(frame), glows = reads && smallReady(frame.picture);
+    // The first look at the depth of a picture of another size lets the effects of all passes go, this one too.
+    const bool reads = scenedepth::readNow(frame);
+    if (!ready())
+        return;
+    const bool glows = reads && smallReady(frame.picture);
     Part part = { 1.0f, 1.0f, -1.0f, -1.0f };
     for (int i = 0; i < g_ask.count; ++i)
     {
