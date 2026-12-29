@@ -22,7 +22,7 @@ namespace {
 const float kStep = 8.0f;
 const float kRises[] = {0.4f, 3.5f, 6.5f, 10.0f, 14.0f, 19.0f};     // above the ground there: the first is a hill
 const int kLevelCount = sizeof(kRises) / sizeof(kRises[0]);
-const std::size_t kKept = 40, kMost = 700;
+const std::size_t kKept = 36, kByRope = 20, kMost = 700;            // of those one walks to, and of those that want a hook
 
 struct Mark { Vec3 at; float weight; };
 
@@ -274,8 +274,12 @@ void searchNests(Information* own)
     if (one.looked < one.up.size())
         return;
     std::sort(one.best.begin(), one.best.end(), Better());
-    if (one.best.size() > kKept)
-        one.best.resize(kKept);
+    std::vector<Nest> kept;
+    std::size_t of[2] = {0, 0};
+    for (std::size_t i = 0; i < one.best.size(); ++i)
+        if (of[one.best[i].walks ? 0 : 1]++ < (one.best[i].walks ? kKept : kByRope))
+            kept.push_back(one.best[i]);
+    one.best.swap(kept);
     one.done = true;
     int ropes = 0, roofs = 0;
     for (std::size_t i = 0; i < one.best.size(); ++i)

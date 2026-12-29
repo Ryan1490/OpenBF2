@@ -62,6 +62,7 @@ struct Mind
     Vec3 views[kNestViews];
     int count = 0;
     double since = 0.0, thereAt = 0.0, next = 0.0, slot = -1000.0;
+    float way = 0.0f;                       // metres to it as he set out
     int shots = 0;                          // from this one
     double hadGoal = -1000.0;
     double strays = -1.0;                   // since when his squad is after something else
@@ -100,6 +101,7 @@ struct Mind
     bool scoped = false;
     double scanAt = -1000.0;
     int scan = 0;
+    bool eyes = false;
 };
 
 std::map<unsigned int, Mind> minds;         // by bot
@@ -215,6 +217,7 @@ void takeNest(BotMain* bot, Mind& mind, const Vec3& at, const Vec3& middle, bool
     mind.nest = at;
     mind.middle = middle;
     mind.since = time;
+    mind.way = metresTo(standsAt(selfOf(bot)), at);
     mind.shots = 0;
     mind.scan = 0;
     mind.task = Task();
@@ -226,7 +229,6 @@ void takeNest(BotMain* bot, Mind& mind, const Vec3& at, const Vec3& middle, bool
     mind.task.high = mind.task.nest = true;
     mind.task.since = time;
     mind.task.until = time + 1e6;
-    (void)bot;
 }
 
 bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, const Vec3& middle, bool near, double time)
@@ -359,7 +361,7 @@ bool nestGoesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& pla
             }
             mind.since = time;
         }
-        else if (time - mind.since > (mind.walks ? 40.0 : 90.0) + metres / 1.5f)
+        else if (time - mind.since > (mind.walks ? 45.0 : 95.0) + mind.way / 1.6f)
         {
             spoilNest(mind.nest, bot->getSide(), 120.0);
             leave(bot, mind, "does not get there", time, 2.0);
@@ -371,6 +373,7 @@ bool nestGoesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& pla
     {
         mind.there = mind.reported = false; // he has run for cover: back to it, or to another one
         mind.since = time;
+        mind.way = metres;
         return true;
     }
     setsTrap(bot, own, mind, time);
@@ -555,10 +558,11 @@ bool sniperTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& ta
         }
         else
         {
-            // Orders come and go: not before that one has stood for a while, nor with somebody in his sight.
+            // Orders come and go, twice a minute in a fight, and he takes as long to be of use. He goes on to where he was going, and
+            // stays there as long as somebody shows himself, or for a while without anybody.
             mind.strays = mind.strays < 0.0 ? time : mind.strays;
-            const bool busy = mind.there && (mind.mark != kNobody || time - std::max(mind.thereAt, mind.seenAt) < 14.0);
-            if ((busy || time - mind.strays < 15.0) && away < 420.0f)
+            const double quiet = time - std::max(std::max(mind.thereAt, mind.seenAt), mind.strays);
+            if (away < 420.0f && (mind.there ? quiet < 30.0 : time - mind.strays < 60.0))
                 middle = mind.middle;
         }
     }
@@ -870,6 +874,8 @@ bool scanLook(Bot* bot, Vec3& direction)
     const unsigned int id = bot->getBotId();
     if (time > mind->scanAt)
     {
+        // Every other look with his own eyes: they see the whole street, the scope one door of it.
+        mind->eyes = !mind->eyes;
         mind->scanAt = time + 2.4 + 2.2 * chance(id, static_cast<unsigned int>(time * 3.0), 193);
         mind->scan = static_cast<int>(chance(id, static_cast<unsigned int>(time * 3.0), 197) * mind->count) % mind->count;
     }
@@ -909,7 +915,7 @@ void worksScope(Bot* bot, bool snipes, bool watches)
     const double time = now();
     const int zoom = rifle->getWeaponZoom();
     const io::PlayerInputMap fire = static_cast<io::PlayerInputMap>(rifle->getWeaponFire());
-    const bool up = rifle->isZoomed(), wanted = snipes || watches;
+    const bool up = rifle->isZoomed(), wanted = snipes || (watches && !mind->eyes);
     if (isKey(zoom))
         input->setInput(static_cast<io::PlayerInputMap>(zoom), mind->zoom.at(time, up != wanted, 0.12, 0.45) ? 1.0f : 0.0f);
     mind->scoped = up || wanted;
@@ -976,7 +982,7 @@ float scopeSees(Bot* bot, const Vec3& at)
     const float* const m = cameraOf(bot);
     const float x = at.x - m[12], z = at.z - m[14], metres = std::sqrt(x * x + z * z);
     // Seven degrees to each side; beside that he has only the other eye.
-    return metres > 1.0f && (x * m[8] + z * m[10]) / metres > 0.9925f ? tuning().Sniper_scopeSees : 0.35f;
+    return metres > 1.0f && (x * m[8] + z * m[10]) / metres > 0.9925f ? tuning().Sniper_scopeSees : 0.55f;
 }
 
 float scopeReach(Bot* bot)

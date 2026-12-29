@@ -902,7 +902,9 @@ void settleBehind(BotMain* bot, Information* own, Mind& mind, const Task& task, 
     facts.patience = person.patience;
     facts.courage = person.courage;
     const bool hot = pressure > 0.35f + 0.45f * person.courage || mind.hunter != kNobody;
-    if (mind.out ? hot || time >= mind.turnAt : time >= mind.turnAt && !hot)
+    if (task.nest && !hot && time >= mind.turnAt)
+        mind.out = true;                    // docs/bot-snipers.md: he is there to look, and down again when they shoot at him
+    else if (mind.out ? hot || time >= mind.turnAt : time >= mind.turnAt && !hot)
     {
         mind.out = !mind.out;
         const float turn = chance(id, ++mind.turns, 109);
@@ -1382,7 +1384,10 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
     if (shelled && canFire)
         choices.add(ActFire, LevelSurvive, 0.97f, "shelled, an enemy in sight", fire);
     // Under a heavy machine gun he is down first, whoever stands there: only at arm's length does he shoot it out.
-    if (canFire && mind.sawAt >= 0.0f && mind.sawAt < t.Danger_selfDefence)
+    const bool scope = snipes && !fleeing && !hunted && !shelled && pressure < nerve + 0.25f;
+    if (scope && mind.sawAt < t.Danger_selfDefence && !(mind.sawAt >= 0.0f && mind.sawAt < t.Sniper_close))
+        choices.add(ActSnipe, LevelSurvive, 0.92f, "one in his scope");
+    else if (canFire && mind.sawAt >= 0.0f && mind.sawAt < t.Danger_selfDefence)
         choices.add(ActFire, LevelSurvive, 0.9f - (mind.sawAt > 12.0f ? 0.35f * curve(pressure, 0.75f, 1.0f) : 0.0f), "an enemy is close", fire);
     if (springsTrap(bot) && !fleeing)
         choices.add(ActWork, LevelSurvive, 0.93f, "somebody is on his charge");
@@ -1414,7 +1419,7 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         choices.add(ActFire, LevelTask, stops ? 0.86f : 0.68f + 0.04f * person.drive,
                     stops ? "a few shots on the way" : "an enemy in sight", fire);
     // On his way he shoots at whoever is a danger to him; in his place at anybody he sees.
-    if (snipes && !fleeing && !hunted && !shelled && pressure < nerve + 0.25f)
+    if (scope)
         choices.add(ActSnipe, LevelTask, onWay ? 0.87f : 0.93f, onWay ? "a shot on the way" : "one in his scope");
     if (board >= 0 && task.kind == TaskBoard)
         choices.add(ActBoard, LevelTask, 0.9f, "his seat", board);
