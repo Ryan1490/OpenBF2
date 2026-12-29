@@ -21,7 +21,15 @@ const unsigned int kNobody = 0xFFFFFFFFu;
 
 // ---- orders and reports
 
-enum MissionKind { MissionNone, MissionTake, MissionHold, MissionDestroy, MissionRepair, MissionTransport, MissionFollow };
+enum MissionKind
+{
+    MissionNone, MissionTake, MissionHold, MissionDestroy, MissionRepair, MissionTransport, MissionFollow,
+    // Only by the word of a player (docs/squads.md, "Orders").
+    MissionRush,                            // there as fast as they can, without a stop to fight
+    MissionWatch,                           // not there: where they have it in sight, and shoot at whoever shows himself
+    MissionBoard,                           // into that vehicle, which nobody has
+    MissionHunt                             // that vehicle of theirs, wherever it drives
+};
 
 struct Mission
 {
@@ -63,6 +71,7 @@ struct Task
     Vec3 look = {0.0f, 0.0f, 0.0f};         // the point to watch
     bool high = false;                      // up there, and not somewhere about what they hold
     bool nest = false;                      // a sniper's: just there (docs/bot-snipers.md)
+    bool hurry = false;                     // he does not stop to fight on the way
     unsigned int object = kNobody;
     double since = 0.0, until = 0.0;        // `until` bounds every task
 };

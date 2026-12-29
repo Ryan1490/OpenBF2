@@ -66,6 +66,7 @@ openbf2.deployAmbience.musicOrder    list
 - It comes as he waits, and goes as he is in his soldier, closes the page, or looks through the camera of a mate, where he hears what is there.
 - The music is as loud as the player has the music of the game, times *Options, Sound, Music of the pages*; at *never* there is none. A map with music of its own silences the `spawn` of `Menu/Music.con`.
 - A piece is a file like all others, also one in the archive of the map: `Levels/Dalian_plant/Sound/waiting.ogg`. It is decoded as it is heard: a long `.ogg` takes the room of its file and no more.
+- What a page plays is of a menu, whatever its file is called (`BfSound::addMenuSound`): it is not turned down with the battle that it lies over.
 - How loud: the effects of the menus of the player, and *Options, Sound, Sounds of the deployment* (`sound.deploy`, `openbf2.audio.deployVolume 0` to `100`). At 0 it is as if the map had none: the battle from afar.
 - Without a line it is as it was. The engine has no sound of its own for it. A file that is not there, a line that makes no sense: `OpenBF2.log` says so with its number.
 - Everything is played by the computer of the player: a dedicated server reads the lines and plays nothing, and on any server of the original game it is the same.

@@ -208,6 +208,14 @@ void broken()
     he.works = false;
     he.wait(30.0);
     check(he.started <= 3, "what cannot be played is not tried for ever");
+    Player blind(one(0.0f, 0.0f, 2.0f), { 60.0 });
+    blind.works = false;
+    blind.known = { 0.0 };
+    blind.wait(30.0);
+    check(blind.started <= 3, "nor what was refused, of which nobody knows how long it is");
+    Player tick(one(0.0f, 0.0f, 0.0f), { 0.5 });
+    tick.wait(10.0);
+    check(tick.started > 15, "a file of half a second is one all the same");
     Deck empty;
     const bool over[2] = {};
     empty.frame(0.1, true, {}, over, 0.5);

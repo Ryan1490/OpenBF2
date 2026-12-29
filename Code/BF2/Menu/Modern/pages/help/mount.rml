@@ -1,15 +1,19 @@
 <div class="hScene hMount">
 	<div class="hPole" style="left: 556dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a1"></div></div>
-	<div class="hAt  a2"><div class="hThing squad"><div class="hIcon vehicle"></div></div><div class="hSeat" style="left: -20dp; top: -36dp;"></div></div>
-	<div class="hAt hMan squad a4"><div class="hNose a3"></div><div class="hBody">1</div></div>
-	<div class="hAt over a5"><div class="hSeat"></div></div>
-	<div class="hAt hMan squad a7"><div class="hNose a6"></div><div class="hBody">2</div></div>
-	<div class="hAt over a8"><div class="hSeat"></div></div>
-	<div class="hAt hMan squad a10"><div class="hNose a9"></div><div class="hBody">3</div></div>
-	<div class="hAt over a11"><div class="hSeat"></div></div>
-	<div class="hAt over a12"><div class="hTag squad" style="left: -42dp; top: -47dp; width: 20dp; height: 20dp;"><div class="hIcon star" style="left: 2dp; top: 2dp; width: 14dp; height: 14dp;"></div></div></div>
-	<div class="hAt top a13"><div class="hKey"><div class="hIcon mount"></div><div>[[]]</div></div></div>
-	<div class="hAt top a14"><div class="hKeyLit"></div></div>
-	<div class="hAt top a15"><div class="hHand"></div></div>
-	<div class="hAt over a16"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt under a2"><div class="hRing goal" style="left: -40dp; top: -40dp; width: 80dp; height: 80dp;"></div></div>
+	<div class="hAt hMan squad a4"><div class="hNose a3"></div><div class="hBody"><div class="hStar"></div></div></div>
+	<div class="hAt  a5"><div class="hThing own"><div class="hIcon vehicle"></div></div></div>
+	<div class="hAt  a6"><div class="hThing squad"><div class="hIcon vehicle"></div></div></div>
+	<div class="hAt hMan squad a8"><div class="hNose a7"></div><div class="hBody">1</div></div>
+	<div class="hAt over a9"><div class="hSeat"></div></div>
+	<div class="hAt hMan squad a11"><div class="hNose a10"></div><div class="hBody">2</div></div>
+	<div class="hAt over a12"><div class="hSeat"></div></div>
+	<div class="hAt hMan squad a14"><div class="hNose a13"></div><div class="hBody">3</div></div>
+	<div class="hAt over a15"><div class="hSeat"></div></div>
+	<div class="hAt  a16"><div class="hTag gold"><div class="hIcon go"></div></div></div>
+	<div class="hAt top a17"><div class="hKey"><div class="hIcon mount"></div><div>[[]]</div></div></div>
+	<div class="hAt top a18"><div class="hKeyLit"></div></div>
+	<div class="hAt top a19"><div class="hHand"></div></div>
+	<div class="hAt over a20"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a21"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
 </div>

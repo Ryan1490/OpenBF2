@@ -607,6 +607,12 @@ static void rides()
     in.time = 1.0;
     enterPhase(mind, RideLoad, 0.0, "");
     CHECK(advance(in, rules, mind) && mind.phase == RideRoll);          // nor for nobody
+    enterPhase(mind, RideLoad, 0.0, "");
+    in.waits = in.pressed = in.told = true;
+    in.time = 500.0;
+    CHECK(!advance(in, rules, mind) && mind.phase == RideLoad);         // whom his leader has sent into it stays there, until he hears where it goes
+    in.waits = in.pressed = in.told = false;
+    CHECK(advance(in, rules, mind) && mind.phase == RideRoll);
 
     // It stops, whoever is told to gets off, and what has no armour is left there.
     in.time = 30.0;

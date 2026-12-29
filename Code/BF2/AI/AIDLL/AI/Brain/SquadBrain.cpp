@@ -10,6 +10,7 @@
 
 #include "BrainLog.h"
 #include "BrainSettings.h"
+#include "CommandRules.h"
 #include "CommanderBrain.h"
 #include "CrewBrain.h"
 #include "CrewRules.h"
@@ -51,6 +52,15 @@ struct Member
     float along = 0.0f;                     // metres along the route
 };
 
+// A place from which one covers another (MissionWatch).
+struct Overlook
+{
+    Vec3 at = {0.0f, 0.0f, 0.0f};
+    WatchFacts facts;                       // what does not depend on who goes there
+    bool refused = false;                   // somebody has not got there
+};
+const int kOverlooks = 48;                  // sixteen ways round it, three times as far
+
 struct Squad
 {
     SquadPlan plan;
@@ -80,6 +90,11 @@ struct Squad
     int plannedFor = 0;                     // men
     std::vector<unsigned int> crew;         // who started
     Orders orders;                          // on top of the mission
+    // what a player has them cover
+    Vec3 overlooked = {0.0f, 0.0f, 0.0f};
+    float overlookFrom = 0.0f;              // the side from which they come, as an angle
+    int overlookStep = -1;                  // how many of them have been looked at; -1: none yet
+    std::vector<Overlook> overlooks;
 };
 
 // Where a squad has been beaten back lately: the next one comes from elsewhere.
@@ -308,8 +323,31 @@ int missionOf(BotMain* bot, Choice& mine, int goal, double time)
     return mine.mission.kept;
 }
 
+// Where those stand who are to keep off a place: fixed as long as the place does not move, for they ask while they are on their way.
+struct Stand { Vec3 of = {0.0f, 0.0f, 0.0f}, at = {0.0f, 0.0f, 0.0f}; double asked = -1000.0; };
+std::map<int, Stand> stands;                // by mission
+
+Vec3 keepsAway(int mission, const Vec3& from, const Vec3& of, float metres, double time)
+{
+    const bool fresh = !stands.count(mission);
+    for (std::map<int, Stand>::iterator it = stands.begin(); fresh && it != stands.end();)
+        if (time - it->second.asked > 60.0)
+            stands.erase(it++);
+        else
+            ++it;
+    Stand& mine = stands[mission];
+    if (fresh || flat(mine.of, of) > 12.0f)
+    {
+        mine.of = of;
+        mine.at = standOff(from, of, metres);
+    }
+    mine.asked = time;
+    return mine.at;
+}
+
 bool objectiveOf(BotMain* bot, Information* own, SquadPlan& plan, int& goal)
 {
+    plan.told = MissionNone;
     SquadCoordinator* const squad = squadOf(bot);
     const Told* const told = toldOf(bot);   // the commander, or a player (docs/bot-commander.md)
     const bool sent = told || (squad && squad->squadHasMission());
@@ -362,9 +400,14 @@ bool objectiveOf(BotMain* bot, Information* own, SquadPlan& plan, int& goal)
     if (told)
     {
         // A mere place, or something that stands there: theirs is approached like a flag of theirs, and held while one works.
+        const MissionKind kind = told->mission.kind;
+        plan.told = kind;
         plan.objective = told->mission.place;
-        plan.owned = told->mission.kind != MissionDestroy && told->mission.kind != MissionTake;
+        plan.owned = kind != MissionDestroy && kind != MissionTake;
         plan.radius = told->mission.radius;
+        // Nobody walks up to a tank: from there on the launchers and the charges go by themselves. And what is to be covered from afar no vehicle drives to.
+        if (own && (kind == MissionHunt || (kind == MissionWatch && !own->isOfType(ITSoldier))))
+            plan.objective = keepsAway(told->mission.id, standsAt(own), told->mission.place, kind == MissionHunt ? tuning().Orders_huntOff : 0.75f * tuning().Orders_coverFar, time);
         return true;
     }
     plan.objective = squad->getSquadGotoPos();      // a place: to be there
@@ -602,6 +645,7 @@ void travel(Squad& squad, double time)
                 place = end;
         }
         give(member, TaskTravel, place, 2.0f, plan.objective, time, 1e6);
+        member.task.hurry = plan.told == MissionRush;
         member.moves = true;
     }
 }
@@ -692,6 +736,102 @@ void spread(Squad& squad, int key, double time, TaskKind kind, float within)
         give(member, kind, towardsAngle(middle, mine, within * 0.5f), within, towardsAngle(middle, mine, 80.0f),
              time, 600.0);
         member.moves = false;
+    }
+}
+
+// Looked for while they come, a few at a time: where one can stand, and whether the place is in sight from there.
+void seekOverlooks(Squad& squad, int key, const Vec3& from, Information* own)
+{
+    static const float kFar[] = {0.75f, 0.45f, 0.17f};         // of the way from the nearest to the farthest
+    const float nearest = tuning().Orders_coverNear, wide = std::max(tuning().Orders_coverFar - nearest, 1.0f);
+    const Vec3& of = squad.plan.objective;
+    if (squad.overlookStep < 0 || flat(squad.overlooked, of) > 3.0f)
+    {
+        squad.overlooked = of;
+        squad.overlookFrom = std::atan2(from.z - of.z, from.x - of.x);
+        squad.overlookStep = 0;
+        squad.overlooks.clear();
+    }
+    if (squad.overlookStep >= kOverlooks)
+        return;
+    FootNavigator feet(own);
+    for (int i = 0; i < 8 && squad.overlookStep < kOverlooks; ++i, ++squad.overlookStep)
+    {
+        const int way = squad.overlookStep / 3;         // the side from which they come first, then further and further round
+        const float angle = squad.overlookFrom + static_cast<float>((way + 1) / 2 * (way % 2 ? 1 : -1)) * (6.2831853f / 16.0f);
+        Overlook one;
+        one.at = towardsAngle(of, angle, nearest + wide * kFar[squad.overlookStep % 3]);
+        one.facts.nearest = nearest;
+        one.facts.farthest = nearest + wide;
+        one.at.y = feet.ground(one.at.x, one.at.z, of.y);
+        if (!feet.settle(from, one.at) || isWet(one.at, kWades))
+            continue;
+        one.facts.away = flat(one.at, of);
+        one.facts.up = one.at.y - of.y;
+        one.facts.sees = clearLine(above(one.at, kEyes), above(of, 1.2f));
+        squad.overlooks.push_back(one);
+    }
+    if (squad.overlookStep < kOverlooks)
+        return;
+    int seeing = 0;
+    for (std::size_t i = 0; i < squad.overlooks.size(); ++i)
+        seeing += squad.overlooks[i].facts.sees ? 1 : 0;
+    for (std::size_t i = 0; !seeing && i < squad.overlooks.size(); ++i)
+        squad.overlooks[i].facts.sees = true;           // it lies in a hollow or between walls: then at least all round it
+    say(LogSquad, "squad %d: %d places from which to cover %.0f/%.0f, %d of them see it", key, static_cast<int>(squad.overlooks.size()), of.x, of.z, seeing);
+}
+
+// How near the straight way from one place to another comes to a third one.
+float passes(const Vec3& from, const Vec3& to, const Vec3& by)
+{
+    const float x = to.x - from.x, z = to.z - from.z, all = x * x + z * z;
+    const float part = all > 0.01f ? std::max(0.0f, std::min(1.0f, ((by.x - from.x) * x + (by.z - from.z) * z) / all)) : 0.0f;
+    const Vec3 on = {from.x + x * part, from.y, from.z + z * part};
+    return flat(on, by);
+}
+
+// Everyone at another place from which he has it in sight, behind something if there is anything: he shoots at whoever shows himself there.
+void watchOver(Squad& squad, int key, double time)
+{
+    SquadPlan& plan = squad.plan;
+    if (squad.overlookStep < kOverlooks)
+        return;                             // a moment yet
+    for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it)
+    {
+        Member& member = it->second;
+        const bool posted = member.task.kind == TaskHold && member.task.high && flat(member.task.look, plan.objective) < 1.0f;
+        if (posted && !member.failures && time < member.task.until)
+            continue;
+        for (std::size_t i = 0; posted && member.failures && i < squad.overlooks.size(); ++i)
+            squad.overlooks[i].refused = squad.overlooks[i].refused || flat(squad.overlooks[i].at, member.task.place) < 5.0f;
+        member.failures = 0;
+        const Overlook* best = 0;
+        float most = 0.0f;
+        for (std::size_t i = 0; i < squad.overlooks.size(); ++i)
+        {
+            const Overlook& one = squad.overlooks[i];
+            WatchFacts facts = one.facts;
+            facts.walk = metresTo(member.at, one.at);
+            for (std::map<unsigned int, Member>::const_iterator mate = squad.members.begin(); mate != squad.members.end(); ++mate)
+                if (mate != it && mate->second.task.kind == TaskHold && mate->second.task.high)
+                    facts.mate = std::min(facts.mate, flat(mate->second.task.place, one.at));
+            facts.crosses = flat(member.at, plan.objective) > 15.0f && passes(member.at, one.at, plan.objective) < 15.0f;
+            const float worth = one.refused ? 0.0f : watchWorth(facts);
+            if (worth <= most)
+                continue;
+            most = worth;
+            best = &one;
+        }
+        // With none left for him: his side of it, and when he does not get there either, where he is.
+        Vec3 round = towardsAngle(plan.objective, sectorAngle(static_cast<int>(std::distance(squad.members.begin(), it)), plan.members, squad.overlookFrom, false), 0.5f * tuning().Orders_coverFar);
+        if (posted && flat(member.task.place, round) < 6.0f)
+            round = member.at;
+        give(member, TaskHold, best ? best->at : round, best ? 8.0f : 15.0f, above(plan.objective, 1.2f), time, 600.0);
+        member.task.high = true;
+        member.moves = false;
+        say(LogSquad, "squad %d: bot %u covers %.0f/%.0f from %.0f/%.0f, %.0f m off, %.0f m up, %.0f m to go (worth %.2f)", key, member.bot->getBotId(), plan.objective.x,
+            plan.objective.z, member.task.place.x, member.task.place.z, flat(member.task.place, plan.objective), member.task.place.y - plan.objective.y,
+            flat(member.at, member.task.place), most);
     }
 }
 
@@ -1018,6 +1158,7 @@ void forgetSquads()
     sieges.clear();
     groups.clear();
     repulses.clear();
+    stands.clear();
     forgetSupplies();
     apart.clear();
 }
@@ -1072,9 +1213,10 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
         squad.hasDoor = false;
         squad.tactic = TacticStraight;
     }
-    const bool secures = time < squad.secureUntil;
+    const bool secures = time < squad.secureUntil && plan.told != MissionRush;
     if (secures)
     {
+        plan.told = MissionNone;
         plan.hasObjective = plan.owned = true;
         plan.objective = squad.takenAt;
         plan.radius = squad.takenRadius;
@@ -1120,6 +1262,8 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
         }
         const Vec3 last = plan.route.size() > 1 ? plan.route[plan.route.size() - 2] : lead.at;
         const float metres = flat(last, plan.objective);
+        if (plan.told == MissionWatch && closest < 100.0f + t.Orders_coverFar)
+            seekOverlooks(squad, key, lead.at, leadInfo ? leadInfo : own);
         if (metres > 1.0f)
         {
             plan.forward.x = (plan.objective.x - last.x) / metres;
@@ -1135,12 +1279,18 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
         why = "led by a player";
     else if (plan.hasObjective)
     {
-        const bool contact = !plan.threats.empty();
+        const bool contact = !plan.threats.empty() && plan.told != MissionRush;          // who is to be there at once does not stop to fight
         const bool wasNear = plan.mode == SquadBounds;
         if (!squad.whole.empty() && !contact && left < (plan.mode == SquadHold ? 30.0f : 14.0f))
         {
             mode = SquadHold;
             why = "waits on the shore for a boat";
+        }
+        else if (plan.told == MissionWatch)
+        {
+            const bool near = closest < t.Orders_coverFar + (plan.mode == SquadHold ? 25.0f : 0.0f);
+            mode = near ? SquadHold : contact || (wasNear && time - squad.contactTime < 3.0) ? SquadBounds : SquadTravel;
+            why = near ? "covers it from here" : contact ? "contact" : "nothing around";
         }
         else if (plan.owned && closest < t.Squad_holdRadius * (plan.mode == SquadHold ? 2.0f : 1.0f))
         {
@@ -1188,6 +1338,8 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
         runBounds(squad, key, time, coordination);
     else if (mode == SquadCapture)
         spread(squad, key, time, TaskCapture, std::max(plan.radius * 0.8f, 3.0f));
+    else if (mode == SquadHold && plan.told == MissionWatch && squad.whole.empty())
+        watchOver(squad, key, time);
     else if (mode == SquadHold)
     {
         // "Hold", from his leader to one of them: there, and not somewhere about.

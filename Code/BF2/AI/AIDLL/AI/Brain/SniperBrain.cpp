@@ -757,7 +757,8 @@ bool sniperTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& ta
     if (given.kind == TaskBoard || given.kind == TaskRide || given.kind == TaskDismount)
         no = "a vehicle";
     else if (byLeader && (told->mission.kind == MissionFollow || told->mission.kind == MissionTransport || told->mission.kind == MissionDestroy
-                          || told->mission.kind == MissionRepair))
+                          || told->mission.kind == MissionRepair || told->mission.kind == MissionRush || told->mission.kind == MissionBoard
+                          || told->mission.kind == MissionHunt))
         no = "his leader wants him for something else";
     else if (byLeader)
     {

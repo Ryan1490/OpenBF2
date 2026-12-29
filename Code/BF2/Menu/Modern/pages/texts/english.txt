@@ -767,8 +767,14 @@ command.job.take | Takes #
 command.job.hold | Holds #
 command.job.destroy | Destroys: #
 command.job.repair | Repairs: #
-command.job.transport | Carries to #
+command.job.transport | Goes back to #
 command.job.follow | Follows #
+command.job.cover | Covers #
+command.job.board | Gets into #
+told.leader | his leader
+told.here | his place
+told.vehicle | a vehicle
+told.theirs | an enemy vehicle
 command.asked | no answer yet
 command.agreed | accepted
 command.progress.2 | Done
@@ -985,6 +991,9 @@ radio.why.dead | Only from within the game: spawn first.
 radio.why.cooldown | Not ready yet.
 radio.why.allies | Friends are too close.
 radio.why.destroyed | The installation is destroyed.
+radio.why.object | There is nothing to destroy or to repair there.
+radio.why.lost | The vehicle is out of sight.
+radio.why.taken | The vehicle is taken or destroyed.
 radio.why.none | There is none on this map.
 radio.why.place | Not at this place.
 radio.why.empty | Nothing left to send.
@@ -2239,6 +2248,7 @@ squad.noChief | No commander to ask
 squad.sent | Order given: #
 squad.asked2 | Asked for: #
 squad.orderHint | Choose an order and then the place, or press the right button on the map: orders and requests for that place.
+squad.pressRide | Press on an empty vehicle on the map. Anywhere else: they come to you. Right button: cancel.
 squad.orderAlive | You give orders once you are in the match.
 squad.chiefShort | CO
 squad.order.4 | Move
@@ -2433,21 +2443,21 @@ help.facet.shield | Shield
 help.facet.both | Both
 help.facet.decoys | Decoys
 help.order.attack | Your bots go and take the flag: they run there, fight, and stay in its circle until it is yours.
-help.order.attack.give | Choose the order, then click the flag. Far from any flag they go to the place and fight there.
-help.order.attack.ends | The flag is yours, or you give another order.
+help.order.attack.give | Choose the order, then click the flag. Anywhere else they clear the place, 25 m around, and hold it.
+help.order.attack.ends | The flag is yours; elsewhere, 45 s without an enemy; or another order.
 help.order.attack.note | One man only? Choose him first in "Order to".
-help.order.cover | Your bots guard a flag that is yours: they spread around it and shoot at whatever comes near.
-help.order.cover.give | Choose the order, then click one of your flags. Anywhere else they guard the place itself.
+help.order.cover | Your bots do not go there: they take cover 20 to 60 m away, with the place in sight, and shoot at whatever shows itself.
+help.order.cover.give | Choose the order, then click the place. On a flag that is yours they go and guard it, around the pole.
 help.order.cover.ends | No enemy for a while, the flag is lost, or another order.
 help.order.cover.note | One man only? Choose him first in "Order to".
-help.order.go | Your bots go to that very place and hold it, about a dozen metres around.
+help.order.go | Your bots run there as fast as they can, without stopping to fight, even under fire.
 help.order.go.give | Choose the order, then click anywhere on the map.
-help.order.go.ends | They are there and all is quiet, or you give another order.
-help.order.go.note | No flag is meant: they will not try to take one.
-help.order.mount | Your bots get into your vehicle while there are seats. The others follow on foot.
-help.order.mount.give | Nothing to click on the map: it goes out at once. Be aboard already.
-help.order.mount.ends | You give another order.
-help.order.mount.note | Without a vehicle they simply stay close to you.
+help.order.go.ends | They have been there for 30 s: they are free again. Or another order.
+help.order.go.note | To keep them there, give "Hold here" next.
+help.order.mount | Your bots take the empty vehicle that you point at, the driver's seat as well, and wait in it for what is next.
+help.order.mount.give | On foot: click an empty vehicle. Already aboard: it goes out at once, and they get in with you.
+help.order.mount.ends | You give another order: they drive off with it.
+help.order.mount.note | Beside the vehicle, one seat is kept for you. Whoever has none follows you on foot.
 help.order.hold | Your bots stop where they are and defend their place. You can leave without them.
 help.order.hold.give | Nothing to click on the map: it goes out at once.
 help.order.hold.ends | Only when you give another order.
@@ -2460,9 +2470,9 @@ help.order.follow | Your bots go along with you, a few metres away, and fight on
 help.order.follow.give | Nothing to click on the map: it goes out at once.
 help.order.follow.ends | You give another order.
 help.order.follow.note | They take no flag unless you go there.
-help.order.destroy | Your bots go and destroy the enemy's installation: radar, gun or UAV station.
-help.order.destroy.give | Choose the order, then click the installation. With none close by, it counts as "Attack".
-help.order.destroy.ends | It is destroyed, or you give another order.
+help.order.destroy | Your bots go and destroy the installation, or the enemy vehicle that has been spotted: they go after it.
+help.order.destroy.give | Choose the order, then click the installation or the vehicle. With none there, it counts as "Attack".
+help.order.destroy.ends | It is destroyed, the vehicle has been out of sight for a minute, or another order.
 help.order.destroy.note | One of them needs explosives. Without him they give up after a while.
 help.command.attack | The squad goes and takes the flag, and stays in its circle until it is yours.
 help.command.attack.give | Choose one squad or more, the order, then the place. Or pull an arrow from the mark of the squad.

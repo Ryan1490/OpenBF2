@@ -94,7 +94,7 @@ void Deck::frame(double step, bool on, const std::vector<double>& lengths, const
         const double whole = lengthOf(now.piece);
         if (over[m_now])
         {
-            m_failed = whole > 1.0 && now.at < 1.0 ? m_failed + 1 : 0;      // over as soon as it was begun: its file cannot be played, or there is no voice for it
+            m_failed = now.at < 1.0 && !(whole > 0.0 && whole <= 1.0) ? m_failed + 1 : 0;   // over as soon as it was begun: its file cannot be played, or there is no voice for it
             if (!wants || m_failed >= 3)
                 rest(after(now.piece, lot), 0.0);
             else

@@ -893,7 +893,8 @@ void BfSound::addMenuSound(const std::string& name, const std::string& file, flo
     t->setIs3dSound(false);
     t->setLoopCount(loop ? 0u : 1u);
     t->setStopType(0);
-    t->setFlags(t->getFlags() | 1u);
+    // [CHOSEN, not recovered] docs/music.md: whatever its file is called, it is of a menu and not of the battle, and is not turned down with that (throughCamera).
+    t->setFlags(t->getFlags() | 1u | static_cast<unsigned int>(soundmix::Interface + 1) << soundmix::ClassShift);
     t->setIsUsed();
     t->setVolumeGroup(3);
     ISound* sound = t->createSound();

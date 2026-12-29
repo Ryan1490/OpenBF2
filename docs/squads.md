@@ -47,12 +47,30 @@ Two views, and a button for each: *My squad* and *All squads*. Whoever has no sq
 ## Orders
 
 A leader who lives has a row of orders below the map, for his whole squad or for the bots that he picks in the row above it, those of [the wheel](bot-commander.md) (`wheel.orders` in `contents.con`). Attack, cover, go and
-destroy wait for a press on the map, which takes the flag it is on; the others are about him or about where each of them stands, and go off at once. A press of **the right button** on the map puts away what he has in his hand; with an empty hand it opens a menu with all of that for the place that he is on
+destroy wait for a press on the map, which takes the flag it is on; so does *into a vehicle* when he is on foot, and the empty vehicles stand out until then. The others are about him or about where each of them stands, and go off at once. A press of **the right button** on the map puts away what he has in his hand; with an empty hand it opens a menu with all of that for the place that he is on
 ([the same menu](commander.md#the-right-button) as that of a commander). The players of his squad get the order of the game itself, its bots what it does not know as well (`ordering::gives`, judged by the server like those
 of the wheel).
 
 **One man alone.** With somebody chosen in the list, or by his mark on the map, an order goes to him and to nobody else. A bot does it. A player reads it on his page, *For you alone*, with its ring on the map, and so
 does his leader; it ends when he is there, after five minutes, when he changes his squad, or when the leader takes it back (*Take his order back*; `personal` line of the state, `tellAlone` in `CommandServer.cpp`).
+
+**What his bots do with it.** On a flag an order is what it is in the original. Elsewhere, and only from the leader of the squad (`fromOrder` and `boards` in `CommanderBrain.cpp`, `judge` in `CommandRules.h`):
+
+| Order | On a flag | Anywhere else |
+|---|---|---|
+| Attack | They take it | They clear the place, 25 m around it, and hold it until nobody has shown himself there for 45 s |
+| Cover | One of ours: they guard it | They do not go there: each takes another place 20 to 60 m away from which he sees it, behind something if he can, and shoots at whoever shows himself (`watchOver` in `SquadBrain.cpp`) |
+| Go | | As fast as they can, without a stop to fight, whoever shoots; 30 s later they are free again |
+| Into a vehicle | | Into the empty one that he points at, the wheel first, the nearest men first. One seat is kept for him when he stands beside it, and who has no seat goes with him. There they wait for the next order, and drive off with it. With nothing to take there: into the one he sits in |
+| Destroy | An installation within 40 m: they destroy it | An enemy vehicle that his side has seen in the last minute, or that he has before his eyes: they go after it wherever it drives and stop 40 m from it, from where the launchers and the charges go on by themselves. A minute without a sight of it ends it. With nothing of the kind there it is an attack |
+| Hold, regroup, follow | | As before |
+
+- One man alone does the same, and his own order goes before that of the squad. The last word counts.
+- The server alone judges. A computer sends a place and nothing else, and hears of no enemy vehicle that its player could not see for himself: what he points at has to be in a clear line from him, within 400 m.
+- A commander's orders mean what they did, also when a leader takes one over by saying yes to it.
+- With the game's own order for the players of the squad goes the line for the bots. Whichever of the two comes first, *follow me* and its like stay what they are.
+- The mod sets the numbers, in a file of `ai/Brain`: `aiSettings.setBrain Orders.clears 25`, `Orders.clearHolds 45`, `Orders.coverNear 20`, `Orders.coverFar 60`, `Orders.goStays 30`, `Orders.rideReach 12`, `Orders.huntReach 40`, `Orders.huntKnown 60`,
+  `Orders.huntOff 40` (`BrainSettings.h`).
 
 ## What he asks for
 

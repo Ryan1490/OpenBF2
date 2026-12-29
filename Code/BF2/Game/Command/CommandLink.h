@@ -27,7 +27,7 @@ const std::size_t kOrderBytes = 2048;               // of one block of orders; m
 
 enum Post { PostGuns, PostSatellite, PostUav, kPosts };
 enum Asset { AssetScan, AssetDrone, AssetArtillery, AssetCrate, AssetVehicle, kAssets };
-enum Job { JobNone, JobMove, JobTake, JobHold, JobDestroy, JobRepair, JobTransport, JobFollow, kJobs };
+enum Job { JobNone, JobMove, JobTake, JobHold, JobDestroy, JobRepair, JobTransport, JobFollow, JobCover, JobBoard, kJobs };      // the last two are only told, not asked for
 enum Progress { ProgressGoing, ProgressEngaged, ProgressDone, ProgressAbandoned, ProgressRefused, kProgresses };
 enum Stance { StanceFree, StanceFollow, StanceHold, StanceRegroup, StanceMount, kStances };
 
@@ -43,7 +43,7 @@ inline const char* assetName(int asset)
 }
 inline const char* jobName(int job)
 {
-    static const char* const names[kJobs] = {"none", "move", "take", "hold", "destroy", "repair", "transport", "follow"};
+    static const char* const names[kJobs] = {"none", "move", "take", "hold", "destroy", "repair", "transport", "follow", "cover", "board"};
     return job >= 0 && job < kJobs ? names[job] : "none";
 }
 inline const char* progressName(int progress)
@@ -747,14 +747,15 @@ inline bool read(const std::string& line, Order& order)
         next.job = numberOf(jobName, kJobs, words[2]);
         // "none": what was ordered before is over; follow and transport need no place.
         const bool alone = next.job == JobNone || next.job == JobFollow || next.job == JobTransport;
-        good = link::whole(words[1], next.who) && next.who >= 0 && next.job >= 0
+        good = link::whole(words[1], next.who) && next.who >= 0 && next.job >= 0 && next.job < JobCover
                && (count >= 4 ? link::target(words[3], next) : alone);
     }
     else if (what == "stance" && count >= 3)
     {
         next.kind = OrderStance;
         next.stance = numberOf(stanceName, kStances, words[2]);
-        good = link::someone(words[1], next.who) && next.stance >= 0;
+        good = link::someone(words[1], next.who) && next.stance >= 0
+               && (count < 4 || (next.stance == StanceMount && link::place(words[3], next)));           // into what stands there
     }
     else if (what == "role" && count >= 3)
     {
@@ -851,7 +852,7 @@ inline std::string write(const Order& order)
     {
     case OrderToSquad: out << "squad " << order.who << ' ' << jobName(order.job) << at.str(); break;
     case OrderToBot: out << "bot " << order.who << ' ' << jobName(order.job) << at.str(); break;
-    case OrderStance: out << "stance " << who.str() << ' ' << stanceName(order.stance); break;
+    case OrderStance: out << "stance " << who.str() << ' ' << stanceName(order.stance) << (order.stance == StanceMount ? at.str() : std::string()); break;
     case OrderRole:
         out << "role " << who.str() << ' ';
         if (order.role < 0)

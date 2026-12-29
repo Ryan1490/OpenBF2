@@ -1,17 +1,22 @@
 <div class="hScene hCover">
-	<div class="hAt under a1"><div class="hRing squad" style="left: -62dp; top: -62dp; width: 124dp; height: 124dp;"></div></div>
-	<div class="hPole" style="left: 556dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a2"></div></div>
-	<div class="hAt hMan squad a4"><div class="hNose a3"></div><div class="hBody"><div class="hStar"></div></div></div>
-	<div class="hAt hMan squad a6"><div class="hNose a5"></div><div class="hBody">1</div></div>
-	<div class="hAt hMan squad a8"><div class="hNose a7"></div><div class="hBody">2</div></div>
-	<div class="hAt hMan squad a10"><div class="hNose a9"></div><div class="hBody">3</div></div>
-	<div class="hAt hMan foe a12"><div class="hNose a11"></div><div class="hBody"></div></div>
-	<div class="hAt over a13"><div class="hShot gold" style="width: 94.9dp;"></div></div>
-	<div class="hAt over a14"><div class="hShot gold" style="width: 94.9dp;"></div></div>
-	<div class="hAt  a15"><div class="hTag gold"><div class="hIcon cover"></div></div></div>
-	<div class="hAt top a16"><div class="hKey"><div class="hIcon cover"></div><div>[[]]</div></div></div>
-	<div class="hAt top a17"><div class="hKeyLit"></div></div>
-	<div class="hAt top a18"><div class="hHand"></div></div>
-	<div class="hAt over a19"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
-	<div class="hAt over a20"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt under a1"><div class="hRing goal" style="left: -40dp; top: -40dp; width: 80dp; height: 80dp;"></div></div>
+	<div class="hAt hMan squad a3"><div class="hNose a2"></div><div class="hBody"><div class="hStar"></div></div></div>
+	<div class="hAt hMan squad a5"><div class="hNose a4"></div><div class="hBody">1</div></div>
+	<div class="hAt hMan squad a7"><div class="hNose a6"></div><div class="hBody">2</div></div>
+	<div class="hAt hMan squad a9"><div class="hNose a8"></div><div class="hBody">3</div></div>
+	<div class="hAt  a10"><div class="hTag squad"><div class="hIcon cover"></div></div></div>
+	<div class="hAt  a11"><div class="hTag squad"><div class="hIcon cover"></div></div></div>
+	<div class="hAt  a12"><div class="hTag squad"><div class="hIcon cover"></div></div></div>
+	<div class="hAt hMan foe a14"><div class="hNose a13"></div><div class="hBody"></div></div>
+	<div class="hAt over a15"><div class="hShot gold" style="width: 160.9dp;"></div></div>
+	<div class="hAt over a16"><div class="hShot gold" style="width: 158.1dp;"></div></div>
+	<div class="hAt over a17"><div class="hShot gold" style="width: 160.9dp;"></div></div>
+	<div class="hAt hMan foe a19"><div class="hNose a18"></div><div class="hBody"></div></div>
+	<div class="hAt over a20"><div class="hShot gold" style="width: 162dp;"></div></div>
+	<div class="hAt over a21"><div class="hShot gold" style="width: 146.8dp;"></div></div>
+	<div class="hAt top a22"><div class="hKey"><div class="hIcon cover"></div><div>[[]]</div></div></div>
+	<div class="hAt top a23"><div class="hKeyLit"></div></div>
+	<div class="hAt top a24"><div class="hHand"></div></div>
+	<div class="hAt over a25"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a26"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
 </div>

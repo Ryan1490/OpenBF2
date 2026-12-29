@@ -200,6 +200,7 @@ std::map<unsigned int, double> calls;       // by bot: until when he is to wait 
 struct Shy { double until = -1000.0, last = -1000.0; int times = 0; };
 std::map<unsigned int, Shy> shies;          // by object: nobody has got to it, or it is no good
 std::map<unsigned int, double> unled;       // by object: left to the original, whoever sits in it, until when
+std::map<unsigned int, double> kept;        // by object: for those whom their leader sends into it, until when
 std::map<std::pair<unsigned int, unsigned int>, double> gaveUp;     // by vehicle and what stops the way up, until when
 std::map<std::pair<unsigned int, int>, double> cutOff;     // by vehicle and squad: no way from there to near its goal, until when
 std::map<unsigned int, double> unwanted;    // by object: it stops the way up, somebody should drive it off; until when
@@ -696,8 +697,19 @@ void setGoal(Ride& ride, const Man& lead, double time)
     // A mere seat does not move by itself: then what it is in, or was promised to him.
     Information* const goes = whose == &lead && lead.own->getMobile() ? lead.own : infoOf(ride.vehicle);
     const bool has = goes && goalOf(whose->bot, goes, plan, goal);
+    const Told* const word = toldOf(whose->bot);
+    const bool keeps = word && word->rank > RankBrain;          // a player has put it there: it makes no round
+    if (has && plan.told == MissionBoard)   // it stays where it is until his leader says where it goes
+    {
+        ride.hasGoal = false;
+        ride.owned = true;
+        ride.goal = ride.at;
+        ride.goalAt = time;
+        ride.postAt = 0.0;
+        return;
+    }
     // Nothing to take: armour makes the round of what they will come for next.
-    if (ride.armour && (!has || plan.owned) && ride.mind.phase == RidePost && time - ride.mind.since > patrol && time - ride.postAt > patrol)
+    if (ride.armour && (!has || plan.owned) && !keeps && ride.mind.phase == RidePost && time - ride.mind.since > patrol && time - ride.postAt > patrol)
     {
         const std::vector<Objective>& all = objectives();
         std::vector<int> ours;
@@ -714,7 +726,7 @@ void setGoal(Ride& ride, const Man& lead, double time)
             tell(ride, text);
         }
     }
-    const bool rounds = ride.postAt > 0.0 && (!has || plan.owned);
+    const bool rounds = ride.postAt > 0.0 && (!has || plan.owned) && !keeps;
     if (!rounds)
         ride.postAt = 0.0;
     const Vec3 to = rounds ? ride.post : has ? plan.objective : ride.at;
@@ -1981,6 +1993,7 @@ RideFacts factsOf(Ride& ride, Information* primary, const Man* driver, double ti
     facts.idle = ride.idle;
     facts.clears = ride.clears != 0;
     facts.lifts = ride.lifts >= 0;
+    facts.waits = driver && boardsWhich(driver->bot) == ride.vehicle;
     Vec3 where = {0.0f, 0.0f, 0.0f};
     double said = 0.0;
     facts.told = driver && ride.mind.phase == RideLoad && lasted(ride, time) > 1.0 && callerOf(*driver, kSaysGo, 40.0f, where, said) != 0
@@ -2106,6 +2119,21 @@ void update(Ride& ride, double time)
         ride.hasGoal = ride.owned = true;
         ride.radius = 10.0f;
     }
+    // Who has been sent into another one gets out of this one.
+    for (std::size_t i = 0; i < ride.seats.size(); ++i)
+        if (const Man* const man = ride.seats[i].taken && !ride.seats[i].leaves ? manOf(ride.seats[i].bot) : 0)
+        {
+            const unsigned int other = boardsWhich(man->bot);
+            if (other == kNobody || other == ride.vehicle)
+                continue;
+            say(LogSquad, "ride %d: bot %u gets out, his leader has sent him into another vehicle", ride.number, ride.seats[i].bot);
+            if (i == 0)
+            {
+                ride.given = true;
+                ride.givenAt = time;
+            }
+            ride.seats[i].leaves = true;
+        }
     if (ride.hasGoal || !driver)
         ride.goalAt = time;
     else if (time - ride.goalAt > 15.0)
@@ -2247,6 +2275,9 @@ std::vector<Chance> unused(int side, double time)
         if (!vehicle || rides.count(primary->getObjectId()) || !primary->getAIObject()->getIsAllowedByBots()
             || !primary->getUnit()->isTeamLocked(side) || primary->getUnit()->isOccupied() || isUpset(primary)
             || !(healthOf(primary) > boardsAbove(primary, side)) || primary->getMobile()->getSpeedMagnitude() > 1.0f || isOthers(primary, side))
+            continue;
+        const std::map<unsigned int, double>::const_iterator his = kept.find(primary->getObjectId());
+        if (his != kept.end() && time < his->second)
             continue;
         const std::map<unsigned int, Shy>::const_iterator shy = shies.find(primary->getObjectId());
         NavmeshSpot spot;
@@ -2454,6 +2485,7 @@ void forgetCrews()
     calls.clear();
     shies.clear();
     unled.clear();
+    kept.clear();
     landed.clear();
     berths.clear();
     gaveUp.clear();
@@ -3014,6 +3046,30 @@ bool keepsGun(Bot* bot)
 }
 
 // Whoever swims past a boat of ours gets in, whether a bot or a player steers it, or nobody: the shore can be far away.
+// A seat of it, from the `first` one on, that is free and that no other bot is on his way to. `promised`: nor one that its ride keeps for another.
+static bool freeSeat(BotMain* bot, Information* whole, std::size_t first, bool promised, unsigned int& seat, Vec3& at)
+{
+    const std::vector<unsigned int> seats = seatsOf(whole, bot->getSide());
+    const std::map<unsigned int, Ride>::const_iterator ride = promised ? rides.find(whole->getObjectId()) : rides.end();
+    for (std::size_t i = first; i < seats.size(); ++i)
+    {
+        Information* const one = infoOf(seats[i]);
+        if (!one || !one->getUnit() || one->getUnit()->isOccupied())
+            continue;
+        bool meant = false;
+        for (std::map<unsigned int, Wish>::const_iterator it = wishes.begin(); it != wishes.end() && !meant; ++it)
+            meant = it->first != bot->getBotId() && it->second.first == seats[i] && now() < it->second.second;
+        for (std::size_t k = 0; ride != rides.end() && k < ride->second.seats.size() && !meant; ++k)
+            meant = ride->second.seats[k].handle == seats[i] && ride->second.seats[k].bot != kNobody && ride->second.seats[k].bot != bot->getBotId();
+        if (meant)
+            continue;
+        seat = seats[i];
+        at = whole->getPosition();
+        return true;
+    }
+    return false;
+}
+
 bool boatFor(BotMain* bot, unsigned int& seat, Vec3& at)
 {
     const int side = bot->getSide();
@@ -3034,23 +3090,10 @@ bool boatFor(BotMain* bot, unsigned int& seat, Vec3& at)
         const float away = flat(boat->getPosition(), his);
         if (away >= least)
             continue;
-        const std::vector<unsigned int> seats = seatsOf(boat, side);
-        for (std::size_t k = 0; k < seats.size(); ++k)
+        if (freeSeat(bot, boat, 1, false, seat, at) || freeSeat(bot, boat, 0, false, seat, at))         // the wheel last
         {
-            const std::size_t which = (k + 1) % seats.size();       // the wheel last
-            Information* const one = infoOf(seats[which]);
-            if (!one || !one->getUnit() || one->getUnit()->isOccupied())
-                continue;
-            bool meant = false;
-            for (std::map<unsigned int, Wish>::const_iterator it = wishes.begin(); it != wishes.end() && !meant; ++it)
-                meant = it->first != bot->getBotId() && it->second.first == seats[which] && now() < it->second.second;
-            if (meant)
-                continue;
-            seat = seats[which];
-            at = boat->getPosition();
             least = away;
             found = true;
-            break;
         }
     }
     // The seat he was promised is in a boat on the other shore: he does not swim past this one to it.
@@ -3090,23 +3133,58 @@ bool seatBeside(BotMain* bot, Information* his, unsigned int& seat, Vec3& at)
     }
     if (!whole || flat(whole->getPosition(), standsAt(selfOf(bot))) > 90.0f)
         return false;
-    const std::vector<unsigned int> seats = seatsOf(whole, side);
     // The wheel is for the leader, who is not in it yet.
-    for (std::size_t i = 1; i < seats.size(); ++i)
+    return freeSeat(bot, whole, 1, false, seat, at);
+}
+
+unsigned int emptyRide(int side, const Vec3& at, float metres, Vec3& where, int& seats)
+{
+    if (!crewsServe())
+        return kNobody;
+    std::vector<unsigned int> handles;
+    static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)->getAllInformation(handles, side, true, 0, 0);
+    Information* best = 0;
+    for (std::size_t i = 0; i < handles.size(); ++i)
     {
-        Information* const one = infoOf(seats[i]);
-        if (!one || !one->getUnit() || one->getUnit()->isOccupied())
+        Information* const one = infoOf(handles[i]);
+        if (!one || !one->isPrimary() || one->isOfType(ITSoldier) || !one->getUnit() || !one->getMobile() || !one->getAIObject()
+            || !one->getAIObject()->getIsAllowedByBots() || !one->getUnit()->isTeamLocked(side) || flat(one->getPosition(), at) >= metres || isUpset(one)
+            || !(healthOf(one) > 0.3f) || one->getMobile()->getSpeedMagnitude() > 2.0f)
             continue;
-        bool meant = false;
-        for (std::map<unsigned int, Wish>::const_iterator it = wishes.begin(); it != wishes.end() && !meant; ++it)
-            meant = it->first != bot->getBotId() && it->second.first == seats[i] && now() < it->second.second;
-        if (meant)
+        bool taken = false;
+        const std::vector<unsigned int> all = seatsOf(one, side);
+        for (std::size_t s = 0; s < all.size() && !taken; ++s)
+            taken = infoOf(all[s]) && infoOf(all[s])->getUnit() && infoOf(all[s])->getUnit()->isOccupied();
+        if (taken || (best && flat(best->getPosition(), at) <= flat(one->getPosition(), at)))
             continue;
-        seat = seats[i];
-        at = whole->getPosition();
-        return true;
+        best = one;
+        seats = static_cast<int>(all.size());
     }
-    return false;
+    if (!best)
+        return kNobody;
+    where = best->getPosition();
+    kept[best->getObjectId()] = now() + 10.0;
+    const std::map<unsigned int, Ride>::iterator others = rides.find(best->getObjectId());
+    if (others != rides.end())
+        end(others->second, "a leader has it for his squad", now());
+    return best->getHandle();
+}
+
+bool seatIn(BotMain* bot, unsigned int vehicle, unsigned int& seat, Vec3& at)
+{
+    Information* const whole = infoOf(vehicle);
+    if (!whole || isGone(whole) || !freeSeat(bot, whole, 0, true, seat, at))
+        return false;
+    kept[whole->getObjectId()] = now() + 10.0;
+    return true;
+}
+
+void freesFrom(BotMain* bot, const char* why)
+{
+    Ride* const ride = rideOf(bot->getBotId());
+    Seat* const seat = ride ? seatOf(*ride, bot->getBotId()) : 0;
+    if (seat && !seat->taken)
+        release(*ride, *seat, why, now());
 }
 
 void missesSeat(BotMain* bot, const char* why)

@@ -124,7 +124,11 @@ void readPiece(std::size_t which)
         }
         ISound* const sound = g_bfSound->getSound(name);
         if (!sound || !sound->getTemplate()->checkSampleAvailable(0))
+        {
+            // SoundFile::loadOgg: the original takes the files of one encoder alone, and says so nowhere.
+            modlog::wrong("openbf2.deployAmbience.music: %s cannot be played. The game takes a .wav of 16 bits, or an .ogg of the encoder \"Xiph.Org libVorbis I 20030909\" (oggenc 1.0.1), and no other", file.c_str());
             return;
+        }
         piece.names[hand] = name;
         const float* const parts = static_cast<const float*>(sound->getSampleInfo(0));      // before its loop, the loop, after it
         piece.seconds = parts ? parts[0] + parts[1] + parts[2] : 0.0;
