@@ -85,6 +85,7 @@ static Moment falls(float t, float x, float left)
     now.cause = Cause::Shot;
     now.strength = 1.0f;
     now.left = left - t;
+    now.looks = true;
     return now;
 }
 
@@ -200,12 +201,52 @@ static void whoLooks()
     LastView   view, other;
     const Played right = plays(view, fall, Manner::Whole, World(), 1.0f / 60.0f, 6.0f, 0.0f, 60.0f), none = plays(other, fall, Manner::Whole, World(), 1.0f / 60.0f, 6.0f);
     const float turned = std::remainder(heldOf(right.views.back().turn).yaw - heldOf(none.views.back().turn).yaw, 360.0f);
-    check(near(turned, 35.0f, 1.5f), "he looks as far to the side as the mod says and no further");
+    check(near(turned, fall.look, 1.5f), "he looks as far to the side as the mod says and no further");
     Fall fixed;
     fixed.look = 0.0f;
     LastView   stiff;
     const Played held = plays(stiff, fixed, Manner::Whole, World(), 1.0f / 60.0f, 6.0f, 0.0f, 60.0f);
     check(near(std::remainder(heldOf(held.views.back().turn).yaw - heldOf(none.views.back().turn).yaw, 360.0f), 0.0f, 0.5f), "look 0: not at all");
+}
+
+// The game reads the mouse thirty times a second, and he is shown more pictures than that: each of them turns by as much as the one before.
+static void theMouseIsSmooth()
+{
+    for (const float step : { 1.0f / 60.0f, 1.0f / 90.0f, 1.0f / 144.0f, 1.0f / 240.0f })
+    {
+        const Fall fall;
+        LastView   view;
+        const Eye  eye = eyeOf(World());
+        Stand      seen;
+        Moment     now;
+        now.alive = true;
+        now.eyes = stand(0.0f, 1.7f, 0.0f, 0.0f, 0.0f);
+        view.step(now, fall, Manner::Whole, eye, step, seen);
+        float least = 1000.0f, most = 0.0f, last = 0.0f, due = 0.0f, whole = 0.0f, before = 0.0f;
+        for (float t = 0.0f; t < 5.0f; t += step)
+        {
+            now = falls(t, 0.0f, 12.0f);
+            now.looks = t >= due;
+            if (now.looks)
+            {
+                due += 1.0f / 30.0f;
+                now.mouse[0] = t > 3.0f && t < 4.0f ? 60.0f / 30.0f : 0.0f;     // 60 degrees a second, for one second
+                whole += now.mouse[0];
+            }
+            view.step(now, fall, Manner::Whole, eye, step, seen);
+            const float yaw = heldOf(seen.turn).yaw, turned = std::remainder(yaw - last, 360.0f) / step;
+            if (t > 3.2f && t < 3.9f)
+            {
+                least = (std::min)(least, turned);
+                most = (std::max)(most, turned);
+            }
+            last = yaw;
+            if (t < 3.0f)
+                before = yaw;
+        }
+        check(least > 45.0f && most < 75.0f, "the view goes with the mouse evenly, however many pictures there are");
+        check(near(std::remainder(last - before, 360.0f), whole, 1.5f), "and as far as the mouse went");
+    }
 }
 
 static void theLight()
@@ -424,6 +465,7 @@ int main()
     theTurns();
     whoFalls();
     whoLooks();
+    theMouseIsSmooth();
     theLight();
     whoDies();
     whoSkips();

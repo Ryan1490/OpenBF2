@@ -24,6 +24,7 @@
 #include "SoundEngineMath.h"
 #include "../../Platform/X87Compat.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <climits>
@@ -591,7 +592,9 @@ void OpenALSample::applyDistanceAndCone()
     // [CHOSEN, not recovered] rangeScale is 1 in retail.
     al_Sourcef(m_source, AL_REFERENCE_DISTANCE, t->getMinDistance() * rangeScale());
     al_Sourcef(m_source, AL_ROLLOFF_FACTOR, t->m_rolloff);
-    const float reverb = t->getReverbLevel();
+    float reverb = t->getReverbLevel();
+    if (category() != soundmix::Interface)              // [CHOSEN, not recovered] docs/stun.md, "Who lies there"
+        reverb = (std::max)(reverb, 0.85f * t->getGlobalEffectLevel() * soundmix::value(soundmix::HearingFar));
     if (g_eaxAvailable)
         m_eax.lRoom = linearToMillibel(reverb);
     if (t->hasCone())
@@ -1026,6 +1029,10 @@ void OpenALSample::update(int steps)
     const float heard = kind == soundmix::Interface ? 0.0f : t->getGlobalEffectLevel(), dull = heard * soundmix::value(soundmix::HearingDull);
     if (dull > 0.0f)
         m_eax.lDirectHF -= (std::int32_t) (3400.0f * dull);
+    // As from far away: what comes straight from it is weak and without its highs, and what the place throws back is what he hears (applyDistanceAndCone, updateListener).
+    const float away = heard * soundmix::value(soundmix::HearingFar);
+    m_eax.lDirect = -(std::int32_t) (1300.0f * away);
+    m_eax.lDirectHF -= (std::int32_t) (2200.0f * away);
     float tinnitus = t->getGlobalEffectLevel() * g_soundEngineInstance->m_tinnitusLevel;
     if (g_eaxAvailable && (is3D() || 0.0f != g_soundProperties->get(SoundProperties::Use2dOcclusion)))
         setOcclusion(tinnitus);
@@ -1045,7 +1052,8 @@ void OpenALSample::update(int steps)
     const float boost = t->gainScale() * layer;
     gain = clamp01(volume * groupGain) * boost * gain * airFactor * mixGain(kind)
          * soundmix::throughCamera(soundmix::value(soundmix::CameraLevel), kind, is3D());      // docs/cameras.md
-    gain *= (1.0f - (g_eaxAvailable ? 0.55f : 0.85f) * dull) * (1.0f - heard * soundmix::value(soundmix::HearingGone));       // docs/stun.md
+    gain *= (1.0f - (g_eaxAvailable ? 0.55f : 0.85f) * dull) * (1.0f - heard * soundmix::value(soundmix::HearingGone))       // docs/stun.md
+         * (1.0f - (g_eaxAvailable ? 0.15f : 0.65f) * away);
     if (g_soundEngineInstance->m_localActive) {
         if (kind == soundmix::Ambience) {
             if (t->m_localRole != ambience::Preserve)

@@ -317,7 +317,7 @@ Le détail : `docs/camera-shake.md` du dépôt.
 | Composant | Sur | Lignes |
 |---|---|---|
 | `ExplosionStunComp` | un projectile ou un véhicule qui explose | `explosionStun.radius 8 30`, `.time 4`, `.trail 0.4`, `.blur 60`, `.sway 2`, `.sprint 0`, `.sound S_Nom`, `.muffle 80`, `.soundSpeed 55` |
-| `DownStateComp` | un soldat | `downState.sound S_Nom`, `.muffle 40` : tant qu'il est à terre |
+| `DownStateComp` | un soldat | `downState.sound S_Nom` (sans la ligne : le cœur du moteur ; `none` : rien), `.muffle 25`, `.far 80` : tant qu'il est à terre, le combat s'entend étouffé et comme au loin |
 | `HitReactionComp` | un soldat | `hitReaction.view 5`, `.weapon 11`, `.time 0.08 0.3`, `.fullDamage 30` |
 | `ProjectileSuppressionComp` | un projectile | `suppression.nearMiss 2`, `.nearMissRadius 2`, `.impact 0`, `.explosion 0`, `.explosionHold 3`, `.maxLevel 60` |
 | `SuppressionMeterComp` | un kit ou un soldat | `suppressionMeter.size 100`, `.lockTime 1`, `.reductionPerSecond 20`, `.sound S_Nom` |
@@ -338,7 +338,7 @@ Le détail : `docs/stun.md` et `docs/suppression.md` du dépôt.
 |---|---|---|
 | `kick` | 12 | degrés dont le coup le plus fort pousse la tête |
 | `fall`, `blast` | 0.8, 0.5 | part du mouvement de la tête suivie dans la chute ; pareil quand une explosion l'emporte |
-| `look` | 35 | degrés de chaque côté où il peut regarder à terre |
+| `look` | 80 | degrés de chaque côté où il peut regarder à terre |
 | `fade` | 70 | % de lumière perdue quand on ne peut plus le relever |
 | `head` | 0.4 | secondes de noir après une balle dans la tête |
 | `revive` | 0.6 | secondes pour se relever |

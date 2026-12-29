@@ -63,7 +63,7 @@ struct
     float    facing = 0.0f;                 // where he looked when he still stood
     double   burstAt = -1000.0, struckAt = -1000.0;
     float    angle = 0.0f, mouse[2] = { 0.0f, 0.0f };
-    bool     skips = false, ours = false;
+    bool     skips = false, ours = false, looks = false;
     Mat4     shown = Mat4::getIdentity();
 } s;
 
@@ -204,6 +204,7 @@ void deathLooks(float right, float down)
     static float* const high = Vars::getFloat("phy-soldier-look-factor-y", 5.0f);
     s.mouse[0] += right * *across;
     s.mouse[1] -= down * *high;             // up is negative there
+    s.looks = true;
 }
 
 void deathSkips() { s.skips = true; }
@@ -267,9 +268,9 @@ void deathView(Mat4& camera, world::IPlayer& player, double seconds)
     s.clock += seconds;
     s.ours = false;
     const float mouse[2] = { s.mouse[0], s.mouse[1] };
-    const bool  skips = s.skips;
+    const bool  skips = s.skips, looks = s.looks;
     s.mouse[0] = s.mouse[1] = 0.0f;
-    s.skips = false;
+    s.skips = s.looks = false;
     if (!counts() || player.getOverheadCameraEnabled())
     {
         s.view.clear();
@@ -325,6 +326,7 @@ void deathView(Mat4& camera, world::IPlayer& player, double seconds)
     now.mouse[0] = mouse[0];
     now.mouse[1] = mouse[1];
     now.skips = skips;
+    now.looks = looks;
     const world::ICameraObject* const free = player.getCamera();
     now.flies = !now.alive && free && static_cast<int>(free->getViewMode()) != kTraces;
 

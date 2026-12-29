@@ -99,6 +99,7 @@ enum Property
     CameraLevel,                // set while the ear is on the camera of a mate, or -1 (SoundCategory.h, throughCamera)
     HearingDull, HearingSpeed, HearingGone,         // docs/stun.md: what a bomb leaves of all sounds but those of the menus; also without the rework
     LocalAmbience, ListenerAir,
+    HearingFar,                 // docs/stun.md: how far off all of that seems to be, to who lies there
     CategoryBase
 };
 
@@ -155,6 +156,7 @@ inline const PropertyDefault* propertyDefaults()
         { "hearing-gone",              0.0f  },
         { "local-ambience",           1.0f  }, // [CHOSEN, not recovered] #21
         { "listener-air",             1.0f  }, // #21, internal listener state
+        { "hearing-far",              0.0f  }, // [CHOSEN, not recovered] docs/stun.md
     };
     return kDefaults;
 }

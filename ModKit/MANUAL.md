@@ -314,7 +314,7 @@ The whole of it: `docs/camera-shake.md` of the repository.
 | Component | On | Lines |
 |---|---|---|
 | `ExplosionStunComp` | a round or a vehicle that bursts | `explosionStun.radius 8 30`, `.time 4`, `.trail 0.4`, `.blur 60`, `.sway 2`, `.sprint 0`, `.sound S_Name`, `.muffle 80`, `.soundSpeed 55` |
-| `DownStateComp` | a soldier | `downState.sound S_Name`, `.muffle 40`: while he lies there |
+| `DownStateComp` | a soldier | `downState.sound S_Name` (without the line: the engine's heart; `none`: nothing), `.muffle 25`, `.far 80`: while he lies there the fight sounds muffled and as from far off |
 | `HitReactionComp` | a soldier | `hitReaction.view 5`, `.weapon 11`, `.time 0.08 0.3`, `.fullDamage 30` |
 | `ProjectileSuppressionComp` | a round | `suppression.nearMiss 2`, `.nearMissRadius 2`, `.impact 0`, `.explosion 0`, `.explosionHold 3`, `.maxLevel 60` |
 | `SuppressionMeterComp` | a kit or a soldier | `suppressionMeter.size 100`, `.lockTime 1`, `.reductionPerSecond 20`, `.sound S_Name` |
@@ -335,7 +335,7 @@ The whole of it: `docs/stun.md` and `docs/suppression.md` of the repository.
 |---|---|---|
 | `kick` | 12 | Degrees that the strongest hit throws his head |
 | `fall`, `blast` | 0.8, 0.5 | How much of the turning of his head is seen in the fall; the same when an explosion throws him |
-| `look` | 35 | Degrees to each side that he can look while he lies there |
+| `look` | 80 | Degrees to each side that he can look while he lies there |
 | `fade` | 70 | Per cent of the light that is gone when nobody can help him any more |
 | `head` | 0.4 | Seconds of black after a shot into the head |
 | `revive` | 0.6 | Seconds to get up |

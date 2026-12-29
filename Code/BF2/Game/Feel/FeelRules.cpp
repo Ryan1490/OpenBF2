@@ -104,7 +104,7 @@ std::string Stun::script() const
 
 const std::vector<std::string>& Down::lines()
 {
-    static const std::vector<std::string> names = { "active", "sound", "muffle" };
+    static const std::vector<std::string> names = { "active", "sound", "muffle", "far" };
     return names;
 }
 
@@ -116,13 +116,23 @@ bool Down::says(const std::string& line, const Words& words, std::string& compla
         return sounds.says(words, complaint);
     if (line == "muffle")
         return one(words, 0.0f, 100.0f, muffle, complaint);
+    if (line == "far")
+        return one(words, 0.0f, 100.0f, away, complaint);
     return complaint = kUnknown, false;
+}
+
+float Faint::step(const Down* down, float gone, bool alive, float seconds)
+{
+    const float wanted = down && alive ? 0.01f * down->away * (0.6f + 0.4f * (std::min)(1.0f, (std::max)(0.0f, gone))) : 0.0f;
+    const float most = seconds / (wanted > m_now ? 1.0f : alive ? 0.4f : 2.5f);
+    m_now += (std::max)(-most, (std::min)(most, wanted - m_now));
+    return m_now;
 }
 
 std::string Down::script() const
 {
     std::ostringstream out;
-    out << "ObjectTemplate.downState.active " << (active ? 1 : 0) << '\n' << sounds.script("downState") << "ObjectTemplate.downState.muffle " << muffle << '\n';
+    out << "ObjectTemplate.downState.active " << (active ? 1 : 0) << '\n' << sounds.script("downState") << "ObjectTemplate.downState.muffle " << muffle << "\nObjectTemplate.downState.far " << away << '\n';
     return out.str();
 }
 

@@ -54,6 +54,8 @@ struct
     bool     isPressed = false;
     float    shown = 0.0f;
     int      ringing = 100, blur = 100;
+    Faint    faint;                         // how far off he hears the others while he lies there
+    float    time = 0.0f;                   // ticks that he had when he fell
     FeelLook look;
 } s;
 
@@ -132,7 +134,7 @@ void forget()
     s_stun.stop();
     s_down.stop();
     s_fear.stop();
-    hears(0.0f, 1.0f, 0.0f);
+    hears(0.0f, 1.0f, 0.0f, s.faint.now());
 }
 
 class Answers final : public IEventListener
@@ -144,7 +146,14 @@ public:
             return;
         // Asked for without a picture of him: a menu, the map, the end of a round.
         if (g_system && g_system->getWallClockTime() - s.seen > 0.3)
+        {
             silence();
+            if (s.faint.now() > 0.0f)
+            {
+                s.faint.clear();
+                hears(0.0f, 1.0f, 0.0f, 0.0f);
+            }
+        }
         FeelLook& look = *static_cast<FeelLook*>(data);
         look = s.look;
         look.awaited = functions::on(functions::FeelStun) || functions::on(functions::FeelSuppression);
@@ -220,10 +229,15 @@ Moves frame(world::IPlayer& player, bool looksOut, float seconds)
     {
         silence();
         s.body = body;
+        if (s.faint.now() > 0.0f)               // his view leaves his body, and the noise of the fight stays off
+            hears(0.0f, 1.0f, 0.0f, s.faint.step(0, 1.0f, false, seconds));
         return moves;
     }
     if (body != s.body)
+    {
         silence();
+        s.faint.clear();
+    }
     s.body = body;
 
     s.stunned.step(seconds);
@@ -233,13 +247,18 @@ Moves frame(world::IPlayer& player, bool looksOut, float seconds)
     const Stun&  by = s.stunned.by();
     const Down*  down = player.getIsManDown() && stunCounts() ? downOf(body) : 0;
 
+    const unsigned int until = player.getSpawnAtTick(), tick = static_cast<unsigned int>(WorldPref::getTickCount());
+    const float        left = until > tick ? static_cast<float>(until - tick) : 0.0f;
+    s.time = !down ? 0.0f : (std::max)(s.time, left);
+
     static const Layers kNone;
     const Meter* const  meter = meterOf(body);
     s_stun.play(by.sounds, now.rings, rings);
     s_down.play(down ? down->sounds : kNone, down ? 1.0f : 0.0f, rings);
     s_fear.play(meter ? meter->sounds : kNone, fear, rings);
     // The one that takes most of his hearing counts, they do not add up.
-    hears((std::max)((std::max)(0.01f * by.muffle * now.dull, down ? 0.01f * down->muffle : 0.0f), 0.35f * fear), 1.0f - (1.0f - 0.01f * by.soundSpeed) * now.dull, now.deaf);
+    hears((std::max)((std::max)(0.01f * by.muffle * now.dull, down ? 0.01f * down->muffle : 0.0f), 0.35f * fear), 1.0f - (1.0f - 0.01f * by.soundSpeed) * now.dull, now.deaf,
+          s.faint.step(down, s.time > 0.0f ? 1.0f - left / s.time : 0.0f, true, seconds));
 
     const Jolt& jolt = s.flinches.now();
     FeelLook&   look = s.look;

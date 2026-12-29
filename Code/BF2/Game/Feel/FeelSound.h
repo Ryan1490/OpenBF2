@@ -39,8 +39,8 @@ private:
     std::vector<std::unique_ptr<One> > m_all;
 };
 
-// dull: 0 to 1, how much of the other sounds is lost; speed: 1 as ever; gone: 0 to 1, silence.
-void hears(float dull, float speed, float gone);
+// dull: 0 to 1, how much of the other sounds is lost; speed: 1 as ever; gone: 0 to 1, silence; away: 0 to 1, how far off they seem to be.
+void hears(float dull, float speed, float gone, float away);
 
 } // namespace feel
 } // namespace hfe

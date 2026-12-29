@@ -23,7 +23,7 @@ struct Fall
     float kick = 12.0f;                     // degrees that the strongest hit throws his head
     float fall = 0.8f;                      // 0 to 1: how much of the turning of his head is seen while he falls
     float blast = 0.5f;                     // likewise when an explosion throws him
-    float look = 35.0f;                     // degrees to each side that he can look while he lies there
+    float look = 80.0f;                     // degrees to each side that he can look while he lies there
     float fade = 70.0f;                     // per cent of the light that is gone when nobody can help him any more
     float head = 0.4f;                      // seconds of black after a shot into the head
     float revive = 0.6f;                    // seconds to get up
@@ -64,6 +64,7 @@ struct Moment
     float strength = 0.5f;                  // 0 to 1
     float left = 0.0f;                      // seconds in which he can still be helped
     float mouse[2] = { 0.0f, 0.0f };        // degrees since the last picture, to the right and upwards
+    bool  looks = false;                    // the game has read the mouse since then: it does so thirty times a second
     bool  skips = false;                    // he does not want to see the rest of it
     bool  flies = false;                    // the camera of the dead is his now
 };
@@ -106,7 +107,8 @@ private:
     float m_high = 0.0f, m_speed = 0.0f, m_fastest = 0.0f;
     float m_landed = -1.0f, m_thud = 0.0f;  // seconds since, -1: not yet; how hard
     float m_rests = 0.0f;                   // 0 to 1
-    float m_looks[2] = { 0.0f, 0.0f };
+    float m_looks[2] = { 0.0f, 0.0f }, m_aims[2] = { 0.0f, 0.0f };     // where he looks, and where the mouse has got to
+    float m_since = 0.0f, m_gap = 1.0f / 30.0f, m_due = 0.0f;           // seconds since it was read, between two readings, until he is there
     float m_total = 0.0f;                   // seconds that he had when he fell
     Stand m_lay;                            // from where he gets up
     // on the way out

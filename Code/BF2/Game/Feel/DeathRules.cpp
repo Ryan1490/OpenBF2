@@ -28,7 +28,7 @@ bool Fall::says(const std::string& line, const Words& words, std::string& compla
     if (line == "blast")
         return one(words, 0.0f, 1.0f, blast, complaint);
     if (line == "look")
-        return one(words, 0.0f, 90.0f, look, complaint);
+        return one(words, 0.0f, 120.0f, look, complaint);
     if (line == "fade")
         return one(words, 0.0f, 100.0f, fade, complaint);
     if (line == "head")
@@ -226,7 +226,7 @@ void LastView::begins(const Moment& now)
     m_high = now.head.at.y;
     m_speed = m_fastest = m_thud = m_rests = 0.0f;
     m_landed = -1.0f;
-    m_looks[0] = m_looks[1] = 0.0f;
+    m_looks[0] = m_looks[1] = m_aims[0] = m_aims[1] = m_due = 0.0f;
     m_total = (std::max)(1.0f, now.left);
     m_cause = now.cause;
     m_from[0] = now.from[0];
@@ -291,10 +291,22 @@ void LastView::lies(const Moment& now, const Fall& fall, Manner manner, const Ey
     m_held.pitch += (seen.pitch - m_held.pitch) * follows;
     m_held.roll += (seen.roll - m_held.roll) * follows;
 
+    // The game reads the mouse thirty times a second. What it has read is spread evenly over the pictures until it does again, as it does with its own camera; a
+    // little longer than that, or the view would stand still whenever the next reading comes late.
+    m_since += seconds;
+    if (now.looks)
+    {
+        m_gap += (within(m_since, 0.004f, 0.1f) - m_gap) * 0.25f;
+        m_since = 0.0f;
+        m_due = 1.2f * m_gap;
+    }
+    const float spread = m_due > seconds ? seconds / m_due : 1.0f;
+    m_due -= seconds;
     for (int i = 0; i < 2; ++i)
     {
-        const float most = i ? 0.6f * fall.look : fall.look;
-        m_looks[i] = within(m_looks[i] + now.mouse[i], -most, most);
+        const float most = i ? 0.7f * fall.look : fall.look;
+        m_aims[i] = within(m_aims[i] + now.mouse[i], -most, most);
+        m_looks[i] += (m_aims[i] - m_looks[i]) * spread;
     }
 
     Held held = m_held;

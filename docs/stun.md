@@ -54,8 +54,20 @@ On the soldier:
 ```
 ObjectTemplate.createComponent DownStateComp
 ObjectTemplate.downState.sound S_Man_Down
-ObjectTemplate.downState.muffle 40
+ObjectTemplate.downState.muffle 25
+ObjectTemplate.downState.far 80
 ```
+
+| Line | Default | Meaning |
+|---|---|---|
+| `downState.active` | 1 | |
+| `downState.sound` | the engine's heart | As for a bomb; `none`: no heart |
+| `downState.muffle` | 25 | Per cent of the other sounds that is lost |
+| `downState.far` | 80 | Per cent: how far off they seem to be |
+
+**Far off**: what comes straight from a sound is weak and without its highs, and what the place throws back of it is what he hears. It comes over him within a second, at six tenths of `far`,
+and grows to all of it as his time runs out. Helped up he hears as before after 0.4 seconds. Dead he does not until 2.5 seconds later, when the page of the spawn has its own quiet. Without the
+reverberation of the sound card (EAX off) the others are only weaker and duller. The heart, the menus and the music stay as they are.
 
 In place of the second file of `sound.tinnitusSetup`, and at the same time as a bomb. The blur of the original stays. It belongs to `openbf2.feel.stun`.
 

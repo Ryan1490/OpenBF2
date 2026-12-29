@@ -250,11 +250,39 @@ static void pressed()
     check(near(botWeight(rifle), 1.0f) && near(botWeight(heavy), 3.0f) && botWeight(none) == 0.0f, "a bot fears a rifle as before, a heavy gun three times as much, and what presses nobody not at all");
 }
 
+static void faint()
+{
+    Down  down;
+    check(say(down, "far 60") && down.away == 60.0f && !say(down, "far 101") && !say(down, "far"), "how far off he hears the others is read");
+    Faint faint;
+    float most = 0.0f, last = 0.0f;
+    for (int i = 0; i < 100; ++i)
+    {
+        const float now = faint.step(&down, 0.0f, true, 0.01f);
+        most = (std::max)(most, now - last);
+        last = now;
+    }
+    check(near(last, 0.36f) && most < 0.011f, "they go off within a second and never at once");
+    for (int i = 0; i < 1000; ++i)
+        faint.step(&down, 1.0f, true, 0.01f);
+    check(near(faint.now(), 0.6f), "and further the less time he has left");
+    Faint helped = faint, dead = faint;
+    for (int i = 0; i < 30; ++i)
+    {
+        helped.step(0, 1.0f, true, 0.01f);
+        dead.step(0, 1.0f, false, 0.01f);
+    }
+    check(near(helped.now(), 0.0f) && dead.now() > 0.4f, "helped up he hears at once, dead only after a while");
+    down.active = false;
+    check(faint.step(0, 0.0f, true, 10.0f) == 0.0f, "and at last all is as ever");
+}
+
 int main()
 {
     lines();
     stunning();
     hit();
+    faint();
     pressed();
     std::printf("feel rules: %d checks, %d failed\n", s_checks, s_failed);
     return s_failed ? 1 : 0;

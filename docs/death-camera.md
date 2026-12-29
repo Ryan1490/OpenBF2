@@ -38,7 +38,7 @@ On a soldier. A vehicle may have one of its own for those who die in it; without
 | `kick` | 12 | Degrees that the strongest hit throws his head |
 | `fall` | 0.8 | 0 to 1: how much of the turning of his body is seen |
 | `blast` | 0.5 | The same when an explosion throws him |
-| `look` | 35 | Degrees to each side that he can look, and three fifths of that up and down. 0: not at all |
+| `look` | 80 | Degrees to each side that he can look, and seven tenths of that up and down, 120 at the most. 0: not at all. The mouse is read thirty times a second and spread evenly over the pictures |
 | `fade` | 70 | Per cent of the light that is gone at the end of his time |
 | `head` | 0.4 | Seconds of black after a shot into the head. 0: as any other |
 | `revive` | 0.6 | Seconds to get up |

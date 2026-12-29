@@ -45,11 +45,25 @@ struct Down
 {
     bool   active = true;
     Layers sounds;
-    float  muffle = 40.0f;
+    float  muffle = 25.0f;                  // per cent of the other sounds that is lost
+    float  away = 80.0f;                    // per cent: how far off they seem to be
 
     static const std::vector<std::string>& lines();
     bool        says(const std::string& line, const Words& words, std::string& complaint);
     std::string script() const;
+};
+
+// How far off the others sound to him, 0 to 1. It comes over him within a second and grows with the time that is gone; it leaves him quickly when he is helped up,
+// and slowly when he dies, until the page of the spawn has its own quiet.
+class Faint
+{
+public:
+    float step(const Down* down, float gone, bool alive, float seconds);     // down: he lies there; gone: 0 to 1, of his time
+    float now() const { return m_now; }
+    void  clear() { m_now = 0.0f; }
+
+private:
+    float m_now = 0.0f;
 };
 
 // ObjectTemplate.hitReaction.*: a soldier who is hit.

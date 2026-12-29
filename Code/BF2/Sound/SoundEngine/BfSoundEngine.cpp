@@ -1520,6 +1520,8 @@ void BfSoundEngine::updateListener()
         // [CHOSEN, not recovered] #16. Only the return of the map's preset is affected.
         // Outdoor reflections must never be treated as a ceiling by AmbientPlayer.
         float room = m_listenerReverb;
+        const float away = 0.9f * soundmix::value(soundmix::HearingFar);     // docs/stun.md, "Who lies there"
+        if (away > room) room = away;
         if (soundmix::enabled(soundmix::RoomResponse)) {
             const float outside = acoustics::unit(soundmix::value(soundmix::FacadeReturn));
             if (outside > room) room = outside;
