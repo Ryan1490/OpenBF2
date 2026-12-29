@@ -9,10 +9,16 @@
 	RWStructuredBuffer<float4> bf2_lampData : register(u5);
 	RWStructuredBuffer<uint> bf2_lampCells : register(u6);
 	RWStructuredBuffer<uint> bf2_lampWalls : register(u7);
+	#define BF2_LAMP_DATA(N) bf2_lampData[N]
+	#define BF2_LAMP_CELL(N) bf2_lampCells[N]
+	#define BF2_LAMP_WALL(N) bf2_lampWalls[N]
 #else
-	StructuredBuffer<float4> bf2_lampData : register(t16);
-	StructuredBuffer<uint> bf2_lampCells : register(t17);
-	StructuredBuffer<uint> bf2_lampWalls : register(t18);       // openbf2_lampwalls.hlsl
+	ByteAddressBuffer bf2_lampData : register(t16);
+	ByteAddressBuffer bf2_lampCells : register(t17);
+	ByteAddressBuffer bf2_lampWalls : register(t18);            // openbf2_lampwalls.hlsl
+	#define BF2_LAMP_DATA(N) asfloat(bf2_lampData.Load4((N) * 16))
+	#define BF2_LAMP_CELL(N) bf2_lampCells.Load((N) * 4)
+	#define BF2_LAMP_WALL(N) bf2_lampWalls.Load((N) * 4)
 	Texture2D<float4> bf2_probeLight : register(t19);           // openbf2_probes.hlsl
 	Texture2D<float4> bf2_probeFar : register(t20);
 #endif
@@ -37,7 +43,7 @@ float bf2_lampSees(uint slot, int2 at)
 	else if (at.x > last) at = int2(2 * last + 1 - at.x, last - at.y);
 	if (at.y < 0) at = int2(last - at.x, -1 - at.y);
 	else if (at.y > last) at = int2(last - at.x, 2 * last + 1 - at.y);
-	uint two = bf2_lampWalls[(slot * BF2_LAMP_SIDE * BF2_LAMP_SIDE + at.y * BF2_LAMP_SIDE + at.x) >> 1];
+	uint two = BF2_LAMP_WALL((slot * BF2_LAMP_SIDE * BF2_LAMP_SIDE + at.y * BF2_LAMP_SIDE + at.x) >> 1);
 	return ((at.x & 1) ? two >> 16 : two & 0xffff) / 65535.0;
 }
 
@@ -59,23 +65,25 @@ float bf2_lampPasses(uint slot, float3 fromLamp, float reach, float facing)
 float3 bf2_lamps(float3 place, float3 normal, float3 view, float3 paint, float gloss, float power, float whom)
 {
 	float3 sum = 0.0;
-	[branch] if (bf2_lampData[3].x > 0.5)
+	[branch] if (BF2_LAMP_DATA(3).x > 0.5)
 	{
 		uint cell = 0xffffffff;
 		[unroll] for (uint level = 0; level < 3; ++level)
 		{
-			float4 corner = bf2_lampData[level];
+			float4 corner = BF2_LAMP_DATA(level);
 			float3 at = (place - corner.xyz) * corner.w;
 			if (cell == 0xffffffff && all(at >= 0.0) && at.x < 32.0 && at.y < 16.0 && at.z < 32.0)
 				cell = (((level * 32 + (uint)at.z) * 16 + (uint)at.y) * 32) + (uint)at.x;
 		}
-		uint word = cell == 0xffffffff ? 0 : bf2_lampCells[cell];
+		uint word = BF2_LAMP_CELL(min(cell, BF2_LAMP_CELLS - 1));       // a program of the card is lost when it reads past the end, and `?:` reads both
+		if (cell == 0xffffffff)
+			word = 0;
 		uint first = BF2_LAMP_CELLS + (word >> 8), end = first + (word & 255);
 		bool leaf = dot(normal, normal) < 0.25;
 		[loop] for (uint n = first; n < end; ++n)
 		{
-			uint k = BF2_LAMP_HEAD + 4 * bf2_lampCells[n];
-			float4 lamp = bf2_lampData[k], more = bf2_lampData[k + 3];
+			uint k = BF2_LAMP_HEAD + 4 * BF2_LAMP_CELL(n);
+			float4 lamp = BF2_LAMP_DATA(k), more = BF2_LAMP_DATA(k + 3);
 			float3 to = lamp.xyz - place;
 			float far = dot(to, to), fall = saturate(1.0 - far * lamp.w);
 			if (fall <= 0.0 || (asuint(more.z) & (uint)whom) == 0)
@@ -83,11 +91,11 @@ float3 bf2_lamps(float3 place, float3 normal, float3 view, float3 paint, float g
 			float away = sqrt(far);
 			float3 light = to / max(away, 0.001);
 			float facing = leaf ? 0.6 : dot(normal, light);
-			float4 cone = bf2_lampData[k + 2];
+			float4 cone = BF2_LAMP_DATA(k + 2);
 			fall *= saturate(dot(-light, cone.xyz) - cone.w);
 			if (facing <= 0.0 || fall <= 0.0)
 				continue;
-			float4 colour = bf2_lampData[k + 1];
+			float4 colour = BF2_LAMP_DATA(k + 1);
 			if (colour.w > 0.0)
 				fall *= fall / (1.0 + far * colour.w);
 			uint slot = asuint(more.y);
@@ -107,7 +115,7 @@ float3 bf2_lamps(float3 place, float3 normal, float3 view, float3 paint, float g
 #define PROBE_GIVES , bf2_filter
 #define PROBE_LIGHT(UV) bf2_probeLight.SampleLevel(bf2_filter, UV, 0.0)
 #define PROBE_FAR(UV) bf2_probeFar.SampleLevel(bf2_filter, UV, 0.0)
-#define PROBE_GRID(N) bf2_lampData[4 + (N)]
+#define PROBE_GRID(N) BF2_LAMP_DATA(4 + (N))
 #include "openbf2_probelook.hlsl"
 
 // The light from all sides: `sky` where nothing is in its way, by how much of it the light map has here (`share`; less than 0: there is none, more than 1.5: it is worked in already), and what walls and
@@ -115,7 +123,7 @@ float3 bf2_lamps(float3 place, float3 normal, float3 view, float3 paint, float g
 // texels, whichever.
 float3 bf2_lampsRound(float3 place, float3 normal, float3 view, float3 sky, float share, sampler filter)
 {
-	float4 rules = bf2_lampData[7];
+	float4 rules = BF2_LAMP_DATA(7);
 	float3 all = share > 1.5 || share < 0.0 ? sky : sky * share;
 	[branch] if (rules.x > 0.5)
 	{

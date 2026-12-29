@@ -26,11 +26,12 @@ RWStructuredBuffer<TreeFace> Faces : register(u2);
 float Meets(float3 from, float3 way, float least, float most, uint nodes, bool any, out uint face)
 {
 	float3 over = 1.0 / (abs(way) > 1e-7 ? way : (way < 0.0 ? -1e-7 : 1e-7));
-	uint at = 0;
+	uint at = 0, steps = 0;
 	face = 0xffffffff;
-	[loop] while (at < nodes)
+	[loop] while (at < nodes && ++steps < 6000)         // and never back: a line without an end loses the card
 	{
 		TreeNode node = Nodes[at];
+		node.next = max(node.next, at + 1);
 		float3 one = (node.low - from) * over, two = (node.high - from) * over;
 		float3 first = min(one, two), last = max(one, two);
 		if (max(max(first.x, first.y), max(first.z, least)) > min(min(last.x, last.y), min(last.z, most)))

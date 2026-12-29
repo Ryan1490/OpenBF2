@@ -260,6 +260,7 @@ struct D3D12Buffer : Buffer {
     // [CHOSEN, not recovered] Static: its address, and the state the open command list (D3D12Device::openList_) left it in. In a list that has not used
     // it yet it is in the common state, and its first use there puts it into the state it needs without a barrier.
     D3D12_GPU_VIRTUAL_ADDRESS gpu = 0;
+    uint32_t view = 0;               // of a storage: all its words (ViewPlaces)
     uint64_t usedIn = 0;
     D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_COMMON;
     D3D12_RESOURCE_STATES readState() const { return kind == BufferKind::Index ? D3D12_RESOURCE_STATE_INDEX_BUFFER : D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER; }
@@ -267,7 +268,7 @@ struct D3D12Buffer : Buffer {
     ~D3D12Buffer() override
     {
         if (!graveyard) return;
-        graveyard->bury(resource.Get(), place);
+        graveyard->bury(resource.Get(), place, view);
         graveyard->bury(current.resource.Get());
         for (const Upload& u : retired) graveyard->bury(u.resource.Get());
     }
@@ -545,7 +546,7 @@ private:
     std::atomic<uint64_t> frameNumber_{ 0 };
     ComPtr<ID3D12RootSignature> root_;
     ComPtr<ID3D12RootSignature> computeRoot_;  // of the programs of createCompute; without it computes() is false
-    D3D12_GPU_VIRTUAL_ADDRESS sharedBuffers_[MaxSharedBuffers] = {};      // CommandList::share; 0: nothing_
+    uint32_t sharedBuffers_[MaxSharedBuffers] = {};                       // CommandList::share, ViewPlaces; 0: nothing_
     uint32_t sharedTextures_[MaxSharedTextures] = {};                     // ViewPlaces
     std::shared_ptr<D3D12Buffer> nothing_;                                // zeros
     void createComputeRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize);
@@ -846,19 +847,15 @@ bool D3D12Device::createRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize)
         p[i].Descriptor.ShaderRegister = i % MaxConstantSlots;
         p[i].ShaderVisibility = i < MaxConstantSlots ? D3D12_SHADER_VISIBILITY_VERTEX : D3D12_SHADER_VISIBILITY_PIXEL;
     }
-    for (uint32_t i = 0; i < MaxSharedBuffers; ++i) {
-        p[RootSharedBuffers + i].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        p[RootSharedBuffers + i].Descriptor.ShaderRegister = FirstShared + i;
+    // The buffers as views and not as bare addresses: past the end of a view there are zeros, and past an address there is nothing, which loses the card.
+    for (uint32_t i = 0; i < MaxSharedBuffers + MaxSharedTextures; ++i) {
+        ranges[RootSharedBuffers + i].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+        ranges[RootSharedBuffers + i].NumDescriptors = 1;
+        ranges[RootSharedBuffers + i].BaseShaderRegister = FirstShared + i;
+        p[RootSharedBuffers + i].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        p[RootSharedBuffers + i].DescriptorTable.NumDescriptorRanges = 1;
+        p[RootSharedBuffers + i].DescriptorTable.pDescriptorRanges = &ranges[RootSharedBuffers + i];
         p[RootSharedBuffers + i].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    }
-    for (uint32_t i = 0; i < MaxSharedTextures; ++i) {
-        ranges[RootSharedTextures + i].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-        ranges[RootSharedTextures + i].NumDescriptors = 1;
-        ranges[RootSharedTextures + i].BaseShaderRegister = FirstShared + MaxSharedBuffers + i;
-        p[RootSharedTextures + i].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        p[RootSharedTextures + i].DescriptorTable.NumDescriptorRanges = 1;
-        p[RootSharedTextures + i].DescriptorTable.pDescriptorRanges = &ranges[RootSharedTextures + i];
-        p[RootSharedTextures + i].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     }
     for (uint32_t i = RootPixelViews; i < RootSharedBuffers; ++i) {
         const bool samplers = i >= RootVertexSamplers;
@@ -1204,6 +1201,17 @@ BufferRef D3D12Device::createStorage(uint32_t size)
     out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, D3D12_RESOURCE_STATE_COMMON, "storage");
     if (!out->resource) return nullptr;
     out->gpu = out->resource->GetGPUVirtualAddress();
+    {
+        std::lock_guard<std::mutex> guard(graveyard_->lock);
+        out->view = graveyard_->views.take();
+    }
+    D3D12_SHADER_RESOURCE_VIEW_DESC v = {};
+    v.Format = DXGI_FORMAT_R32_TYPELESS;
+    v.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
+    v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    v.Buffer.NumElements = size / 4;
+    v.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_RAW;
+    if (out->view) device_->CreateShaderResourceView(out->resource.Get(), &v, graveyard_->views.at(out->view));
     return out;
 }
 
@@ -1964,8 +1972,9 @@ struct Replayer final : CommandSink {
     // What the draws share, in a list that has just got the root signature or in the one that says it.
     void setShared()
     {
-        if (!device.nothing_) return;
-        for (uint32_t i = 0; i < MaxSharedBuffers; ++i) c->SetGraphicsRootShaderResourceView(RootSharedBuffers + i, device.sharedBuffers_[i] ? device.sharedBuffers_[i] : device.nothing_->gpu);
+        const uint32_t nothing = device.nothing_ ? device.nothing_->view : 0;
+        for (uint32_t i = 0; i < MaxSharedBuffers; ++i)
+            c->SetGraphicsRootDescriptorTable(RootSharedBuffers + i, { device.viewsAt_.ptr + static_cast<UINT64>(device.sharedBuffers_[i] ? device.sharedBuffers_[i] : nothing) * device.viewStep_ });
         for (uint32_t i = 0; i < MaxSharedTextures; ++i)
             c->SetGraphicsRootDescriptorTable(RootSharedTextures + i, { device.viewsAt_.ptr + static_cast<UINT64>(device.sharedTextures_[i]) * device.viewStep_ });
     }
@@ -1974,7 +1983,7 @@ struct Replayer final : CommandSink {
         if (plan) return;                       // QueryScan: such a list is not recorded beside others
         for (uint32_t i = 0; i < MaxSharedBuffers; ++i) {
             D3D12Buffer* const b = static_cast<D3D12Buffer*>(buffers[i]);
-            device.sharedBuffers_[i] = b && b->storage ? b->gpu : 0;
+            device.sharedBuffers_[i] = b && b->storage ? b->view : 0;
             if (!device.sharedBuffers_[i]) continue;
             // written in this list: the draws wait for it. In the lists after it, it is in the common state and leaves that by itself.
             if (b->usedIn == device.openList_) barrier(b->resource.Get(), b->state, kShaderRead);
