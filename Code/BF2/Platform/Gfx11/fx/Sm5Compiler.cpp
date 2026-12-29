@@ -10,6 +10,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <cctype>
 #include <d3d11shader.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
@@ -108,7 +109,9 @@ std::string sharedBefore(const std::string& text)
     for (size_t at = text.find(g_sharedName); at != std::string::npos; at = text.find(g_sharedName, at + 1)) {
         size_t end = at;
         while (end > 0 && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\n' || text[end - 1] == '\r')) --end;
-        if (end < 6 || (text.compare(end - 6, 6, "float3") != 0 && text.compare(end - 6, 6, "float4") != 0)) return g_sharedText;
+        size_t word = end;
+        while (word > 0 && (std::isalnum(static_cast<unsigned char>(text[word - 1])) || text[word - 1] == '_')) --word;
+        if (text.compare(word, 5, "float") != 0) return g_sharedText;
     }
     return std::string();
 }
