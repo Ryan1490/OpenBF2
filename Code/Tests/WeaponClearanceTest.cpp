@@ -74,6 +74,24 @@ int main()
     for (int i = 0; i < 6; ++i) wc::resolve(slow, sill, 1.f / 30.f);
     for (int i = 0; i < 24; ++i) wc::resolve(fast, sill, 1.f / 120.f);
     assert(std::fabs(slow.pose.lift - fast.pose.lift) < .002f);
+    // A real split-step trace returned to 963 after rules 964, then
+    // evaluated 964 again for collisions. No second solve or reset.
+    wc::History history;
+    for (unsigned tick=958;tick<=963;++tick)
+        history.advance(tick,1.f/30.f,wall);
+    const auto at963=history.at(963).tuck;
+    history.advance(964,1.f/30.f,wall);
+    const auto at964=history.at(964).tuck;
+    open.calls=0;
+    assert(!history.advance(963,1.f/30.f,open) && history.at(963).tuck==at963);
+    assert(!history.advance(964,1.f/30.f,open) && history.at(964).tuck==at964);
+    assert(open.calls==0 && !history.expired(963));
+    assert(history.expired(0) && history.expired(1000));
+    assert(history.advance(1000,1.f/30.f,open) && history.at(1000).rest());
+    wc::History wrap;
+    wrap.advance(~0u,1.f/30.f,sill);
+    assert(wrap.advance(0u,1.f/30.f,sill));
+    assert(wrap.at(0u).lift>wrap.at(~0u).lift && !wrap.expired(~0u));
     std::printf("8070 marker=%.3f sill=%.4f tuck=%.3f 30/120=%.6f OK\n",
                 m.z, held.lift, a.pose.tuck, std::fabs(slow.pose.lift - fast.pose.lift));
 }

@@ -87,6 +87,46 @@ inline void resolve(Motion& motion, Probe& probe, float seconds)
     motion.pose.tuck = approach(motion.pose.tuck, next.tuck, part);
 }
 
+// Running the rules of the next simulation step can temporarily expose
+// tick N+1 before a draw at tick N. Never feed an older tick back into
+// the filter. Unsigned differences also handle the counter wrapping.
+struct History
+{
+    Motion motion{};
+    Offset previous{};
+    unsigned stamp=0, prior=0;
+    bool sampled=false;
+
+    bool expired(unsigned now) const
+    {
+        return sampled && now-stamp>10u && stamp-now>2u;
+    }
+
+    bool needsSample(unsigned now) const
+    {
+        return !sampled || stamp-now>2u;
+    }
+
+    const Offset& at(unsigned now) const
+    {
+        return sampled && now!=stamp && now==prior ? previous : motion.pose;
+    }
+
+    template<class Probe>
+    bool advance(unsigned now, float interval, Probe& probe)
+    {
+        if (expired(now)) *this=History{};
+        if (!needsSample(now)) return false;
+        const unsigned steps=sampled ? now-stamp : 1u;
+        previous=motion.pose;
+        prior=sampled ? stamp : now;
+        stamp=now;
+        sampled=true;
+        resolve(motion,probe,interval*steps);
+        return true;
+    }
+};
+
 inline bool mayFire(const Offset& shown, bool barrelBlocked, bool pathBlocked)
 {
     return !barrelBlocked && !pathBlocked && shown.tuck < .035f;
