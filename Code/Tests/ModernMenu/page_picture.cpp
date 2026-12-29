@@ -837,6 +837,8 @@ public:
         squad(2, "Bravo", { 1.0, 1.0, 0.0, 0.6, -1.0 }, -120.0, 160.0, "hold", "Construction Site", 0, 34);
         squad(3, "Charlie", { 0.45, 1.0, 1.0 }, -260.0, 30.0, "move", "Main Entrance", 3, 0);
         squad(4, "Delta", { 1.0, 1.0, 1.0, 1.0, 1.0 }, -90.0, -210.0, "", "", -1, 0);
+        if (now.squads[2].progress == 3)        // led by a player: what he has told his bots
+            now.squads[2].place = "@told.near|Main Entrance";
         now.squads[3].vehicle = "M1A2 ABRAMS";
         now.squads[1].own = !commandLeads;
         now.squads[0].duty.kind = 5;
@@ -1411,6 +1413,14 @@ public:
         now.men.push_back(man(3, "T. Brandt", "Anti-Tank", "P90", 1, 0.34, 62, 110, -30));
         now.men.push_back(man(4, "J. Persson", "Medic", "M4", 3, 0.8, 58, 40, -60));
         now.men.push_back(man(5, "S. Lindgren", "Support", "", 3, 0.95, 1240, 240, 40));
+        if (squadLeads)                         // the longest of what he can have been told alone
+        {
+            now.men[2].job = "cover";
+            now.men[2].place = "@told.near|Maintenance Buildings";
+            now.men[2].progress = 0;
+            now.men[2].away = 62;
+            now.men[2].told = true;
+        }
         now.men.push_back(man(6, "D. Mod", "Engineer", "", 4, 0.0, -1, 0, 0));
         now.men[0].left = 12;
         now.men[1].leader = !squadLeads;

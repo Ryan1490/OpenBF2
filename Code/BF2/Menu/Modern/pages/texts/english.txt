@@ -550,7 +550,6 @@ command.nobody | Nobody
 command.free | The post is free.
 command.bot | A bot has the post.
 command.player | A player has the post.
-command.spot | a place on the map
 command.apply | Ask for the post
 command.asks | Asked…
 command.asked | Asked: the answer comes in a few seconds.
@@ -773,6 +772,8 @@ command.job.cover | Covers #
 command.job.board | Gets into #
 told.leader | his leader
 told.here | his place
+told.near | a place near #
+told.point | a place
 told.vehicle | a vehicle
 told.theirs | an enemy vehicle
 command.asked | no answer yet

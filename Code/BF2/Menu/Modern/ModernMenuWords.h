@@ -34,8 +34,21 @@ inline std::string textOr(const Texts& text, const std::string& key)
     return own.empty() || own == key ? text(key.substr(0, key.rfind('.') + 1) + "other") : own;
 }
 
-// "@post.our.guns" is a text of the page, anything else is what it says.
-inline std::string part(const Texts& text, const std::string& word) { return !word.empty() && word[0] == '@' ? text(word.substr(1)) : word; }
+// "@post.our.guns" is a text of the page, "@told.near|Reactors" one with a word in it, anything else is what it says.
+inline std::string part(const Texts& text, const std::string& word)
+{
+    if (word.empty() || word[0] != '@')
+        return word;
+    const std::size_t with = word.find('|');
+    return with == std::string::npos ? text(word.substr(1)) : filled(text(word.substr(1, with - 1)), "#", word.substr(with + 1));
+}
+
+// Where somebody has been sent, in a line that has no room for more: likewise, and a place that is none of the flags is short, for the map shows where it is.
+inline std::string placeSaid(const Texts& text, const std::string& place)
+{
+    const bool bare = !place.empty() && place.find_first_not_of("-0123456789/") == std::string::npos;          // "52/184"
+    return bare || place.compare(0, 11, "@told.near|") == 0 ? text("told.point") : part(text, place);
+}
 
 // In capitals, with the letters that have accents: Latin, Greek and Cyrillic in UTF-8. RmlUi changes those of ASCII alone.
 inline std::string capitals(const std::string& text)

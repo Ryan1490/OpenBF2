@@ -491,6 +491,11 @@ std::string placeCalled(const std::string& told, const modernmenu::MapCard* card
     for (const auto& one : kSaid)
         if (all == one.first)
             return one.second;
+    if (all.compare(0, 5, "near_") == 0)            // a place that has none itself, by the flag beside it
+    {
+        const std::string flag = placeCalled(told.substr(5), card);
+        return flag.empty() || flag[0] == '@' ? flag : "@told.near|" + flag;
+    }
     for (const char* const side : { "our_", "their_" })
         for (int post = 0; post < command::kPosts; ++post)
             if (all == std::string(side) + command::postName(post))

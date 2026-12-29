@@ -669,6 +669,11 @@ void NameTagRenderer::drawIcons()
     if (items.size() == 0)
         return;
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "An icon in the world that turns keeps its shape". From BF2CE (AndreasLauvhjell, eb81f33d7).
+    const float* const screen = ntRenderer()->getRenderView()->getViewport();
+    if (screen[2] > 0.0f && screen[3] > 0.0f)
+        dx9rend::effectSetFloatByName(s_effect, "fAspectComp", screen[2] / screen[3]);
+
     dx9rend::effectSetTechniqueByName(s_effect, std::string("nametag_vehicleIcons"));
     dx9rend::effectBegin(s_effect);
     dx9rend::effectBeginPass(s_effect, 0);
