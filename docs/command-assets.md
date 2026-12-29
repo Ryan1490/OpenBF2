@@ -157,7 +157,7 @@ Older files say `map` for `blind`, `lock` or `cover` for `shield`; those words s
 - The circle reaches from the ground to `.top` metres (300). `.targets` says whom it touches, `.radius` and `.duration` how far and how long, `.follow` as above. Nearer than `.burn` metres (40) everything works.
 - **Never touched**: orders, the spawn, the chat, what a player or a bot sees with his eyes, missiles that somebody steers himself (wire, camera) and those that a commander sends to a place.
 - **Ways out**: leave the circle, shoot the craft down, destroy the trailer, go near.
-- The whole side that is blinded or whose missiles find nothing is told where that is, how wide, and how long it lasts. Of decoys nobody tells them.
+- The whole side that is blinded has the hole in all of its maps, where it is and as wide as it is. Where missiles find nothing is on no map of the enemy: whoever aims there reads *lock jammed*. Of decoys nobody tells them.
 - The page never says how many it touches. The server refuses the target only after it has tested everything else, so that a refusal tells nothing about what stands behind a hill.
 - How long still is told to the side that jams alone. The other side reads *Enemy jamming* where its map or its camera is gone.
 - It cannot be ready again before it has been away for 15 seconds, whatever its notches cost.

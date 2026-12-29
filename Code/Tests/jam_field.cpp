@@ -106,8 +106,8 @@ void missiles()
 
 void known()
 {
-    check(isKnown(zoneOf(Map)) && isKnown(zoneOf(Shield)) && isKnown(zoneOf(Map | Shield)), "the other side is told where its maps are blind and its missiles find nothing");
-    check(!isKnown(zoneOf(Decoys)) && !isKnown(zoneOf(0)), "but not of men who are not there");
+    check(isKnown(zoneOf(Map)) && isKnown(zoneOf(Map | Shield)), "the other side is told where its maps are blind");
+    check(!isKnown(zoneOf(Shield)) && !isKnown(zoneOf(Decoys)) && !isKnown(zoneOf(0)), "but not where its missiles find nothing, nor of men who are not there");
 }
 
 void shields()
