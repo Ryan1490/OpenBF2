@@ -63,10 +63,11 @@ struct TracerNear
 {
 	float3 at;
 	float metres, off, hot;
-	// Of the stretch of it whose light gets to that point, which is as long as it is far away: its middle, how much light it gives; how far the line is in the picture, metres one metre away. Seen from
+	// Of the stretch of it whose light gets to that point, which is as long as it is far away: its middle, how much light it gives, its two ends (0 at the tail, 1 at the head); how far the line is in the picture, metres one metre away. Seen from
 	// its end all of the line is in one place, and the nearest point leaps from one end to the other: its light alone would leave an edge about a ball of air.
 	float3 middle;
 	float gives, beside;
+	float2 stretch;
 };
 
 // Where on the line, 0 at the tail and 1 at the head, which counts when one looks along it. By cross products: these are exact right before the eye, too, where the difference of two large numbers is
@@ -89,7 +90,7 @@ float2 Burns(TracerOut input, out TracerNear near_)
 	float3 beside = at - ray * (dot(ray, at) / each);
 	float away = length(beside), pixel = TracerPixel.x * max(there, 0.01);
 	// Thinner than a point of the picture it stays as thick as one, and gets darker instead: no part of it comes and goes.
-	float thick = input.tail.w * lerp(0.4, 1.0, s), wide = max(thick, pixel), reach = max(TRACER_WIDE * input.head.w, TRACER_LEAST * pixel);
+	float thick = input.tail.w * lerp(0.4, 1.0, s), wide = max(thick, pixel);
 	float2 from = input.tail.xy / input.tail.z, seen = input.head.xy / input.head.z - from, place = input.at.xy - from;
 	float longest = max(length(seen), 0.000001), t = dot(place, seen) / (longest * longest);
 	near_.beside = length(place - seen * saturate(t));
@@ -98,15 +99,15 @@ float2 Burns(TracerOut input, out TracerNear near_)
 	on.y = 0.5 * (on.x + on.z);
 	on *= input.tail.z / (input.head.z - on * (input.head.z - input.tail.z));       // of the picture, and now of the line itself
 	near_.middle = input.tail.xyz + along * on.y;
+	near_.stretch = on.xz;
 	// What lies one behind the other adds up: whoever looks along it, from behind or from before, sees a larger and a brighter point.
 	float3 turned = cross(near_.middle, along);
 	float slants = sqrt(dot(turned, turned) / max(whole * dot(near_.middle, near_.middle), 0.0000001));
 	float behind = min(sqrt(whole), wide / max(slants, 0.005)) / wide, along_ = saturate((behind - 1.0) * 0.12);
 	wide = min(wide * (1.0 + 0.9 * along_), max(input.left.y * there, 1.2 * pixel));
-	reach = min(reach, max(14.0 * input.left.y * there, TRACER_LEAST * pixel));
 	float ends = 1.0 + 1.2 * along_, more = ends * lerp(input.left.x, 1.0, s * s);
 	near_.gives = ends * lerp(input.left.x, 1.0, (on.x * on.x + on.x * on.z + on.z * on.z) / 3.0);
-	float inside = saturate(1.0 - away / reach), beyond = 1.0 - inside;
+	float deep = max(near_.middle.z, 0.01), inside = saturate(1.0 - near_.beside / max(min(TRACER_WIDE * input.head.w / deep, 14.0 * input.left.y), TRACER_LEAST * TracerPixel.x)), beyond = 1.0 - inside;
 	float halo = (inside * inside / (1.0 + 45.0 * beyond * beyond) + 0.09 * inside * inside * inside) * near_.gives;
 	// What burns is at its head.
 	float3 off = input.head.xyz - ray * (dot(ray, input.head.xyz) / each);
@@ -118,7 +119,7 @@ float2 Burns(TracerOut input, out TracerNear near_)
 	// White-hot in the middle however thin it is, most of all at its head; its own colour at the edge and towards the tail.
 	float bell = away * away / (wide * wide);
 	near_.hot = 0.85 * exp(-1.5 * bell) * (0.25 + 0.75 * s * s);
-	return float2(exp(-bell) * lerp(0.62, 1.0, saturate(thick / wide)) * more, halo * lerp(0.4, 1.0, saturate(thick / wide)));
+	return float2(exp(-bell) * lerp(0.62, 1.0, saturate(thick / wide)) * more, halo * lerp(0.4, 1.0, saturate(input.tail.w * lerp(0.4, 1.0, 0.5 * (on.x + on.z)) / (TracerPixel.x * deep))));
 }
 
 float4 Shone(TracerOut input, float2 burns, TracerNear near_)
@@ -136,11 +137,21 @@ float SceneAt(float2 uv)
 	return TracerDepth.y / (ProjectedDepth(tex2Dlod(TracerDepthMap, float4(uv, 0.0, 0.0)).r, TracerDepth.xy) - TracerDepth.x);
 }
 
-// Whether one sees that place, 0 to 1.
-float Shows(float3 at)
+// Whether one sees that place, 0 to 1; `soft`: over how many metres it goes out of sight.
+float Shows(float3 at, float soft)
 {
 	float2 uv = at.xy / max(at.z, 0.01) * TracerView.xy * float2(0.5, -0.5) + 0.5 + 0.5 * TracerView.zw;
-	return saturate((SceneAt(saturate(uv)) - at.z) / (0.1 + 0.004 * at.z) + 1.0);
+	return saturate((SceneAt(saturate(uv)) - at.z) / (0.1 + 0.004 * at.z + soft) + 1.0);
+}
+
+// How much one sees of the stretch whose light gets to this point: four places of it, others for each point of the picture. With one alone the glow would end at a straight edge where the line goes
+// behind a wall or into the ground.
+float ShowsOf(TracerOut input, TracerNear near_)
+{
+	float3 along = input.head.xyz - input.tail.xyz;
+	float grain = frac(52.9829189 * frac(dot(floor(input.at.zw / TracerView.zw), float2(0.06711056, 0.00583715)))), soft = 0.12 * (near_.stretch.y - near_.stretch.x) * length(along);
+	float4 on = lerp(near_.stretch.x, near_.stretch.y, (float4(0.0, 1.0, 2.0, 3.0) + grain) * 0.25);
+	return 0.25 * (Shows(input.tail.xyz + along * on.x, soft) + Shows(input.tail.xyz + along * on.y, soft) + Shows(input.tail.xyz + along * on.z, soft) + Shows(input.tail.xyz + along * on.w, soft));
 }
 
 // What spills over in an eye or a lens: three bells, each wider than the one before. `away`: in heights of the picture.
@@ -155,8 +166,8 @@ float Slim(float heights) { return pow(clamp(heights / 0.0011, 0.12, 1.6), 0.55)
 float4 Glow(TracerOut input, TracerNear near_)
 {
 	float here = 1.0 / (TracerPixel.z * max(near_.middle.z, 0.01)), head = 1.0 / (TracerPixel.z * max(input.head.z, 0.01));
-	float shines = 0.55 * Spills(near_.beside / TracerPixel.z, input.left.w) * Slim(input.tail.w * here) * near_.gives * Shows(near_.middle)
-		+ 0.75 * Spills(near_.off * head, 1.35 * input.left.w) * Slim(input.tail.w * head) * Shows(input.head.xyz);
+	float shines = 0.55 * Spills(near_.beside / TracerPixel.z, input.left.w) * Slim(input.tail.w * here) * near_.gives * ShowsOf(input, near_)
+		+ 0.75 * Spills(near_.off * head, 1.35 * input.left.w) * Slim(input.tail.w * head) * Shows(input.head.xyz, 0.0);
 	// Right before the eye the line itself is enough, and in the middle of the day it takes more to be seen.
 	shines *= input.left.z * lerp(0.3, 1.0, saturate((near_.middle.z - 1.0) / 14.0)) * (1.0 + 0.7 * TracerDay.w);
 	float full = max(max(input.light.r, max(input.light.g, input.light.b)), 0.001);
