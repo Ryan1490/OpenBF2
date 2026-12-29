@@ -53,7 +53,7 @@ struct Job
     Vec3 along = {1.0f, 0.0f, 0.0f};        // which way he throws or shoots
     Vec3 low = {0.0f, 0.0f, 0.0f}, high = {0.0f, 0.0f, 0.0f};
     Vec3 objective = {0.0f, 0.0f, 0.0f};    // what his squad was after when he began
-    double since = 0.0, stepAt = 0.0, steadySince = -1.0, heldSince = -1.0, letGo = -1.0, height = 0.0, heightAt = 0.0;
+    double since = 0.0, stepAt = 0.0, steadySince = -1.0, heldSince = -1.0, letGo = -1.0, handAt = -1.0, height = 0.0, heightAt = 0.0;
     KeyPress use, fire;
     int rounds = -1;
     int rope = -1;                          // its number
@@ -788,7 +788,8 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
                     return true;
                 }
         }
-        if (time - job.stepAt > 7.0)
+        // Seven seconds with it in his hands, not since he thought of it: it takes him a while to draw it.
+        if (time - std::max(job.stepAt, job.handAt) > 7.0 || time - job.stepAt > 14.0)
         {
             mind.lineNext = time + 90.0;
             sayWhyNot(bot, own, job);
@@ -1102,6 +1103,8 @@ void useRope(Bot* bot)
     WeaponInfo* const tool = weaponOf(own, job.weapon);
     if (!tool)
         return;
+    if (job.handAt < job.stepAt)
+        job.handAt = time;
     if (job.rounds < 0)
         job.rounds = roundsOf(tool);
     const io::PlayerInputMap fire = static_cast<io::PlayerInputMap>(tool->getWeaponFire());

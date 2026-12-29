@@ -671,6 +671,11 @@ bool marksOne(BotMain* bot, Information* own, float pressure, bool rests, bool t
     if (!isSniper(bot))
         return false;
     Mind& mind = freshMind(bot);
+    if (isAtRope(bot))
+    {
+        forgetMark(mind);                   // his hands are for the hook, or the crossbow
+        return false;
+    }
     const double time = now();
     const Vec3 at = standsAt(own), eyes = above(at, kEyes);
     WeaponInfo* const rifle = weaponOf(own, rifleOf(own));

@@ -15,7 +15,7 @@ namespace ai {
 enum WeaponRole
 {
     WRUndeclared, WRDefault, WRHealing, WRRepair, WRAmmo, WRRevive, WRC4, WRSmoke, WRAntiTank, WRGrenade, WRSniper,
-    WRMineAT, WRMineAP, WRFlash, WRTearGas, WRBinoculars, WRGrapple, WRZipline, WRSupport,
+    WRMineAT, WRMineAP, WRFlash, WRTearGas, WRBinoculars, WRGrapple, WRZipline, WRSupport, WRLauncher,
     WRCount
 };
 
@@ -23,7 +23,7 @@ inline const char* weaponRoleName(WeaponRole role)
 {
     static const char* const names[WRCount] = {"", "Default", "Healing", "Repair", "Ammo", "Revive", "C4", "Smoke",
                                                "AntiTank", "Grenade", "Sniper", "MineAT", "MineAP", "Flash", "TearGas",
-                                               "Binoculars", "Grapple", "Zipline", "Support"};
+                                               "Binoculars", "Grapple", "Zipline", "Support", "GrenadeLauncher"};
     return role >= 0 && role < WRCount ? names[role] : "";
 }
 
@@ -44,7 +44,7 @@ inline WeaponRole weaponRoleFromName(const std::string& name)
 }
 
 // What goes over a wall to somebody behind it, by the rules of weaponTemplate.grenade.*.
-inline bool isLobbed(WeaponRole role) { return role == WRGrenade || role == WRFlash || role == WRTearGas; }
+inline bool isLobbed(WeaponRole role) { return role == WRGrenade || role == WRFlash || role == WRTearGas || role == WRLauncher; }
 
 struct WeaponUse
 {

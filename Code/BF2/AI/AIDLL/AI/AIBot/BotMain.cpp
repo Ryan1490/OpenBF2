@@ -1173,8 +1173,9 @@ int BotMain::decisionMaking(const double& slice)
     const brain::Verdict verdict =
         brain::decide(this, m_planInvalid ? 0 : m_activePlan, m_behaviours, mu8NBehaviours, named);
     // With nothing better to do it lets the gadgets' plans through (smoke, another firing place).
-    const gadget::Step step = verdict == brain::VerdictLegacy || brain::isIdle(this)
-        ? gadget::decide(this, m_planInvalid ? 0 : m_activePlan) : gadget::StepNone;
+    const bool free = verdict == brain::VerdictLegacy || brain::isIdle(this);
+    const gadget::Step step = free || brain::mayThrow(this)
+        ? gadget::decide(this, m_planInvalid ? 0 : m_activePlan, !free) : gadget::StepNone;
     if (step == gadget::StepEnd)
         m_planInvalid = true;
     const bool byGadget = step == gadget::StepKeep || step == gadget::StepNew;

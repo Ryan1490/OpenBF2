@@ -66,6 +66,7 @@ namespace brain {
     X(Hear, reach, 1, 0, 3)                 /* times as far as the mod says that a noise carries */                  \
     X(Hear, near, 22, 0, 100)               /* metres to a noise from which he walks, and turns round for it */      \
     X(Hear, keeps, 5, 1, 30)                /* seconds he has it in mind */                                          \
+    X(Beacon, within, 45, 0, 200)           /* metres from which he shoots at a radar beacon he sees, 0: never */           \
     X(Hear, radar, 1, 0, 1)                 /* 0: what the radars of the mod tell them turns no head */              \
     X(Eyes, aside, 40, 0, 90)               /* degrees off his way at most, walking */                               \
     X(Eyes, every, 3.5f, 0.5f, 60)          /* seconds between two looks aside */                                    \

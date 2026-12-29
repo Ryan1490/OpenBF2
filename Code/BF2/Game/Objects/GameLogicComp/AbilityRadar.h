@@ -40,6 +40,9 @@ void setBotReader(BotReader);
 // [CHOSEN, not recovered] #18. Server only. Test a physical object already
 // encountered by ordinary bot perception. Never bypass its sight/fire checks.
 bool beaconCandidate(IPlayer* observer, IObject* object, float metres);
+// The places of those for which that holds. Only the bots ask, and see for themselves whether they see one (docs/bot-brain.md): nothing of it
+// reaches a player or his map.
+void beaconsNear(IPlayer* observer, float metres, std::vector<Point>& places);
 
 // [CHOSEN, not recovered] docs/ability-radar.md, Missions. A sensor without a carrier: what a commander sends up over a place.
 // Server simulation only. It measures, forgets and is read like any other; `until` is world time.

@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "ProjectileFlight.h"   // [CHOSEN, not recovered] SurfaceTouch
 #include "AIAdapterTypes.h"
 #include "../../AIDLL/AI/Main/IAIPathfinding.h" // Complete triple elements in the mesh face lists.
 
@@ -178,6 +179,9 @@ public:
     virtual void bodyGround(IAIObject* soldier, const Vec3& middle, float radius, BodyGround& ground) const = 0;
     // [CHOSEN, not recovered] docs/navmesh.md, appended after the shipped slots: the level, for the mesh the engine makes.
     virtual INavmeshWorld* getNavmeshWorld() const = 0;
+    // [CHOSEN, not recovered] docs/bot-brain.md, "What he throws", appended: the first thing between these two points that something thrown
+    // meets, men left out: what is seen through stops it too.
+    virtual bool touches(const Vec3& from, const Vec3& to, SurfaceTouch& first) const = 0;
 };
 
 class BFObjectEnvironment : public IAIObjectEnvironment
@@ -227,6 +231,7 @@ public:
     virtual bool bodyRests(IAIObject* soldier, const Vec3& from, float down, const BodyGround& ground, BodyFloor& floor) const;
     virtual void bodyGround(IAIObject* soldier, const Vec3& middle, float radius, BodyGround& ground) const;
     virtual INavmeshWorld* getNavmeshWorld() const;
+    virtual bool touches(const Vec3& from, const Vec3& to, SurfaceTouch& first) const;
 
 private:
     void createMeshFromObject(world::ICollisionMesh* collision, int lod, const Mat4& transform, Mesh& mesh) const;

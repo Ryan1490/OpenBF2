@@ -438,6 +438,16 @@ void BFGameEffector::echoesFor(IAIPlayer* player, std::vector<Echo>& out)
 }
 
 void BFGameEffector::hangingRopes(std::vector<world::HangingRope>& out) { world::hangingRopes(out); }
+void BFGameEffector::beaconsNear(int playerId, float metres, std::vector<Vec3>& out)
+{
+    std::vector<world::radar::Point> places;
+    if (world::IPlayer* const player = world::playerManager->getPlayerFromId(playerId))
+        world::radar::beaconsNear(player, metres, places);
+    out.clear();
+    for (std::size_t i = 0; i < places.size(); ++i)
+        out.push_back(Vec3{places[i].x, places[i].y, places[i].z});
+}
+
 int BFGameEffector::squadOfSpawnGroup(int group)
 {
     ISpawnGroup* const one = group > 0 ? static_cast<SpawnManager*>(spawnManager)->getSpawnGroup(group) : 0;

@@ -18,6 +18,7 @@
 #include "GearBrain.h"
 #include "EarBrain.h"
 #include "HuntBrain.h"
+#include "ThrowBrain.h"
 #include "Lookouts.h"
 #include "Nests.h"
 #include "SniperBrain.h"
@@ -118,6 +119,7 @@ struct Mind
     float clearMetres = 0.0f;
     double clearUntil = -1.0;
     double throwUntil = -1.0;               // he has pressed, and what he throws is still in his hand
+    bool holdsBack = false;                 // the second button is down for a softer throw
     bool lent = false;                      // a gadget's plan runs: the body does as it says
     Act act = ActNone;
     int behaviour = -1;                     // the original one that does it, or -1 = our plan
@@ -180,7 +182,8 @@ struct Mind
     double turnAt = 0.0, edgeAt = 0.0;      // when that changes; when he last looked for the end of what hides him
     unsigned int turns = 0;
 
-    double suppressFrom = 0.0, suppressUntil = -1.0, suppressNot = 0.0, burstAt = 0.0;
+    double suppressFrom = 0.0, suppressUntil = -1.0, suppressNot = 0.0, burstAt = 0.0, beaconNot = 0.0;
+    bool exact = false;                     // at a thing he sees, not at where somebody was: he does not spread it
     Vec3 fireAt = {0.0f, 0.0f, 0.0f}, fireOn = {0.0f, 0.0f, 0.0f};      // where he was, and where this burst goes
     bool covers = false, belt = false, single = false, pulls = false;
     int burstRounds = 0;
@@ -963,9 +966,48 @@ bool isFriendNear(Bot* bot, const Vec3& from, const Vec3& to, float metres)
 }
 
 // Whether it is worth it now, and at whom.
+// A radar beacon of theirs that he sees before him, and nobody of his own near the line to it: his rifle ends it.
+bool shootsBeacon(BotMain* bot, Information* own, Mind& mind, double time)
+{
+    const float within = tuning().Beacon_within;
+    if (!(within > 0.0f) || time < mind.beaconNot || !bot->getPlayer())
+        return false;
+    mind.beaconNot = time + 0.7 + 0.3 * chance(bot->getBotId(), mind.turns, 127);
+    WeaponInfo* const gun = weaponOf(own, gunOf(own));
+    if (!gun || gun->getExplosionRadius() > 0.0f || roundsOf(gun) < 4)
+        return false;
+    std::vector<Vec3> places;
+    IAIGameEffector* const effector = static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector);
+    effector->beaconsNear(bot->getPlayerId(), std::min(within, gun->getMaxRange()), places);
+    const Vec3 at = standsAt(own), eyes = above(mind.behind ? mind.stance.eyes : at, mind.behind && mind.stance.shows == Crouching ? kKneeEyes : kEyes);
+    const float* const looks = static_cast<const Mat4*>(bot->getPlayer()->getCameraTransformation())->m;
+    for (std::size_t i = 0; i < places.size(); ++i)
+    {
+        const Vec3& one = places[i];
+        const float x = one.x - eyes.x, y = one.y - eyes.y, z = one.z - eyes.z, away = std::sqrt(x * x + y * y + z * z);
+        Vec3 hit = one;
+        // Small as it is: before him, not in the corner of his eye, and it is what the line meets first.
+        if (away < 1.0f || x * looks[8] + y * looks[9] + z * looks[10] < 0.64f * away || (hitsBefore(eyes, one, own->getAIObject(), hit) && flat(hit, one) + std::fabs(hit.y - one.y) > 0.35f)
+            || effector->smokeHides(eyes, one) || isFriendNear(bot, eyes, one, 1.6f))
+            continue;
+        mind.suppressFrom = mind.burstAt = time;
+        mind.suppressUntil = time + 1.4;
+        mind.suppressNot = std::max(mind.suppressNot, time + 1.4);
+        mind.fireAt = mind.fireOn = one;
+        mind.covers = mind.belt = mind.pulls = false;
+        mind.exact = true;
+        say(LogBot, "bot %u: fires at a radar beacon, %.0f m away, with %s", bot->getBotId(), away, gun->getName().c_str());
+        return true;
+    }
+    return false;
+}
+
 bool suppresses(BotMain* bot, Information* own, Mind& mind, float pressure, double time)
 {
     if (time < mind.suppressUntil)
+        return true;
+    mind.exact = false;
+    if (pressure < 0.5f && mind.sawAt < 0.0f && shootsBeacon(bot, own, mind, time))
         return true;
     if (!(tuning().Suppress_active > 0.0f) || time < mind.suppressNot || pressure > 0.6f
         || mind.sawAt >= 0.0f || (mind.hasPlace && !mind.arrived))
@@ -1437,6 +1479,8 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         choices.add(ActWatch, LevelTask, 0.35f, taskName(task.kind));
         if (mind.sawAt < 0.0f && !blind && !gassed && gadget::throws(bot))
             choices.add(ActWatch, LevelTask, 0.86f, "a throw first");
+        else if (!blind && !gassed && pressure < 0.4f && gadget::lobsAtGroup(bot))
+            choices.add(ActWatch, LevelTask, 0.9f, "a shell for all of them");
     }
     else if (best >= 0)
         choices.add(ActOriginal, LevelTask, 0.45f, "no task", best);
@@ -1617,6 +1661,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
         minds.clear();                      // the next map
         forgetCover();
         forgetHunts();
+        forgetThrows();
         forgetDetours();
         forgetClues();
         forgetLookouts();
@@ -1854,6 +1899,12 @@ bool isWorking(Bot* bot)
 {
     const Mind* const mind = active(bot);
     return mind && mind->act == ActWork;
+}
+
+bool mayThrow(BotMain* bot)
+{
+    const Mind* const mind = active(bot);
+    return mind && (mind->act == ActGo || mind->act == ActSuppress || mind->act == ActPeek || mind->act == ActDuck || (mind->act == ActFire && pressureOn(bot) < 0.4f));
 }
 
 bool isIdle(BotMain* bot)
@@ -2480,14 +2531,24 @@ void finishesThrow(Bot* bot)
     if (!held || !held->getIsThrown() || !input)
         return;
     const double time = now();
-    const int fire = held->getWeaponFire();
+    const int fire = held->getWeaponFire(), second = held->getWeaponAltFire();
+    if (isKey(second))
+    {
+        const bool back = gadget::pullsBack(bot);
+        if (back || mind->holdsBack)
+            input->setInput(static_cast<io::PlayerInputMap>(second), back ? 1.0f : 0.0f);
+        if (back)
+            mind->throwUntil = time + 1.2;
+        mind->holdsBack = back;
+    }
     if (time > mind->throwUntil && isKey(fire) && input->inputs[fire] > 0.5f && held->getWeapon() && held->getWeapon()->isReadyToFire())
         mind->throwUntil = time + 1.2;      // at most: hasThrown ends it
     if (time > mind->throwUntil)
         return;
     mind->next = std::max(mind->next, time + 0.1);      // and nothing else comes to his mind
     static const io::PlayerInputMap still[] = {io::PIMouseLookX, io::PIMouseLookY, io::PIThrottle, io::PIYaw, io::PISprint};
-    for (std::size_t i = 0; i < sizeof(still) / sizeof(still[0]); ++i)
+    const bool doses = gadget::dosesThrow(bot);     // then his plan still aims, by how hard it turns out
+    for (std::size_t i = doses ? 2 : 0; i < sizeof(still) / sizeof(still[0]); ++i)
         input->setInput(still[i], 0.0f);
 }
 
@@ -2559,9 +2620,10 @@ void pullsTrigger(Bot* bot)
         mind->burstAt = time;
         // The next one a little beside it: along what he hides behind, more than over it.
         const float away = std::max(flat(mind->fireAt, at), 1.0f), side = (chance(id, turn, 131) - 0.5f) * (mind->belt ? 3.4f : 2.2f);
-        mind->fireOn.x = mind->fireAt.x - (mind->fireAt.z - at.z) / away * side;
-        mind->fireOn.y = mind->fireAt.y + 0.55f * (chance(id, turn, 137) - 0.35f);
-        mind->fireOn.z = mind->fireAt.z + (mind->fireAt.x - at.x) / away * side;
+        const float spread = mind->exact ? 0.0f : 1.0f;
+        mind->fireOn.x = mind->fireAt.x - (mind->fireAt.z - at.z) / away * side * spread;
+        mind->fireOn.y = mind->fireAt.y + 0.55f * (chance(id, turn, 137) - 0.35f) * spread;
+        mind->fireOn.z = mind->fireAt.z + (mind->fireAt.x - at.x) / away * side * spread;
         return;
     }
     const double pause = mind->single ? 0.16 + 0.15 * chance(id, turn, 139) : mind->belt ? 0.35 : 0.4 + 0.3 * chance(id, turn, 139);

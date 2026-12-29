@@ -58,6 +58,7 @@ AI/AIDLL/AI/Brain/CoverStance.cpp
 AI/AIDLL/AI/Brain/GearBrain.cpp
 AI/AIDLL/AI/Brain/EarBrain.cpp
 AI/AIDLL/AI/Brain/HuntBrain.cpp
+AI/AIDLL/AI/Brain/ThrowBrain.cpp
 AI/AIDLL/AI/Brain/RopeBrain.cpp
 AI/AIDLL/AI/Brain/Detour.cpp
 AI/AIDLL/AI/Brain/Objectives.cpp

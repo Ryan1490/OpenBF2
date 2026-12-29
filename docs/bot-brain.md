@@ -331,6 +331,39 @@ seconds of that with nobody in sight, and one or two of them look for him (`goes
 see from where he stands and that none of his side has been to in the last 40 s, roofs and upper floors above him first. He looks there for 2.5 s, then
 at the next, for a minute, then a minute not. The others do not fire at a mere guess. `BotBrain.log`: `looks for him`, `has looked there`. `Hunt.search 0`: never.
 
+### What he throws
+
+Only a weapon whose AI template says what it is (`weaponTemplate.weaponType`): `Grenade`, `Flash`, `TearGas`, `Smoke`, `GrenadeLauncher`. Without
+that line, and for the bots of the original system, a throw is the retail one.
+
+Retail reckons the arc without the air and takes the higher of the two that get there (`Aimer::getStaticFiringDirection`): nearly straight up for
+whatever is close. It knows nothing of how long the thing lives, nor of what it does once it has touched the ground. So hand grenades went off
+twenty metres above everybody.
+
+- **The flight** (`Brain/ThrowRules.h`, `fly`) is the engine's own, tick by tick: speed, `gravityModifier`, drag by mass, `timeToLive`, the bounce
+  by the elasticity and friction of both materials, the roll, the slope, the rest. The engine tells the AI what a weapon fires
+  (`IWeapon::getFlight`) and what it meets on the way (`IAIObjectEnvironment::touches`: buildings, vehicles, ground, what is seen through too).
+- **The search** (`ThrowSearch`) wants it to go off within a third of its blast, 2.5 to 4 metres, of the place, with nothing in between. Of the arcs that
+  get there it takes the one that leaves about thirty degrees up, makes it shorter by as much as it goes on after it came down, then tries the next.
+  What would still be up in the air when its time is over, or would have to go up like a tower, is none. When no arc gets there: off a wall.
+  Two flights in a tick for one bot, six for all of them; most searches need two or three.
+- **How hard**: he holds the second button as long as it takes, as a player does (`timeToReachMaxStrengthSlow`), and lets go. A weapon without a second
+  button is always thrown as hard as it goes. He watches the bar as a player does (`getHeat`): it never comes out as meant to the tick, so he
+  aims by the strength it has while it leaves his hand.
+- He looks for the way **before** he takes the grenade out, and again from where his hand really is. He throws when his hand points there to 1.2
+  degrees. No way: he keeps his rifle, and asks again after five seconds. Friends are counted where it ends, too.
+- **`GrenadeLauncher`**: what it fires is not thrown (`isThrown` no longer counts), goes off where it hits and cannot be dosed. It goes to those who hide,
+  and to two or more in the open who stand close together, 20 metres away at least (one is enough with `grenade.onlyHidden 0`).
+- **Measured** (300 s matches of AIX, the flights as `BF2_TRACE_GRENADES` tells them): before, 18 of 64 hand grenades went off in the air without having touched
+  anything, up to 21 metres up. Now none of 20, and all 20 within 5 metres of the place, 1.7 in the middle.
+- `AutoController.log`, at every throw: `throw: bot 12 ushgr_m67, 0.70 of its speed, flat, for x/y/z, ends at x/y/z, up 1 m, 3 touches, 0.6 m beside, 2 flights`.
+
+### Radar beacons
+
+A beacon of the other side that a mod gives to the bots (`ObjectTemplate.Ability.radarAITarget 1`, with armor: `radar::beaconCandidate`) is shot at with the
+rifle by a soldier on foot who sees it: before him, within `Beacon.within` metres, no smoke and nobody of his own in the line, nobody to fight. A track on
+a map tells him nothing of where it is.
+
 ### Armour
 
 A vehicle with a gun that rifles do nothing to, and that has him in a clear line, makes him run out of it; he never

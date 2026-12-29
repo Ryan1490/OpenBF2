@@ -23,6 +23,7 @@
 #include "../../../Game/Objects/GameLogicComp/IArmorGLComp.h"          // getHitPoints / getMaxHitPoints
 #include "../../../Game/Objects/GameLogicComp/ArmorGLCompTemplate.h"   // getCanBeDestroyed
 #include "../../../Scene/Object/ObjectManager.h"   // getObjectFromName
+#include "../../../Physics/HeightmapCluster.h"                          // touches: the material of the ground
 #include "BFTerrain.h"                                                 // IAITerrain::intersectTerrain (+0x64)
 #include "BFTimer.h"                                                   // IBFTimer::getGameTime
 #include "../../../Game/GameLogic/CombatArea.h"                         // getAiCombatAreaLayer
@@ -60,7 +61,7 @@ namespace hfe {
 
 extern ClassManager* classManager;
 
-namespace world { extern IBase* materialManager; }   // ds:0x8AD2820 - Core/Globals.cpp
+namespace world { extern IBase* materialManager; extern IBase* heightmapCluster; }   // ds:0x8AD2820 - Core/Globals.cpp
 
 namespace ai {
 
@@ -1844,6 +1845,64 @@ bool BFObjectEnvironment::bodyRests(IAIObject* soldier, const Vec3& from, float 
                 floor.edge = std::max(floor.edge, at.y + std::sqrt(over) - sole.y);
         }
     }
+    return true;
+}
+
+namespace {
+
+// Everything but men, whole or dead.
+class NoMen : public world::ObjectPredicator
+{
+public:
+    virtual bool predicate(world::IObject* object)
+    {
+        world::IObject* const root = world::getRootParent(object);
+        return !root || !root->getTemplate() || root->getTemplate()->getClassID() != world::CID_SoldierTemplate;
+    }
+    virtual unsigned int getFlags() const { return 0x1000000; }
+    virtual bool performCulling(world::IObject*) { return true; }
+};
+
+} // namespace
+
+bool BFObjectEnvironment::touches(const Vec3& from, const Vec3& to, SurfaceTouch& first) const
+{
+    const Vec3 way = {to.x - from.x, to.y - from.y, to.z - from.z};
+    if (way.x * way.x + way.y * way.y + way.z * way.z < 1e-8f)
+        return false;
+    NoMen men;
+    world::IObject* object = 0;
+    Vec3 at = {0.0f, 0.0f, 0.0f}, normal = {0.0f, 0.0f, 0.0f}, end = to;
+    int part = 0;
+    bool any = false;
+    if (world::objectManager->intersectLine(object, at, normal, part, from, way, &men, true, false, false, false, world::CID_SoldierTemplate))
+    {
+        any = true;
+        first.at = end = at;
+        first.normal = normal;
+    }
+    // The ground may be nearer than what stands on it.
+    float distance = 0.0f;
+    unsigned char ground = 0;
+    if (static_cast<world::IHeightmapCluster*>(world::heightmapCluster)->intersectRayInWorldCoords(from, end, at, distance, normal, ground, true))
+    {
+        any = true;
+        first.at = end = at;
+        first.normal = normal;
+        part = ground;
+    }
+    if (!any)
+        return false;
+    const float length = std::sqrt(first.normal.x * first.normal.x + first.normal.y * first.normal.y + first.normal.z * first.normal.z);
+    if (length < 0.01f)
+        first.normal = Vec3{0.0f, 1.0f, 0.0f};
+    else
+        first.normal = Vec3{first.normal.x / length, first.normal.y / length, first.normal.z / length};
+    world::MaterialManager* const materials = static_cast<world::MaterialManager*>(world::materialManager);
+    first.elasticity = materials->getElasticityForMaterial(static_cast<unsigned int>(part));
+    first.friction = materials->getFrictionForMaterial(static_cast<unsigned int>(part));
+    const world::Material* const material = materials->getMaterialPtr(static_cast<unsigned int>(part));
+    first.water = material && const_cast<world::Material*>(material)->getHasWaterPhysics();
     return true;
 }
 

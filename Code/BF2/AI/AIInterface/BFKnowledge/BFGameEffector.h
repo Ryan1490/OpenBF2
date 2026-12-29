@@ -88,6 +88,8 @@ public:
     virtual bool bodyPoint(IAIObject* soldier, bool head, Vec3& at) = 0;
     // Metres at which the fog of the level hides a man from a player, whatever he looks through.
     virtual float furthestSight() = 0;
+    // Radar beacons of the other side that a mod lets the bots shoot at, that near to him: where they are, seen or not.
+    virtual void beaconsNear(int playerId, float metres, std::vector<Vec3>& out) = 0;
     // The squad on whose leader one comes back at that spawn group; 0: anybody may.
     virtual int squadOfSpawnGroup(int group) = 0;
 };
@@ -130,6 +132,7 @@ public:
     virtual bool hasRole(InformationType role);
     virtual bool bodyPoint(IAIObject* soldier, bool head, Vec3& at);
     virtual float furthestSight();
+    virtual void beaconsNear(int playerId, float metres, std::vector<Vec3>& out);
     virtual int squadOfSpawnGroup(int group);
 
 private:
