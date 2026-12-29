@@ -110,6 +110,7 @@ void stores()
     Tracer one = *store.tracer("round");
     one.addFrom(*store.tracer("p_tracer_y"));
     check(one.shines() && one.colour[1] == 1.0f && one.bright == 1.0f && one.burns == 3.0f, "its own come first");
+    check(one.smoke == 0.0f && one.smokeCovers == 0.22f, "no smoke unless it is said");
     check(one.width == 6.0f && one.glances == 0.3f && one.glanceAngle == 25.0f && one.glanceSpeed == 0.4f && one.light == 4.0f && one.length == 0.02f, "and the others from the tracer");
     store.forget("round");
     store.forget("p_tracer_y");
@@ -183,6 +184,8 @@ int main(int count, char** given)
     takes("tracer.color", "1/0.5/0.2", true);
     takes("tracer.color", "red", false);
     takes("tracer.length", "3", false);
+    takes("tracer.smoke", "1.5 0.2 0.4", true);
+    takes("tracer.smoke", "20", false);
     takes("tracer.glance", "0.4 20 0.5 1", true);
     check(line("fx.burst")->adds && !line("fx.perMetre")->adds, "which add");
     check(line("fx.burst")->form() == "fx.burst seconds many", line("fx.burst")->form());

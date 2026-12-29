@@ -20,12 +20,22 @@ struct TracerView
     const void* owner;                                  // another one for each of them
 };
 
+// The smoke that a heavy one leaves, from its younger end to the older one.
+struct TracerSmoke
+{
+    float young[3], old[3];
+    float ages[2];                                      // seconds of the two ends, over all that it lasts: 0 to 1
+    float covers, thin, wide;                           // how much of what is behind it; metres from its middle when it is new, and in the end
+};
+
 struct TracersAsk
 {
     unsigned          size = sizeof(TracerView);
     bool              draws = false;                    // this renderer draws them: the game leaves out their meshes
     const TracerView* views = 0;                        // these come back; good until the next question
     int               count = 0;
+    const TracerSmoke* smokes = 0;
+    int               threads = 0;
 };
 
 } // namespace hfe

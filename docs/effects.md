@@ -113,6 +113,7 @@ come first. `tracer.visibleFrom` and `tracer.burn` may stand on either.
 | `tracer.length <seconds>` | 0.02 | As long as the way that it flies in this time. One's own is longer for a moment, back to the muzzle |
 | `tracer.halo <times> [bright]` | 13 0.8 | Its halo: how many times as wide, how bright |
 | `tracer.light <metres>` | 0 | How far it lights what it flies past; Direct3D 12 |
+| `tracer.smoke <seconds> [covers] [metres]` | 0 0.22 0.35 | A thread of smoke behind it from the muzzle on, for shells: it hangs there so long, gets as wide as this and thins out |
 | `tracer.flicker <0 to 1>` | 0.15 | How unsteady it burns |
 | `tracer.glance <chance> [degrees] [speed] [seconds]` | 0 20 0.4 0.9 | It glances off what it strikes flatter than that angle, with that chance and that part of its speed, falls, and goes out |
 

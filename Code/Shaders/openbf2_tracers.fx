@@ -10,6 +10,7 @@
 float4 TracerView : TracerView;         // 1 / the tangents of half the field of view; the size of a pixel of the picture
 float4 TracerDepth : TracerDepth;       // the two numbers that turn the depth buffer into metres; the two that turn metres into its values
 float4 TracerPixel : TracerPixel;       // metres that a pixel is wide, one metre away
+float4 TracerDay : TracerDay;           // what smoke gets of the sun and the sky
 
 texture SceneDepth : SceneDepth;
 sampler TracerDepthMap = sampler_state { Texture = <SceneDepth>; MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
@@ -128,6 +129,44 @@ TracerHeld TracerAgainst(TracerOut input)
 	return output;
 }
 
+// The thread of smoke behind a heavy one. As above, but for: head.w how wide it gets, light.x and y how old its two ends are, light.z how much it covers.
+float4 Thread(TracerOut input, out float there)
+{
+	float3 ray = float3(input.at.xy, 1.0), along = input.head.xyz - input.tail.xyz;
+	float whole = dot(along, along), each = dot(ray, ray), both = dot(ray, along);
+	float turned = max(whole * each - both * both, 0.0), least = 0.0001 * whole * each;
+	float s = saturate((both * dot(ray, input.tail.xyz) - each * dot(along, input.tail.xyz) + least) / max(turned, least + 0.0000001));
+	float3 at = input.tail.xyz + along * s;
+	there = at.z;
+	float away = length(at - ray * (dot(ray, at) / each)), age = lerp(input.light.y, input.light.x, s), pixel = TracerPixel.x * max(there, 0.01);
+	float full = lerp(input.tail.w, input.head.w, sqrt(age)), wide = max(full, 0.9 * pixel);
+	float left = saturate(1.0 - age), waves = 0.75 + 0.25 * sin(s * sqrt(whole) * 1.7 + 6.0 * age);
+	float covers = input.light.z * left * sqrt(left) * waves * exp(-away * away / (wide * wide)) * saturate(full / wide) * saturate((there - 1.5) * 0.4);
+	float clear = AirClarity(length(at));
+	return float4(lerp(FogColor.rgb, TracerDay.rgb, clear) * covers, covers);
+}
+
+float4 ThreadSeen(TracerOut input) : COLOR0
+{
+	float there;
+	float4 smoke = Thread(input, there);
+	float scene = TracerDepth.y / (ProjectedDepth(tex2Dlod(TracerDepthMap, float4(input.at.zw, 0.0, 0.0)).r, TracerDepth.xy) - TracerDepth.x);
+	return smoke * saturate((scene - there) / 0.25 + 0.5);
+}
+
+TracerHeld ThreadAgainst(TracerOut input)
+{
+	TracerHeld output;
+	float there;
+	output.color = Thread(input, there);
+	#if OPENBF2_DEPTH == 1
+		output.depth = SurfaceDepth(there + 1.0);
+	#else
+		output.depth = saturate(TracerDepth.z + TracerDepth.w / max(there, 0.01));
+	#endif
+	return output;
+}
+
 #define TRACER_PASS(NAME, HOLDS, PIXEL) \
 	technique NAME \
 	{ \
@@ -152,3 +191,5 @@ TracerHeld TracerAgainst(TracerOut input)
 
 TRACER_PASS(TracersRead, FALSE, TracerSeen)
 TRACER_PASS(TracersHeld, TRUE, TracerAgainst)
+TRACER_PASS(ThreadsRead, FALSE, ThreadSeen)
+TRACER_PASS(ThreadsHeld, TRUE, ThreadAgainst)

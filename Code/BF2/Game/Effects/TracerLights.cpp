@@ -54,6 +54,8 @@ struct Flight
     bool                    own = false;                // whoever sits at this computer has fired it, and looks along his weapon
     bool                    seen = false;               // `head` is where it is
     Vec3                    head = {}, way = {};        // `way`: one metre of its flight
+    Vec3                    muzzle = {};                // where it was seen first: its smoke begins there
+    float                   lands = -1.0f;              // its age when it struck
     float                   speed = 0.0f, flown = 0.0f, age = 0.0f, since = 0.0f;      // `since`: seconds in this state
     Vec3                    end = {};                   // of one that arrives
     bool                    struck = false, off = false;                                // `off`: it glances off there, with `velocity`
@@ -65,6 +67,7 @@ struct Flight
 };
 std::vector<Flight>     s_flights;
 std::vector<TracerView> s_views;
+std::vector<TracerSmoke> s_smokes;
 float                   s_sinceAsked = 1.0e6f;          // seconds since a renderer that draws them has asked
 unsigned                s_number = 0;
 
@@ -117,7 +120,7 @@ void start(Flight& flight, const world::IObject* tracer)
     flight.seen = true;
     if (tracer) flight.from = static_cast<const world::GenericProjectile*>(tracer)->seenWay();      // the barrel of a gun with several is known a little later than the shot
     flight.raw = Vec3{ flight.launch.m[12], flight.launch.m[13], flight.launch.m[14] };
-    flight.head = seenAt(flight, flight.raw);
+    flight.head = flight.muzzle = seenAt(flight, flight.raw);
     flight.way = Vec3{ flight.launch.m[8], flight.launch.m[9], flight.launch.m[10] };
 }
 
@@ -188,7 +191,7 @@ void fly(const Trial& trial)
     one.is = Flight::Arrives;
     one.look = trial.look;
     one.seen = true;
-    one.head = trial.from;
+    one.head = one.muzzle = trial.from;
     one.way = Vec3{ whole.x / far, whole.y / far, whole.z / far };
     one.speed = trial.speed;
     one.chance = (++s_number * 2654435761u) | 1u;
@@ -259,6 +262,7 @@ bool move(Flight& flight, float seconds, std::vector<Flight>& more, int& glances
         moveTo(flight, flight.end);
         flight.since = flight.speed > 1.0f ? (step - left) / flight.speed : 0.0f;
         flight.is = flight.struck ? Flight::Ends : Flight::Fades;
+        flight.lands = flight.age;
         if (flight.off && glances < kGlances)
         {
             ++glances;
@@ -268,11 +272,12 @@ bool move(Flight& flight, float seconds, std::vector<Flight>& more, int& glances
     }
     if (flight.is == Flight::Fades)
     {
-        moveTo(flight, over(flight.head, flight.way, flight.speed * seconds));
-        return flight.since < 0.12f;
+        if (flight.lands < 0.0f) flight.lands = flight.age;
+        if (flight.since < 0.12f) moveTo(flight, over(flight.head, flight.way, flight.speed * seconds));
+        return flight.since < (std::max)(0.12f, flight.look.smoke);
     }
     if (flight.is == Flight::Ends)
-        return flight.since < (std::max)(flight.look.length, kPop);
+        return flight.since < (std::max)((std::max)(flight.look.length, kPop), flight.lands >= 0.0f ? flight.look.smoke : 0.0f);
 
     // Glances
     if (flight.age >= flight.lasts)
@@ -305,6 +310,22 @@ bool move(Flight& flight, float seconds, std::vector<Flight>& more, int& glances
     return true;
 }
 
+// Its smoke has hung there since it came past.
+void smoke(const Flight& flight)
+{
+    const Tracer& look = flight.look;
+    if (!(look.smoke > 0.0f) || flight.is == Flight::Glances || !(flight.flown > 1.0f))
+        return;
+    const float since = flight.lands >= 0.0f ? flight.age - flight.lands : 0.0f, took = flight.lands >= 0.0f ? flight.lands : flight.age;
+    float       old = since + took, share = 1.0f;
+    if (since >= look.smoke)
+        return;
+    if (old > look.smoke) { share = (look.smoke - since) / (std::max)(took, 0.0001f); old = look.smoke; }      // what is older is gone
+    const Vec3  back = over(flight.head, between(flight.head, flight.muzzle), share);
+    TracerSmoke one = { { flight.head.x, flight.head.y, flight.head.z }, { back.x, back.y, back.z }, { since / look.smoke, old / look.smoke }, look.smokeCovers, 0.004f * look.width, 0.5f * look.smokeWide };
+    s_smokes.push_back(one);
+}
+
 // False: it is dark now.
 bool show(const Flight& flight, TracerView& view)
 {
@@ -328,6 +349,8 @@ bool show(const Flight& flight, TracerView& view)
             bright *= 1.0f - (std::min)(old, 1.0f);
         }
     }
+    if (flight.since > 0.12f && flight.is == Flight::Fades)
+        return false;
     if (flight.is == Flight::Fades)
         bright *= (std::max)(1.0f - flight.since / 0.12f, 0.0f);
     if (flight.is == Flight::Ends)                      // its end comes after it
@@ -419,6 +442,7 @@ void frame(float seconds)
 {
     s_sinceAsked += seconds;
     s_views.clear();
+    s_smokes.clear();
     for (Trial& trial : s_trials)
         if (trial.waits >= 0.0f && (trial.waits -= seconds) < 0.0f)
         {
@@ -440,6 +464,7 @@ void frame(float seconds)
             s_flights.pop_back();
             continue;
         }
+        smoke(s_flights[i]);
         TracerView view = TracerView();
         if (show(s_flights[i], view))
             s_views.push_back(view);
@@ -458,6 +483,8 @@ void answer(TracersAsk& ask)
         s_sinceAsked = 0.0f;
     ask.views = s_views.empty() ? 0 : &s_views[0];
     ask.count = static_cast<int>(s_views.size());
+    ask.smokes = s_smokes.empty() ? 0 : &s_smokes[0];
+    ask.threads = static_cast<int>(s_smokes.size());
 }
 
 std::string play(const std::string& named, const Vec3& from, const Vec3& to, float speed, float every)
@@ -477,6 +504,7 @@ void gone()
     s_trials.clear();
     s_flights.clear();
     s_views.clear();
+    s_smokes.clear();
 }
 
 } // namespace tracerlights

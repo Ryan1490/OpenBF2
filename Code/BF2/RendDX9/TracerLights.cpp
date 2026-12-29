@@ -11,6 +11,7 @@
 
 #include "../Core/EventManager.h"
 #include "../Geom/Weather/WeatherFx.h"
+#include "../Geom/XpLightManager.h"
 #include "../Math/Vec3.h"
 #include "../RendMisc/IRenderView.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
@@ -22,6 +23,7 @@
 
 namespace dice {
 namespace hfe {
+namespace geom { extern LightManager* g_LightManager; }          // ModuleGeom.cpp
 namespace dx9rend {
 namespace tracerlights {
 
@@ -52,10 +54,10 @@ bool ready()
 }
 
 // Into the space of the eye. False: all of it is behind, or beside the picture.
-bool seen(const TracerView& view, const scenedepth::Frame& frame, float (&tail)[4], float (&head)[4])
+bool seen(const float* last, const float* first, float core, float halo, const scenedepth::Frame& frame, float (&tail)[4], float (&head)[4])
 {
     const float* const c = frame.camera;
-    const float* const ends[2] = { view.tail, view.head };
+    const float* const ends[2] = { last, first };
     float* const       to[2] = { tail, head };
     for (int i = 0; i < 2; ++i)
     {
@@ -73,12 +75,12 @@ bool seen(const TracerView& view, const scenedepth::Frame& frame, float (&tail)[
     }
     for (int k = 0; k < 2; ++k)                         // beyond one edge with both ends
     {
-        const float edge = k ? frame.up : frame.across, wide = 1.5f * view.halo + 0.02f * std::fabs(tail[2]);
+        const float edge = k ? frame.up : frame.across, wide = 1.5f * halo + 0.02f * std::fabs(tail[2]);
         if ((tail[k] - wide > edge * tail[2] && head[k] - wide > edge * head[2]) || (-tail[k] - wide > edge * tail[2] && -head[k] - wide > edge * head[2]))
             return false;
     }
-    tail[3] = view.core;
-    head[3] = view.halo;
+    tail[3] = core;
+    head[3] = halo;
     return true;
 }
 
@@ -92,29 +94,45 @@ void ask()
     g_ask.draws = ready();
     if (eventManager)
         eventManager->postEvent(static_cast<EventCategory>(11), kTracersEvent, &g_ask, 0.0f);
-    if (g_ask.size != sizeof(TracerView) || !g_ask.draws) { g_ask.count = 0; g_ask.views = 0; }      // the game is another build
+    if (g_ask.size != sizeof(TracerView) || !g_ask.draws) { g_ask.count = g_ask.threads = 0; g_ask.views = 0; }      // the game is another build
 }
 
 void draw()
 {
-    if (!g_ask.count)
+    if (!g_ask.count && !g_ask.threads)
         return;
     scenedepth::Frame frame;
     if (!scenedepth::viewNow(frame) || !ready())
         return;
+    static const float kAt[6][2] = { { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
     static std::vector<Corner> corners;
     corners.clear();
+    // The threads of smoke first: what burns shines before them.
+    for (int i = 0; i < g_ask.threads; ++i)
+    {
+        const TracerSmoke& one = g_ask.smokes[i];
+        float tail[4], head[4];
+        if (!seen(one.old, one.young, one.thin, one.wide, frame, tail, head))
+            continue;
+        const Vec3 middle = { 0.5f * (one.old[0] + one.young[0]), 0.5f * (one.old[1] + one.young[1]), 0.5f * (one.old[2] + one.young[2]) };
+        const float clear = geom::weatherfx::throughMist(middle) * smokevolumes::through(middle);
+        for (const float (&at)[2] : kAt)
+        {
+            const Corner corner = { { tail[0], tail[1], tail[2], tail[3] }, { head[0], head[1], head[2], head[3] }, { one.ages[0], one.ages[1], one.covers * clear, 0.0f }, { at[0], at[1], 0.0f, 0.0f } };
+            corners.push_back(corner);
+        }
+    }
+    const std::size_t threads = corners.size();
     for (int i = 0; i < g_ask.count; ++i)
     {
         const TracerView& view = g_ask.views[i];
         float tail[4], head[4];
-        if (!seen(view, frame, tail, head))
+        if (!seen(view.tail, view.head, view.core, view.halo, frame, tail, head))
             continue;
         const Vec3  first = { view.tail[0], view.tail[1], view.tail[2] }, last = { view.head[0], view.head[1], view.head[2] };
         const float through[2] = { geom::weatherfx::throughMist(first) * smokevolumes::through(first), geom::weatherfx::throughMist(last) * smokevolumes::through(last) };
         if (!(through[0] + through[1] > 0.005f))
             continue;
-        static const float kAt[6][2] = { { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
         for (const float (&at)[2] : kAt)
         {
             const float clear = through[at[0] > 0.0f ? 1 : 0];
@@ -134,7 +152,16 @@ void draw()
     g_screen.give4("TracerDepth", frame.zero, frame.metres, projection[10], projection[14]);
     g_screen.give4("TracerPixel", 2.0f * frame.up / height, 0.0f, 0.0f, 0.0f);
     if (reads) g_screen.raw()->SetTexture("SceneDepth", frame.depth);
-    g_screen.pass(reads ? "TracersRead" : "TracersHeld", g_corners, &corners[0], sizeof(Corner), static_cast<unsigned int>(corners.size() / 3));
+    if (geom::g_LightManager)
+    {
+        const Vec3& sun = geom::g_LightManager->getEffectSunColor();
+        const Vec3& shade = geom::g_LightManager->getEffectShadowColor();
+        g_screen.give4("TracerDay", 0.4f * (sun.x + shade.x), 0.4f * (sun.y + shade.y), 0.4f * (sun.z + shade.z), 0.0f);
+    }
+    if (threads)
+        g_screen.pass(reads ? "ThreadsRead" : "ThreadsHeld", g_corners, &corners[0], sizeof(Corner), static_cast<unsigned int>(threads / 3));
+    if (corners.size() > threads)
+        g_screen.pass(reads ? "TracersRead" : "TracersHeld", g_corners, &corners[threads], sizeof(Corner), static_cast<unsigned int>((corners.size() - threads) / 3));
     if (reads) g_screen.raw()->SetTexture("SceneDepth", 0);
 }
 
