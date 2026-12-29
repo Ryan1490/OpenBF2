@@ -1,6 +1,7 @@
 // OpenBF2 engine shaders: how far a lamp sees in every way, for Geom/Lamps/LevelTree.cpp. docs/lamps.md
 //
-// All ways lie in one square, that of an octahedron laid flat (bf2_lampFold in openbf2_lamps.hlsl is the way back). A texel has sixteen bits, and two of them share a number.
+// All ways lie in one square, that of an octahedron laid flat (bf2_lampFold in openbf2_lamps.hlsl is the way back), with a border of one texel that goes on beyond its edges: whoever reads it
+// between four texels has to ask for none of them elsewhere. A texel has sixteen bits, and two of them share a number.
 
 #include "openbf2_lamptrace.hlsl"
 
@@ -19,6 +20,11 @@ cbuffer Run : register(b0)
 
 float3 Unfolded(float2 at)
 {
+	// beyond an edge the square goes on with itself, turned round
+	if (at.x < 0.0 || at.x > 1.0)
+		at = float2(at.x < 0.0 ? -at.x : 2.0 - at.x, 1.0 - at.y);
+	if (at.y < 0.0 || at.y > 1.0)
+		at = float2(1.0 - at.x, at.y < 0.0 ? -at.y : 2.0 - at.y);
 	float2 flat = at * 2.0 - 1.0;
 	float3 way = float3(flat.x, 1.0 - abs(flat.x) - abs(flat.y), flat.y);
 	if (way.y < 0.0)
@@ -29,7 +35,7 @@ float3 Unfolded(float2 at)
 uint Sees(uint x, uint y)
 {
 	uint face;
-	float away = Meets(Place.xyz, Unfolded((float2(x, y) + 0.5) / SIDE), Clear, Reach, NodeCount, false, face);
+	float away = Meets(Place.xyz, Unfolded((float2(x, y) - 0.5) / (SIDE - 2.0)), Clear, Reach, NodeCount, false, face);
 	return (uint)(saturate(away / Reach) * 65535.0 + 0.5);
 }
 

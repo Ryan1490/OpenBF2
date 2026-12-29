@@ -104,6 +104,8 @@ const char* const kEffect =
     "V vs(float4 p : POSITION, float2 t : TEXCOORD0) { V v; v.p = p; v.t = t; return v; }\n"
     "float4 lamps(V v) : COLOR { return float4(bf2_lamps(Place.xyz, Normal.xyz, float3(0, 1, 0), 1.0, 0.2, 16.0, LAMPS_OF_MOVERS) + tex2D(PaintSampler, v.t).rgb * (0.0001 + SALT * 1.0e-12), 1); }\n"
     "float4 round(V v) : COLOR { return float4(bf2_lampsRound(Place.xyz, Normal.xyz, float3(0, 1, 0), float3(0.2, 0.2, 0.2), LAMPS_NO_MAP, PaintSampler) + SALT * 1.0e-12, 1); }\n"
+    "float4 plain(V v) : COLOR { return float4(tex2D(PaintSampler, v.t).rgb * Place.xyz * (0.5 + SALT * 1.0e-12), 1); }\n"
+    "technique Plain { pass P { VertexShader = compile vs_3_0 vs(); PixelShader = compile ps_3_0 plain(); ZEnable = false; CullMode = None; } }\n"
     "technique Lamps { pass P { VertexShader = compile vs_3_0 vs(); PixelShader = compile ps_3_0 lamps(); ZEnable = false; CullMode = None; } }\n"
     "technique Round { pass P { VertexShader = compile vs_3_0 vs(); PixelShader = compile ps_3_0 round(); ZEnable = false; CullMode = None; } }\n";
 
@@ -239,8 +241,10 @@ int main(int count, char** words)
     std::vector<char> effect(1 << 16);
     std::snprintf(&effect[0], effect.size(), kEffect, static_cast<unsigned>(std::chrono::system_clock::now().time_since_epoch().count() / 10000 % 100000), textOf("openbf2_lamps.fxh").c_str());      // no driver has seen it before
     ID3DXBuffer* errors = 0;
+    const std::chrono::steady_clock::time_point compiles = std::chrono::steady_clock::now();
     if (FAILED(bf2d9_D3DXCreateEffect(device, &effect[0], static_cast<UINT>(std::strlen(&effect[0])), 0, 0, 0, 0, &card.effect, &errors)))
         return std::printf("FAIL the effect: %s\n", errors ? static_cast<const char*>(errors->GetBufferPointer()) : "?"), 1;
+    std::printf("     the effect: %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - compiles).count());
     device->CreateRenderTarget(kSide, kSide, D3DFMT_A16B16G16R16F, D3DMULTISAMPLE_NONE, 0, FALSE, &card.target, 0);
     device->CreateOffscreenPlainSurface(kSide, kSide, D3DFMT_A16B16G16R16F, D3DPOOL_SYSTEMMEM, &card.memory, 0);
     IDirect3DTexture9* paint = 0;
@@ -258,7 +262,7 @@ int main(int count, char** words)
                 if (!(c.w == 1.0f)) { ++g_wrong; std::printf("FAIL nothing was drawn there\n"); }
             }
     };
-    for (const char* technique : { "Lamps", "Round" })
+    for (const char* technique : { "Plain", "Lamps", "Round" })
     {
         const std::chrono::steady_clock::time_point begins = std::chrono::steady_clock::now();
         card.at(technique, 0, 0, 0, 0, 1, 0);

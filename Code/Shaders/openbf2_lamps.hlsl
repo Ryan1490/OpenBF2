@@ -35,28 +35,18 @@ float2 bf2_lampFold(float3 way)
 	return at * 0.5 + 0.5;
 }
 
-// Beyond its edges the square goes on with itself, turned round.
-float bf2_lampSees(uint slot, int2 at)
-{
-	int last = BF2_LAMP_SIDE - 1;
-	if (at.x < 0) at = int2(-1 - at.x, last - at.y);
-	else if (at.x > last) at = int2(2 * last + 1 - at.x, last - at.y);
-	if (at.y < 0) at = int2(last - at.x, -1 - at.y);
-	else if (at.y > last) at = int2(last - at.x, 2 * last + 1 - at.y);
-	uint two = BF2_LAMP_WALL((slot * BF2_LAMP_SIDE * BF2_LAMP_SIDE + at.y * BF2_LAMP_SIDE + at.x) >> 1);
-	return ((at.x & 1) ? two >> 16 : two & 0xffff) / 65535.0;
-}
-
-// How much of a lamp comes past the walls about it: four texels, each asked for itself.
+// How much of a lamp comes past the walls about it: four texels, each asked for itself. Two of them share a number, and a row of the picture has an even many.
 // The flatter the light falls on the surface, the longer a texel is on it, and the softer it has to be told apart from what is in front.
 float bf2_lampPasses(uint slot, float3 fromLamp, float reach, float facing)
 {
 	float away = length(fromLamp);
-	float2 at = bf2_lampFold(fromLamp / max(away, 0.001)) * BF2_LAMP_SIDE - 0.5;
-	int2 cell = (int2)floor(at);
-	float2 part = at - cell;
+	float2 at = bf2_lampFold(fromLamp / max(away, 0.001)) * (BF2_LAMP_SIDE - 2) + 0.5, part = frac(at);
+	uint2 cell = (uint2)at;
+	uint first = slot * BF2_LAMP_SIDE * BF2_LAMP_SIDE + cell.y * BF2_LAMP_SIDE + cell.x;
+	uint4 texel = uint4(first, first + 1, first + BF2_LAMP_SIDE, first + BF2_LAMP_SIDE + 1);
+	uint4 both = uint4(BF2_LAMP_WALL(texel.x >> 1), BF2_LAMP_WALL(texel.y >> 1), BF2_LAMP_WALL(texel.z >> 1), BF2_LAMP_WALL(texel.w >> 1));
 	float soft = reach / (0.022 * away / max(facing, 0.12) + 0.05), here = away / reach;
-	float4 open = float4(bf2_lampSees(slot, cell), bf2_lampSees(slot, cell + int2(1, 0)), bf2_lampSees(slot, cell + int2(0, 1)), bf2_lampSees(slot, cell + int2(1, 1)));
+	float4 open = ((both >> ((texel & 1) * 16)) & 0xffff) / 65535.0;
 	open = saturate((open - here) * soft + 1.0);
 	return lerp(lerp(open.x, open.y, part.x), lerp(open.z, open.w, part.x), part.y);
 }

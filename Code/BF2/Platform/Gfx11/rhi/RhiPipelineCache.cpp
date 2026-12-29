@@ -301,7 +301,8 @@ void PipelineCache::archivist(Device& device)
     const auto start = std::chrono::steady_clock::now();
     read();
     std::vector<std::thread> others;
-    const unsigned count = std::min(4u, std::max(1u, std::thread::hardware_concurrency() / 4));
+    // A map with lamps (docs/lamps.md) has a thousand pairs that cost a tenth of a second each, once: a large processor gives half of itself.
+    const unsigned has = std::thread::hardware_concurrency(), count = has >= 12 ? std::min(8u, has / 2) : std::max(1u, has / 4);
     size_t made = 0;                                    // with `left`, under the lock
     unsigned left = count;
     for (unsigned i = 0; i < count; ++i) others.emplace_back([this, &device, &made, &left] {

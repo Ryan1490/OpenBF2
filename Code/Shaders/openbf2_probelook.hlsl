@@ -43,40 +43,37 @@ int3 ProbeWrap(int3 cell)
 	return (int3)(at - size * floor((at + 0.5) / size) + 0.25);
 }
 
-// Where a probe has its picture: floors side by side, rows of the ground downwards, one grid below the other.
-float2 ProbeUv(int3 slot, int grid, float2 flat, float side)
-{
-	float2 corner = float2(slot.y * PROBE_ACROSS + slot.x, grid * PROBE_ACROSS + slot.z);
-	return (corner * side + 0.5 * side + flat * (0.5 * side - 1.0)) / (float2(PROBE_ACROSS * PROBE_HIGH, PROBE_ACROSS * PROBE_GRIDS) * side);
-}
+// Where a probe has its pictures: floors side by side, rows of the ground downwards, one grid below the other.
 
 // rgb: the light that comes back from what is lit, a: how much of the sky, of 1 for a roof under the open sky.
 float4 ProbesOfGrid(float3 place, float3 shifted, float3 normal, int grid, float4 where PROBE_TAKES)
 {
 	float3 at = shifted / where.w - where.xyz;
-	int3 first = (int3)floor(at);
-	float3 part = at - first;
+	float3 first = floor(at), part = at - first, size = float3(PROBE_ACROSS, PROBE_HIGH, PROBE_ACROSS);
+	float2 lit = ProbeFold(normal) * (0.5 * PROBE_LIGHT_SIDE - 1.0);
+	float2 all_ = 1.0 / float2(PROBE_ACROSS * PROBE_HIGH, PROBE_ACROSS * PROBE_GRIDS);
 	float4 sum = 0.0;
 	float all = 0.0;
 	int corners = PROBE_CORNERS;
 	[loop] for (int i = 0; i < corners; ++i)
 	{
-		int3 off = int3(i & 1, (i >> 1) & 1, i >> 2);
-		int3 cell = first + off + (int3)where.xyz, slot = ProbeWrap(cell);
-		float3 share = lerp(1.0 - part, part, (float3)off), probe = cell * where.w;
+		float3 off = float3(i & 1, (i >> 1) & 1, i >> 2);
+		float3 cell = first + off + where.xyz, slot = floor(frac((cell + 0.5) / size) * size);        // as ProbeWrap has it
+		float3 share = lerp(1.0 - part, part, off), probe = cell * where.w;
+		float2 corner = float2(slot.y * PROBE_ACROSS + slot.x, grid * PROBE_ACROSS + slot.z) + 0.5;     // the middle of its two pictures
 		float weight = max(share.x * share.y * share.z, 0.02);
 		float faces = dot(normalize(probe - place + normal * (0.3 * where.w)), normal) * 0.5 + 0.5;       // one that lies in the ground itself would turn over beside itself
 		weight *= faces * faces + 0.1;
 		float3 from = shifted - probe;
 		float away = length(from);
-		float2 far = PROBE_FAR(ProbeUv(slot, grid, ProbeFold(from / max(away, 0.001)), PROBE_FAR_SIDE)).xy;
+		float2 far = PROBE_FAR((corner + ProbeFold(from / max(away, 0.001)) * (0.5 - 1.0 / PROBE_FAR_SIDE)) * all_).xy;
 		float spread = abs(far.x * far.x - far.y) + 0.0004, beyond = away - far.x;
 		if (beyond > 0.0)
 		{
 			float seen = spread / (spread + beyond * beyond);
 			weight *= max(seen * seen * seen, 0.0002);
 		}
-		sum += weight * PROBE_LIGHT(ProbeUv(slot, grid, ProbeFold(normal), PROBE_LIGHT_SIDE));
+		sum += weight * PROBE_LIGHT((corner + lit / PROBE_LIGHT_SIDE) * all_);
 		all += weight;
 	}
 	return sum / max(all, 0.000001);
