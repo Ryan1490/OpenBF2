@@ -93,6 +93,11 @@ int main()
     CHECK(gapWorth(false, 0, 1.0f, 3.0f) > gapWorth(true, 0, -1.0f, 3.0f));     // steps out there
     CHECK(gapWorth(true, 0, 0.0f, 2.0f) > gapWorth(true, 0, 0.0f, 9.0f));
 
+    // At his post he looks out again and again: a second or two each time, and back behind the wall for as long.
+    CHECK(glanceIn(false, 0.0f, 0.5f, 1.0f) > 0.8f && glanceIn(false, 0.0f, 0.5f, 1.0f) < 2.5f && glanceOut(false, 0.0f, 0.5f) > 1.0f && glanceOut(false, 0.0f, 0.5f) < 2.6f);
+    CHECK(glanceIn(true, 0.0f, 0.5f, 1.0f) < glanceIn(false, 0.0f, 0.5f, 1.0f));                       // steps out there: sooner
+    CHECK(glanceIn(false, 0.9f, 0.5f, 1.0f) > 1.8f * glanceIn(false, 0.0f, 0.5f, 1.0f) && glanceOut(false, 0.9f, 0.5f) < glanceOut(false, 0.0f, 0.5f));    // under fire: seldom, and short
+    CHECK(glanceIn(false, 0.0f, 0.5f, 2.0f) < glanceIn(false, 0.0f, 0.5f, 1.0f) && glanceIn(false, 0.0f, 0.5f, 0.0f) > 100.0f);                            // Room.looks
     std::printf("bot_rooms: %d checks, %d failed\n", checks, failed);
     return failed != 0;
 }

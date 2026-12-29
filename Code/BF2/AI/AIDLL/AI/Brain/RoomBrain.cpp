@@ -85,6 +85,33 @@ RoomAnswer findPost(BotMain* bot, Information* own, const RoomWish& wish, double
     }
     std::vector<Gap> gaps;
     findGaps(metres, gaps);
+    // Five degrees are 40 cm at 5 m: with an edge that wrong he stands in the door. Closer to it by halves.
+    const auto edgeAt = [&](int wall, int free, float& x, float& z) {
+        float in = gapAngle(wall), out = gapAngle(free), far = metres[(wall % kRoomRays + kRoomRays) % kRoomRays];
+        for (int half = 0; half < 5; ++half)
+        {
+            const float angle = 0.5f * (in + out);
+            const Vec3 to = {eyes.x + std::cos(angle) * kRoomReach, eyes.y, eyes.z + std::sin(angle) * kRoomReach};
+            Vec3 hit = to;
+            const float reach = hitsBefore(eyes, to, own->getAIObject(), hit) ? flat(eyes, hit) : kRoomReach;
+            if (std::fabs(reach - far) < 0.5f)
+            {
+                in = angle;
+                far = reach;
+            }
+            else
+                out = angle;
+        }
+        x = std::cos(in) * far;
+        z = std::sin(in) * far;
+    };
+    for (std::size_t i = 0; i < gaps.size(); ++i)
+    {
+        float ax = 0.0f, az = 0.0f, bx = 0.0f, bz = 0.0f;
+        edgeAt(gaps[i].first, gaps[i].first + 1, ax, az);
+        edgeAt(gaps[i].last, gaps[i].last - 1, bx, bz);
+        setGap(gaps[i], ax, az, bx, bz);
+    }
 
     const Clue* const clue = clueFor(bot, true);
     FootNavigator feet(own);
@@ -119,17 +146,20 @@ RoomAnswer findPost(BotMain* bot, Information* own, const RoomWish& wish, double
         if (worth <= best)
             continue;
         bool found = false;
-        for (int turn = 0; turn < 2; ++turn)
+        // The nearer side of it first; and where the wall does not hide him, a little further along it.
+        for (int turn = 0; turn < 6; ++turn)
         {
-            // The nearer side of it first.
             float x = 0.0f, z = 0.0f, ox = 0.0f, oz = 0.0f;
             besideGap(gap, 1.0f, x, z);
             besideGap(gap, -1.0f, ox, oz);
-            if ((x * x + z * z > ox * ox + oz * oz) != (turn == 1))
+            if ((x * x + z * z > ox * ox + oz * oz) != (turn % 2 == 1))
             {
                 x = ox;
                 z = oz;
             }
+            const float dx = x - gap.middleX, dz = z - gap.middleZ, along = dx * -gap.outZ + dz * gap.outX, more = 0.35f * (turn / 2) * (along < 0.0f ? -1.0f : 1.0f);
+            x += -gap.outZ * more;
+            z += gap.outX * more;
             Vec3 to = {at.x + x, at.y, at.z + z};
             const Vec3 wanted = to;
             const bool floor = feet.settle(at, to) && flat(to, wanted) < 0.8f && std::fabs(to.y - at.y) < 0.8f;
@@ -141,6 +171,8 @@ RoomAnswer findPost(BotMain* bot, Information* own, const RoomWish& wish, double
             behind += hidden ? 1 : 0;
             if (!floor || far || away || hidden)
                 continue;
+            if (clearLine(above(beyond, kEyes), above(to, 1.6f), own->getAIObject()))
+                continue;                   // whoever stands out there sees him
             bool free = true;
             for (std::map<unsigned int, Guard>::const_iterator it = guards.begin(); it != guards.end() && free; ++it)
                 free = it->first == id || time >= it->second.until || flat(it->second.stand, to) > 0.9f;
@@ -287,6 +319,12 @@ bool houseFor(BotMain* bot, Information* own, const Vec3& objective, const Vec3&
     say(LogBot, "bot %u: room: goes into a house at %.1f/%.1f/%.1f, %.0f m from here, %.0f m from %.0f/%.0f", id, out.x, out.y, out.z, flat(at, out), flat(out, objective),
         objective.x, objective.z);
     return true;
+}
+
+bool isInHouse(BotMain* bot, const Vec3& at, double time)
+{
+    const std::map<unsigned int, Claim>::const_iterator it = claims.find(bot->getBotId());
+    return it != claims.end() && time < it->second.until + 30.0 && flat(it->second.at, at) < 7.0f && std::fabs(it->second.at.y - at.y) < 1.5f && isShelter(at);
 }
 
 void leavesRoom(Bot* bot) { guards.erase(bot->getBotId()); }

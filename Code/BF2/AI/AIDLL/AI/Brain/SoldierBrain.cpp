@@ -14,6 +14,7 @@
 #include "CoverMap.h"
 #include "CoverStance.h"
 #include "RoomBrain.h"
+#include "RoomRules.h"
 #include "SniperRules.h"
 #include "CrewBrain.h"
 #include "Detour.h"
@@ -623,6 +624,12 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
     if (t.Room_posts > 0.0f && (holds || comes) && plan.hasObjective && !task.high && mind.hunter == kNobody && !swims(own)
         && chance(bot->getBotId(), static_cast<unsigned int>(std::fabs(plan.objective.x) + std::fabs(plan.objective.z)), 179) < t.Room_share)
     {
+        if (holds && isInHouse(bot, at, time))
+        {
+            mind.roomAt = 0.0;              // he is in it already: to a door or a window, not back to where he came in
+            stay(mind, own, task.id, "in the house", time);
+            return true;
+        }
         const Vec3 centre = holds ? plan.objective : routeAt(plan.route, routeProgress(plan.route, at) + task.radius * 0.55f);
         Vec3 house = at;
         if (houseFor(bot, own, plan.objective, centre, holds ? std::max(task.radius, 25.0f) : 16.0f, holds ? 45.0f : 26.0f, time, house))
@@ -1016,7 +1023,14 @@ void settleBehind(BotMain* bot, Information* own, Mind& mind, const Task& task, 
     {
         mind.out = !mind.out;
         const float turn = chance(id, ++mind.turns, 109);
-        mind.turnAt = time + (mind.out ? looksOut(facts, turn) : staysIn(facts, turn));
+        if (mind.inRoom && mind.sawAt < 0.0f)
+        {
+            const Clue* const clue = clueFor(bot, true);
+            const bool steps = clue && time - clue->heard.last < 4.0;
+            mind.turnAt = time + (mind.out ? glanceOut(steps, pressure, turn) : glanceIn(steps, pressure, turn, tuning().Room_looks));
+        }
+        else
+            mind.turnAt = time + (mind.out ? looksOut(facts, turn) : staysIn(facts, turn));
     }
 }
 
@@ -1509,7 +1523,7 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
                          && (time - mind.firstSaw >= difficultyOf(bot->getSide()).reaction || pressure > 0.1f);
     // docs/bot-snipers.md: with his rifle he aims by himself; from the hip only at arm's length.
     const bool snipes = reacted && time >= mind.startledUntil && !blind && !gassed && !swims(own)
-                        && (!task.nest || !mind.hasPlace || mind.arrived || aimsOnTheWay(mind.sawAt, pressure)) && marksOne(bot, own, pressure, mind.arrived || !mind.hasPlace, exposed && pressure > 0.1f);
+                        && (!task.nest || !mind.hasPlace || mind.arrived || (low && pressure < 0.35f) || aimsOnTheWay(mind.sawAt, pressure)) && marksOne(bot, own, pressure, mind.arrived || !mind.hasPlace, exposed && pressure > 0.1f);
     const bool canFire = fire >= 0 && reacted && prey.handle != kNobody && !prey.charge && !blind
                          && !(prey.precise && prey.away > 12.0f)
                          && (!gassed || prey.away < t.Blind_gas)
@@ -1626,7 +1640,7 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
     if (!canFire && !blind && !gassed && !fleeing && suppresses(bot, own, mind, pressure, time))
         choices.add(ActSuppress, LevelTask, mind.exact ? 0.87f : mind.covers ? 0.82f : 0.7f, mind.exact ? "a thing to shoot at" : mind.covers ? "the others move" : "where one was");
     if (mind.behind && mind.out && !canFire && !hunted)
-        choices.add(ActPeek, LevelTask, contact ? 0.68f : 0.42f, contact ? "a look at them" : "on watch");
+        choices.add(ActPeek, LevelTask, contact || mind.inRoom ? 0.68f : 0.42f, contact ? "a look at them" : "on watch");
     if (help >= 0 && !task.nest && pressure < 0.35f && (mind.sawAt < 0.0f || mind.sawAt > 35.0f))
         choices.add(ActAssist, LevelTask, going ? 0.82f : 0.66f, "someone needs him", help);
     if (trap >= 0 && task.kind == TaskHold && !contact)
@@ -1937,7 +1951,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     {
         // A new task; or the threat has moved, and this place hides him no more.
         const bool shown = mind.arrived && task.kind != TaskBound && task.kind != TaskTravel && !mind.threats.empty()
-                           && !low && mind.act != ActFire
+                           && !low && mind.act != ActFire && !mind.inRoom
                            && time > mind.nextSearch + t.Cover_pause;
         const bool floats = swims(own) && (!mind.hasPlace || mind.arrived) && time > mind.nextSearch;
         if ((mind.placeTask != task.id || shown || floats) && seek(bot, own, mind, task, squad, time) && mind.arrived)
@@ -1950,7 +1964,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
         && mind.sawAt < 0.0f && pressure < 0.35f && mind.hunter == kNobody && !swims(own) && time > mind.roomAt && !hasGearJob(bot) && !coverBusy())
     {
         RoomWish wish;
-        wish.look = task.look;
+        wish.look = mind.threats.empty() ? task.look : mind.threats[0].place;
         if (task.kind != TaskCover && task.radius > 1.0f)
         {
             wish.centre = task.kind == TaskCapture && squad.flag ? squad.pole : squad.objective;

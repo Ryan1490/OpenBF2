@@ -32,6 +32,7 @@ enum RoomAnswer { RoomNone, RoomTaken, RoomPosted };        // no room; a room, 
 RoomAnswer findPost(BotMain* bot, Information* own, const RoomWish& wish, double time, RoomPost& post);
 // A place in a house for him, `within` metres of `centre` and no more than `reach` from where he is. The houses about `objective` are looked for once, a little every frame.
 bool houseFor(BotMain* bot, Information* own, const Vec3& objective, const Vec3& centre, float within, float reach, double time, Vec3& out);
+bool isInHouse(BotMain* bot, const Vec3& at, double time);              // in the one that he went into
 void searchHouses(Information* own);        // this frame's share
 void leavesRoom(Bot* bot);
 void forgetRooms();                         // a new map
