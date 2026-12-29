@@ -589,6 +589,22 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/ModRestartPolicy.h`, `Code/BF2/Game/Main/BF2Engine.cpp`,
   `Code/Tests/mod_restart_policy.cpp`
 
+### Loading a map does not hold the other players back
+
+- **Retail:** A client shows the other players as they were a moment ago. It measures that delay: the
+  time since the last measurement divided by the packets received, plus the depth of its action queue
+  (`ClientConnection::handlePacketStatusNotification`, `BF2.exe` `0x005B2298`..`0x005B2348`). The first
+  measurement starts when the connection is made (`0x005B28C8`), and nothing starts it anew after the map
+  has loaded, during which hardly a packet comes. So the first delay grows with the time that the map
+  took, until the next measurement. On one PC, with a map that took about a minute: 475 ms for 18
+  seconds, then 128 to 179 ms.
+- **OpenBF2:** Half a second without a packet is left out of the time. A change of map and a line that was
+  cut are covered as well.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing on the wire changes; the client reports its delay as before.
+- **Source:** `Code/BF2/Game/Common/ClientConnection.cpp`; `Code/Tests/connection_status_runtime.cpp`
+  (`bf2_connection_status_check`, POSIX only)
+
 ## Server
 
 ### AI radio messages consume one allowance

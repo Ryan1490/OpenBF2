@@ -166,6 +166,7 @@ ClientConnection::ClientConnection(ConnectionDemoMode demoMode)
     addStreamManager(asStream(m_ghostManager));             // stream manager id 2
 
     m_lastUpdateTime = g_system->getExactTime();
+    m_lastPacketTime = m_lastUpdateTime;                    // [CHOSEN, not recovered]
     setConnectionType(static_cast<ConnectionType>(0));
 }
 
@@ -441,10 +442,20 @@ bool ClientConnection::processReceivedPacket(io::BitStream* stream)
         return ok;                                       // the counter is NOT bumped
     }
 
+    leavePauseOut(g_system->getExactTime());             // [CHOSEN, not recovered]
     ++m_nbProcessedPackets;
     return ok;
 }
 
+
+// Half a second without a packet is a pause (a map that loads, a line that was cut), not the rhythm of the
+// connection. Called for each packet, and before the time is used: the status of a packet comes ahead of it.
+void ClientConnection::leavePauseOut(double now)
+{
+    if (now - m_lastPacketTime > 0.5)
+        m_lastUpdateTime += now - m_lastPacketTime;
+    m_lastPacketTime = now;
+}
 
 // Retire the oldest packet status after notifying its selected stream managers.
 // Return false for an empty status queue, a non-finite smoothed ping, or a
@@ -514,6 +525,7 @@ bool ClientConnection::handlePacketStatusNotification(bool& delivered)
                 if (m_player && !m_player->getIsRemote() && m_useAutoPingAdjust)
                 {
                     const double now = g_system->getExactTime();
+                    leavePauseOut(now);                      // [CHOSEN, not recovered]
                     const double elapsed = now - m_lastUpdateTime;
                     m_lastUpdateTime = now;
                     const unsigned int packetTimeMs = static_cast<unsigned int>(
