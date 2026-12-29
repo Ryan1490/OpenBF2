@@ -4,6 +4,9 @@
 // line come closest: how far apart they are there says how bright it is, and how deep that is says what hides it. So it looks right from every side, also when it flies at the eye.
 //
 // Where the depth buffer can be read (Direct3D 11 and 12) walls and ground cut it off softly. Elsewhere the same picture is held against the depth buffer point by point.
+//
+// What spills over in the eye reaches far across the picture, and has nothing small in it: that of all of them together is drawn in a picture of its own with some 360 points from top to bottom, and laid over
+// the scene before the lines themselves.
 #undef OPENBF2_SHORT_SHADERS
 #include "shaders/openbf2_scenedepth.fxh"
 
@@ -11,9 +14,12 @@ float4 TracerView : TracerView;         // 1 / the tangents of half the field of
 float4 TracerDepth : TracerDepth;       // the two numbers that turn the depth buffer into metres; the two that turn metres into its values
 float4 TracerPixel : TracerPixel;       // metres that a pixel is wide, one metre away; z: that the picture is high there
 float4 TracerDay : TracerDay;           // what smoke gets of the sun and the sky; w: 0 in the night, 1 in the middle of the day
+float4 TracerSmall : TracerSmall;       // of the picture with the glow: the size of a pixel; how many there are
 
 texture SceneDepth : SceneDepth;
 sampler TracerDepthMap = sampler_state { Texture = <SceneDepth>; MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
+texture TracerGlow : TracerGlow;
+sampler TracerGlowMap = sampler_state { Texture = <TracerGlow>; MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
 
 // How far its light is seen about it: a half more than its halo, and as a lens has it never less than some points of the picture.
 #define TRACER_WIDE 1.5
@@ -37,24 +43,37 @@ struct TracerOut
 	float4 left : TEXCOORD4;            // y: how thick it may look; z, w: how strong its glow is, how large
 };
 
-TracerOut TracerCorner(TracerIn input)
+// `reach`: how far to the side it goes, at the tail and at the head, metres one metre away.
+TracerOut CornerOf(TracerIn input, float2 reach, float2 pixel)
 {
 	TracerOut output;
 	float2 from = input.tail.xy / input.tail.z, to = input.head.xy / input.head.z, along = to - from;
-	float whole = length(along), least = max(TRACER_LEAST * TracerPixel.x, input.glow.z), wide = TRACER_WIDE * input.head.w;
-	float2 reach = float2(max(wide / input.tail.z, least), max(wide / input.head.z, least));
-	float largest = max(reach.x, reach.y);
+	float whole = length(along), largest = max(reach.x, reach.y);
 	along = whole > 0.00001 ? along / whole : float2(1.0, 0.0);
 	if (whole < 4.0 * largest)          // seen from its end: one circle in the other
 		reach = largest;
 	float2 place = input.corner.x > 0.0 ? to + along * reach.y : from - along * reach.x;
 	place += float2(-along.y, along.x) * input.corner.y * (input.corner.x > 0.0 ? reach.y : reach.x);
 	output.clip = float4(place * TracerView.xy, 0.0, 1.0);
-	output.at = float4(place, output.clip.xy * float2(0.5, -0.5) + 0.5 + 0.5 * TracerView.zw);
+	output.at = float4(place, output.clip.xy * float2(0.5, -0.5) + 0.5 + 0.5 * pixel);
 	output.tail = input.tail;
 	output.head = input.head;
 	output.light = input.light;
 	output.left = float4(input.corner.zw, input.glow.xy);
+	return output;
+}
+
+TracerOut TracerCorner(TracerIn input)
+{
+	float least = TRACER_LEAST * TracerPixel.x, wide = TRACER_WIDE * input.head.w;
+	return CornerOf(input, float2(max(wide / input.tail.z, least), max(wide / input.head.z, least)), TracerView.zw);
+}
+
+// Nothing for one without a glow. The ray goes through the middle of a point: here half a point is seen.
+TracerOut GlowCorner(TracerIn input)
+{
+	TracerOut output = CornerOf(input, input.glow.zz, TracerSmall.xy);
+	output.at.xy += TracerSmall.xy * float2(1.0, -1.0) / TracerView.xy;
 	return output;
 }
 
@@ -144,19 +163,22 @@ float Shows(float3 at, float soft)
 	return saturate((SceneAt(saturate(uv)) - at.z) / (0.1 + 0.004 * at.z + soft) + 1.0);
 }
 
-// How much one sees of the stretch whose light gets to this point: four places of it, others for each point of the picture. With one alone the glow would end at a straight edge where the line goes
+// How much one sees of the stretch whose light gets to this point: six places of it, others for each point of the picture. With one alone the glow would end at a straight edge where the line goes
 // behind a wall or into the ground.
 float ShowsOf(TracerOut input, TracerNear near_)
 {
 	float3 along = input.head.xyz - input.tail.xyz;
-	float grain = frac(52.9829189 * frac(dot(floor(input.at.zw / TracerView.zw), float2(0.06711056, 0.00583715)))), soft = 0.12 * (near_.stretch.y - near_.stretch.x) * length(along);
-	float4 on = lerp(near_.stretch.x, near_.stretch.y, (float4(0.0, 1.0, 2.0, 3.0) + grain) * 0.25);
-	return 0.25 * (Shows(input.tail.xyz + along * on.x, soft) + Shows(input.tail.xyz + along * on.y, soft) + Shows(input.tail.xyz + along * on.z, soft) + Shows(input.tail.xyz + along * on.w, soft));
+	float grain = frac(52.9829189 * frac(dot(floor(input.at.zw * TracerSmall.zw), float2(0.06711056, 0.00583715)))), soft = 0.12 * (near_.stretch.y - near_.stretch.x) * length(along);
+	float3 on = lerp(near_.stretch.x, near_.stretch.y, (float3(0.0, 1.0, 2.0) + grain) / 6.0), then = on + 0.5 * (near_.stretch.y - near_.stretch.x);
+	return (Shows(input.tail.xyz + along * on.x, soft) + Shows(input.tail.xyz + along * on.y, soft) + Shows(input.tail.xyz + along * on.z, soft)
+		+ Shows(input.tail.xyz + along * then.x, soft) + Shows(input.tail.xyz + along * then.y, soft) + Shows(input.tail.xyz + along * then.z, soft)) / 6.0;
 }
 
-// What spills over in an eye or a lens: three bells, each wider than the one before. `away`: in heights of the picture.
+// What spills over in an eye or a lens: three bells, each wider than the one before. `away`: in heights of the picture. Round at the top, over as much as half a point: a sharp one would be a string of
+// beads along a slanted line.
 float Spills(float away, float size)
 {
+	away = sqrt(away * away + 0.25 * TracerSmall.y * TracerSmall.y);
 	return dot(exp(-away / (float3(0.006, 0.017, 0.05) * size)), float3(0.55, 0.28, 0.17));
 }
 // Less of it for a thin one that is far away, but never nothing: across a valley one still sees them shine.
@@ -180,10 +202,43 @@ float4 TracerSeen(TracerOut input) : COLOR0
 	float2 burns = Burns(input, near_);
 	float there = near_.at.z, before = SceneAt(input.at.zw) - there;
 	burns *= saturate(before / float2(0.08 + 0.004 * there, 0.7 * input.head.w + 0.05) + 1.0);
+	clip(max(burns.x, burns.y) - 0.0005);
+	return Shone(input, burns, near_);
+}
+
+// Into the picture of its own; there its alpha is what is left of the scene.
+float4 GlowSeen(TracerOut input) : COLOR0
+{
+	TracerNear near_;
+	Burns(input, near_);
 	float4 glow = Glow(input, near_);
-	clip(max(max(burns.x, burns.y), 0.3 * max(glow.r, max(glow.g, glow.b))) - 0.0005);
-	float4 shone = Shone(input, burns, near_);
-	return float4(shone.rgb + glow.rgb, 1.0 - (1.0 - shone.a) * (1.0 - glow.a));
+	clip(max(glow.r, max(glow.g, glow.b)) - 0.0004);
+	return glow;
+}
+
+struct GlowPlace
+{
+	float4 clip : POSITION;
+	float2 uv : TEXCOORD0;
+};
+GlowPlace LayCorner(float4 at : POSITION)
+{
+	GlowPlace output;
+	output.clip = float4(at.xy, 0.0, 1.0);
+	output.uv = at.xy * float2(0.5, -0.5) + 0.5 + 0.5 * TracerView.zw;
+	return output;
+}
+
+// Over the scene. A smooth curve through its points, sixteen of them in four looks: straight lines from one to the next would show.
+float4 LaySeen(GlowPlace input) : COLOR0
+{
+	float2 at = input.uv * TracerSmall.zw - 0.5, first = floor(at), t = at - first, u = 1.0 - t;
+	float2 second = (4.0 + t * t * (3.0 * t - 6.0)) / 6.0, last = t * t * t / 6.0, low = u * u * u / 6.0 + second, high = 1.0 - low;
+	float2 from = (first - 0.5 + second / low) * TracerSmall.xy, to = (first + 1.5 + last / high) * TracerSmall.xy;
+	float4 glow = (tex2Dlod(TracerGlowMap, float4(from, 0.0, 0.0)) * low.x + tex2Dlod(TracerGlowMap, float4(to.x, from.y, 0.0, 0.0)) * high.x) * low.y
+		+ (tex2Dlod(TracerGlowMap, float4(from.x, to.y, 0.0, 0.0)) * low.x + tex2Dlod(TracerGlowMap, float4(to, 0.0, 0.0)) * high.x) * high.y;
+	clip(max(glow.r, max(glow.g, glow.b)) - 0.0004);
+	return glow;
 }
 
 struct TracerHeld
@@ -267,6 +322,45 @@ TracerHeld ThreadAgainst(TracerOut input)
 		} \
 	}
 
+technique TracersGlow
+{
+	pass P0
+	{
+		CullMode = NONE;
+		ZEnable = FALSE;
+		ZWriteEnable = FALSE;
+		AlphaTestEnable = FALSE;
+		StencilEnable = FALSE;
+		FogEnable = FALSE;
+		AlphaBlendEnable = TRUE;
+		SrcBlend = ONE;
+		DestBlend = INVSRCALPHA;
+		SeparateAlphaBlendEnable = TRUE;
+		SrcBlendAlpha = ZERO;
+		DestBlendAlpha = INVSRCALPHA;
+		VertexShader = compile vs_3_0 GlowCorner();
+		PixelShader = compile ps_3_0 GlowSeen();
+	}
+}
+technique TracersLay
+{
+	pass P0
+	{
+		CullMode = NONE;
+		ZEnable = FALSE;
+		ZWriteEnable = FALSE;
+		AlphaTestEnable = FALSE;
+		StencilEnable = FALSE;
+		FogEnable = FALSE;
+		AlphaBlendEnable = TRUE;
+		SrcBlend = ONE;
+		DestBlend = SRCALPHA;
+		SeparateAlphaBlendEnable = FALSE;
+		ColorWriteEnable = RED | GREEN | BLUE;
+		VertexShader = compile vs_3_0 LayCorner();
+		PixelShader = compile ps_3_0 LaySeen();
+	}
+}
 TRACER_PASS(TracersRead, FALSE, TracerSeen)
 TRACER_PASS(TracersHeld, TRUE, TracerAgainst)
 TRACER_PASS(ThreadsRead, FALSE, ThreadSeen)

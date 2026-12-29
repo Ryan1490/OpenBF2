@@ -33,6 +33,31 @@ scenedepth::Screen g_screen("shaders/openbf2_tracers");
 TracersAsk         g_ask;
 void*              g_corners = 0;       // the vertex declaration
 
+// The glow of all of them, small: openbf2_tracers.fx.
+struct Small
+{
+    scenedepth::Picture picture;
+    unsigned int        across, high, ofAcross, ofHigh;         // its size, that of the picture it is for
+    bool                failed;
+};
+Small g_small = {};
+
+bool smallReady(const D3DSURFACE_DESC& target)
+{
+    if (g_small.failed || (g_small.picture.surface && g_small.ofAcross == target.Width && g_small.ofHigh == target.Height))
+        return !g_small.failed;
+    const unsigned int part = (std::max)((target.Height + 180) / 360, 2u);
+    scenedepth::drop(g_small.picture);
+    g_small.ofAcross = target.Width;
+    g_small.ofHigh = target.Height;
+    g_small.across = (target.Width + part - 1) / part;
+    g_small.high = (target.Height + part - 1) / part;
+    g_small.failed = !scenedepth::make(g_small.picture, g_small.across, g_small.high, D3DUSAGE_RENDERTARGET, D3DFMT_A16B16G16R16F);
+    if (g_small.failed)
+        ::renddx9abi::logf("Tracers: no room for the picture of their glow (%ux%u); they are drawn without it", g_small.across, g_small.high);
+    return !g_small.failed;
+}
+
 struct Corner { float tail[4], head[4], light[4], at[4], glow[4]; };            // TracerIn of openbf2_tracers.fx
 
 const float kNear = 0.08f;              // metres deep: what is nearer to the eye than that is left out
@@ -101,6 +126,21 @@ float spillsOf(const TracerView& view, const scenedepth::Frame& frame, float day
     return high * (std::min)((std::max)(wide * std::log((std::max)(0.128f * shines, 1.0f)), 0.34f * wide * std::log((std::max)(0.21f * shines, 1.0f))), 0.4f);
 }
 
+// What of the picture the glows can be in, from -1 to 1.
+struct Part { float left, low, right, high; };
+void widen(Part& part, const float (&tail)[4], const float (&head)[4], float spills, const scenedepth::Frame& frame)
+{
+    for (int end = 0; end < 2; ++end)
+    {
+        const float* const at = end ? head : tail;
+        const float x = at[0] / at[2], y = at[1] / at[2], reach = 1.5f * spills;                // the corners stand out by a half more
+        part.left = (std::min)(part.left, (x - reach) / frame.across);
+        part.right = (std::max)(part.right, (x + reach) / frame.across);
+        part.low = (std::min)(part.low, (y - reach) / frame.up);
+        part.high = (std::max)(part.high, (y + reach) / frame.up);
+    }
+}
+
 } // anonymous namespace
 
 const TracersAsk& now() { return g_ask; }
@@ -150,19 +190,21 @@ void draw()
         light = Vec3{ 0.4f * (sun.x + shade.x), 0.4f * (sun.y + shade.y), 0.4f * (sun.z + shade.z) };
         day = (std::min)((std::max)(((std::max)(light.x, (std::max)(light.y, light.z)) - 0.2f) / 0.6f, 0.0f), 1.0f);
     }
-    const bool reads = scenedepth::readNow(frame);
+    const bool reads = scenedepth::readNow(frame), glows = reads && smallReady(frame.picture);
+    Part part = { 1.0f, 1.0f, -1.0f, -1.0f };
     for (int i = 0; i < g_ask.count; ++i)
     {
         const TracerView& view = g_ask.views[i];
         float tail[4], head[4];
         // Only where one can look what stands before it: elsewhere the ground would cut the glow in half.
-        const float spills = reads && view.glow > 0.0f ? spillsOf(view, frame, day) : 0.0f;
+        const float spills = glows && view.glow > 0.0f ? spillsOf(view, frame, day) : 0.0f;
         if (!seen(view.tail, view.head, view.core, view.halo, spills, frame, tail, head))
             continue;
         const Vec3  first = { view.tail[0], view.tail[1], view.tail[2] }, last = { view.head[0], view.head[1], view.head[2] };
         const float through[2] = { geom::weatherfx::throughMist(first) * smokevolumes::through(first), geom::weatherfx::throughMist(last) * smokevolumes::through(last) };
         if (!(through[0] + through[1] > 0.005f))
             continue;
+        if (spills > 0.0f) widen(part, tail, head, spills, frame);
         for (const float (&at)[2] : kAt)
         {
             const float clear = through[at[0] > 0.0f ? 1 : 0];
@@ -185,14 +227,32 @@ void draw()
     g_screen.give4("TracerDay", light.x, light.y, light.z, day);
     if (threads)
         g_screen.pass(reads ? "ThreadsRead" : "ThreadsHeld", g_corners, &corners[0], sizeof(Corner), static_cast<unsigned int>(threads / 3));
-    if (corners.size() > threads)
-        g_screen.pass(reads ? "TracersRead" : "TracersHeld", g_corners, &corners[threads], sizeof(Corner), static_cast<unsigned int>((corners.size() - threads) / 3));
+    const unsigned int lines = static_cast<unsigned int>((corners.size() - threads) / 3);
+    if (part.left < part.right)
+    {
+        const float across = static_cast<float>(g_small.across), high = static_cast<float>(g_small.high);
+        g_screen.give4("TracerSmall", 1.0f / across, 1.0f / high, across, high);
+        const float left = (std::max)(part.left, -1.0f), right = (std::min)(part.right, 1.0f), low = (std::max)(part.low, -1.0f), top = (std::min)(part.high, 1.0f);
+        const float whole[6][3] = { { left, top, 0 }, { right, top, 0 }, { left, low, 0 }, { left, low, 0 }, { right, top, 0 }, { right, low, 0 } };
+        scenedepth::Bracket scene(frame);
+        scene.select(g_small.picture.surface);
+        static_cast<IDirect3DDevice9*>(renderDevice())->Clear(0, 0, D3DCLEAR_TARGET, D3DCOLOR_ARGB(255, 0, 0, 0), 1.0f, 0);
+        g_screen.pass("TracersGlow", g_corners, &corners[threads], sizeof(Corner), lines);
+        g_screen.raw()->SetTexture("TracerGlow", g_small.picture.texture);
+        scene.select(frame.target);
+        g_screen.pass("TracersLay", whole, 2);
+        g_screen.raw()->SetTexture("TracerGlow", 0);
+    }
+    if (lines)
+        g_screen.pass(reads ? "TracersRead" : "TracersHeld", g_corners, &corners[threads], sizeof(Corner), lines);
     if (reads) g_screen.raw()->SetTexture("SceneDepth", 0);
 }
 
 void releaseDeviceObjects()
 {
     g_screen.release();
+    scenedepth::drop(g_small.picture);
+    g_small = Small();
     if (g_corners)
         vertexDeclarationRelease(g_corners);
     g_corners = 0;
