@@ -120,6 +120,7 @@ struct Mind
     Vec3 clearOf = {0.0f, 0.0f, 0.0f};      // charges of his own side are about to go off there: out of their reach
     float clearMetres = 0.0f;
     double clearUntil = -1.0;
+    const char* clearWhy = "charges of ours go off here";
     double throwUntil = -1.0;               // he has pressed, and what he throws is still in his hand
     bool holdsBack = false;                 // the second button is down for a softer throw
     bool lent = false;                      // a gadget's plan runs: the body does as it says
@@ -786,7 +787,7 @@ bool getsClear(Information* own, Mind& mind, double time)
         mind.place = Place();
         mind.place.at = to;
         mind.place.spot.way = metresTo(at, to);
-        take(mind, own, mind.placeTask, "charges of ours go off here", time);
+        take(mind, own, mind.placeTask, mind.clearWhy, time);
         mind.refuge = true;
         return true;
     }
@@ -1989,6 +1990,7 @@ bool clearOut(Bot* bot, const Vec3& of, float metres)
     mind->clearOf = of;
     mind->clearMetres = metres;
     mind->clearUntil = now() + 4.0;
+    mind->clearWhy = "charges of ours go off here";
     return true;
 }
 
@@ -2786,12 +2788,29 @@ float enemyInSight(Bot* bot)
     return mind ? mind->sawAt : -1.0f;
 }
 
+static std::vector<Barrage> barrages;
+
 void explosion(const Vec3& at, float radius)
 {
     const Tuning& t = tuning();
     if (!advanced(LayerBot) || radius < t.Dive_smallestBlast)
         return;
     const double time = now();
+    Barrage* salvo = 0;
+    if (t.Dive_barrage > 0.0f && radius >= t.Dive_barrage)
+    {
+        for (std::size_t i = barrages.size(); i-- > 0;)
+            if (time - barrages[i].last > 30.0 || time < barrages[i].last - 1.0)
+                barrages.erase(barrages.begin() + i);
+        for (std::size_t i = 0; i < barrages.size() && !salvo; ++i)
+            salvo = barrages[i].takes(at, time) ? &barrages[i] : 0;
+        if (!salvo)
+        {
+            barrages.push_back(Barrage());
+            salvo = &barrages.back();
+        }
+        salvo->add(at, time);
+    }
     for (std::map<unsigned int, Mind>::iterator it = minds.begin(); it != minds.end(); ++it)
     {
         Mind& mind = it->second;
@@ -2799,7 +2818,27 @@ void explosion(const Vec3& at, float radius)
         if (!isOnFoot(own))
             continue;
         const float away = flat(standsAt(own), at);
-        const float seconds = diveTime(away, radius, t.Dive_range, t.Dive_longest);
+        float seconds = diveTime(away, radius, t.Dive_range, t.Dive_longest);
+        // Out from under it, unless there is a roof over him.
+        const Vec3 his = standsAt(own);
+        if (salvo && flat(his, salvo->middle) < t.Dive_clear && !swims(own) && clearLine(above(his, 1.8f), above(his, 10.0f)))
+        {
+            const bool first = time > mind.clearUntil || flat(mind.clearOf, salvo->middle) > 60.0f;
+            if (first)
+                say(LogBot, "bot %u: artillery: out of here, %.0f m from the middle of it", it->first, flat(his, salvo->middle));
+            mind.clearOf = salvo->middle;
+            mind.clearMetres = t.Dive_clear;
+            mind.clearUntil = time + 9.0;
+            mind.clearWhy = "out from under the artillery";
+            mind.pressure.add(0.2f, time, t.Danger_halfLife);
+            seconds = barrageFlat(away, first);
+            mind.blastAt = time;
+            mind.diveFrom = first ? time + difficultyOf(own->getSide()).reaction * 0.6 : time;
+            mind.divingSince = first ? time : mind.divingSince;
+            mind.diveUntil = seconds > 0.0f ? mind.diveFrom + seconds : time;
+            mind.next = std::min(mind.next, mind.diveFrom);
+            continue;
+        }
         if (!(seconds > 0.0f))
             continue;
         mind.pressure.add(0.35f * seconds / std::max(t.Dive_longest, 0.1f), time, t.Danger_halfLife);

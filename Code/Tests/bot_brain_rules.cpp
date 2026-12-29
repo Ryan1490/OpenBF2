@@ -72,6 +72,19 @@ static void shells()
     CHECK(diveTime(35.0f, 20.0f, 30.0f, 5.0f) > 0.0f);                  // a big shell reaches further
     CHECK(throwsDown(8.0f, 6.0f, false) && !throwsDown(20.0f, 8.0f, false) && throwsDown(20.0f, 8.0f, true));
     CHECK(throwsDown(22.0f, 20.0f, false));
+
+    // Artillery: the shells of one salvo count together, whatever they are scattered by, and another salvo is another place.
+    {
+        Barrage salvo;
+        const Vec3 one = {100.0f, 0.0f, 100.0f}, two = {140.0f, 0.0f, 100.0f}, far = {400.0f, 0.0f, 100.0f};
+        CHECK(!salvo.takes(one, 10.0));
+        salvo.add(one, 10.0);
+        CHECK(salvo.takes(two, 13.0) && !salvo.takes(far, 13.0) && !salvo.takes(two, 30.0));
+        salvo.add(two, 13.0);
+        CHECK(std::fabs(salvo.middle.x - 120.0f) < 0.1f && salvo.shells == 2);
+        // Down for the first one, then he runs, and throws himself down again only for one that would hit him.
+        CHECK(barrageFlat(30.0f, true) > 0.5f && barrageFlat(30.0f, false) == 0.0f && barrageFlat(8.0f, false) > 0.0f && barrageFlat(8.0f, false) < 0.8f);
+    }
 }
 
 static void postures()

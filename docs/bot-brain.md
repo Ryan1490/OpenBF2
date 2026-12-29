@@ -375,6 +375,15 @@ post, he keeps at it for 1.2 s. Now 1.7 s, 2.5 s for one behind him, 3.0 s for o
 
 `BotBrain.log`: `close: a man 4 m away, shoots it out`, `close: first round at him after 0.4 s`.
 
+### Under artillery
+
+A salvo falls for some twenty-five seconds about one place, a shell every four. Whoever threw himself down stayed down for as long as shells came: of 34 bots who were killed by a howitzer in four matches, 22 died of a later shell than the first.
+
+From `Dive.barrage` metres of blast radius (25; 0: as before) shells that come down within 85 m and 12 s of each other are one `Barrage` (`BrainRules.h`). He is down for 0.8 s at the first one, then runs until he is `Dive.clear` metres (75)
+from the middle of it, and throws himself down again, for half a second, only for a shell within 14 m. Under a roof he stays.
+
+`BotBrain.log`: `artillery: out of here, 39 m from the middle of it`.
+
 ### What a mod points out
 
 `ObjectTemplate.armor.aiTarget`, after `createComponent Armor` of a projectile: a mine, a charge, a claymore, a beacon.
