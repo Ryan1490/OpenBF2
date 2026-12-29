@@ -560,7 +560,7 @@ void CommanderToolsManager::handleDropVehicleEvent(const Vec3& position, int tea
     command::used(team, command::AssetVehicle, 59.900002f);
     // [CHOSEN, not recovered] docs/command-assets.md. Several at once, where the commander has asked for them: the others beside the first.
     dropVehicleAt(position, team);
-    for (int i = 1; i < command::several(team, command::AssetVehicle) && m_teamStates[team - 1].getDropVehicleCount() < gameLogic->getNumDropVehiclesForTeam(team) && command::drops::another(team); ++i)
+    for (int i = 1; i < command::several(team, command::AssetVehicle) && m_teamStates[team - 1].getDropVehicleCount() < command::drops::most(team) && command::drops::another(team); ++i)
     {
         const Vec3 beside = { position.x + 14.0f * std::cos(2.1f * i), position.y, position.z + 14.0f * std::sin(2.1f * i) };
         dropVehicleAt(beside, team);
@@ -628,7 +628,7 @@ bool CommanderToolsManager::getSatelliteScanActive(int team)
 float CommanderToolsManager::getPercentOfDropVehicles(int team)
 {
     // No team or divide-by-zero guard exists in either shipped port.
-    const float maximum = static_cast<float>(gameLogic->getNumDropVehiclesForTeam(team));
+    const float maximum = static_cast<float>(command::drops::most(team));           // [CHOSEN, not recovered] most(): the same number, unless several can fall at once
     return (maximum - static_cast<float>(m_teamStates[team - 1].m_dropVehicleCount)) / maximum;
 }
 

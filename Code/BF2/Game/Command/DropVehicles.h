@@ -33,6 +33,8 @@ bool plain(int team);                               // as in the original: one a
 void roundBegins();
 Answer answerOf(int team, int place);
 int  there(int team, int place);                    // how many of it stand on the map now
+int  most(int team);                                // of all kinds together, at one time: gameLogic.setNumDropVehiclesForTeam, or two falls, each of as many as he may ask for
+void numbered(int team);                            // that line has been run
 int  nearest(int team, Answer& answer);             // the first one that is ready, else the one that will be next; -1: there is none
 void wants(int team, const std::string& vehicle);   // for what falls next; empty: the first one that is ready
 int  takes(int team);                               // the place of what falls now, and it is remembered; -1: nothing can
