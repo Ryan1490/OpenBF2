@@ -88,6 +88,9 @@ struct State
     std::vector<meme::MapSeen> seen;                // the enemies that are known, looked for with every picture while a page with a map is there
     bool jams = false;                              // the enemy jams something of his, and that is heard
     std::vector<meme::MapFall> falls;               // and what falls out of the sky for his side
+    std::vector<meme::MapShell> shells;             // likewise what flies there and is on the map: the shells of some mods
+    struct Blow { int number; double x, z, at; };
+    std::vector<Blow> blows;                        // where one of them has come down just now
     std::map<int, double> asked;                    // when a request was first seen: squad * 10 + type
     double since = 0.0;                             // of who commands: when he was first seen there
     bool   sky = false;
@@ -218,6 +221,15 @@ void fillSquads(modernmenu::CommandScreen& now_, world::IPlayer& player, const m
         now_.loose += one && one->getTeam() == team && !one->getSquadId() && !one->getIsCommander();
 }
 
+// How that squad would like to have it, as far as it has said so.
+std::vector<int> setBy(int squad, const std::string& what)
+{
+    for (const command::SetState& told : command::state().sets)
+        if (told.squad == squad && told.what == what)
+            return told.notches;
+    return std::vector<int>();
+}
+
 void fillAsks(modernmenu::CommandScreen& now_, world::IPlayer& player, const modernmenu::MapCard* card)
 {
     const int team = player.getTeam();
@@ -242,11 +254,13 @@ void fillAsks(modernmenu::CommandScreen& now_, world::IPlayer& player, const mod
             std::string wish;
             for (const command::WishState& told : command::state().wishes)
                 wish = type == modernmenu::CommandAsset::Vehicle && told.squad == squad ? told.vehicle : wish;
+            const std::vector<int> set = setBy(squad, command::assetName(kAssetOfLink[type]));
             if (same)
             {
                 same->who += ", " + name;
                 same->squads.push_back(squad);
                 same->wish = same->wish.empty() ? wish : same->wish;
+                same->notches = same->notches.empty() ? set : same->notches;
                 continue;
             }
             modernmenu::CommandAsk one;
@@ -254,6 +268,7 @@ void fillAsks(modernmenu::CommandScreen& now_, world::IPlayer& player, const mod
             one.type = type;
             one.name = kAssets[type];
             one.wish = wish;
+            one.notches = set;
             one.who = name;
             one.squads.push_back(squad);
             one.x = x;
@@ -291,6 +306,7 @@ void fillAsks(modernmenu::CommandScreen& now_, world::IPlayer& player, const mod
         }
         one.who = std::to_string(want.squad) + " " + info->getSquadName();
         one.squads.push_back(want.squad);
+        one.notches = setBy(want.squad, want.what);
         one.seconds = static_cast<int>(now() - since);
         one.placed = want.placed;
         if (want.placed)
@@ -666,7 +682,7 @@ bool scanLine(double& x)
     return true;
 }
 
-std::vector<modernmenu::CardPerson> falls()
+std::vector<modernmenu::CardPerson> falls(const spawning::Help& help)
 {
     static const char* const kIcons[] = { "images/order_artillery.png", "images/order_crate.png", "images/order_vehicle.png" };
     std::vector<modernmenu::CardPerson> all;
@@ -675,6 +691,18 @@ std::vector<modernmenu::CardPerson> falls()
         modernmenu::CardPerson one(fall.at.x, fall.at.z, std::string(), modernmenu::CardPerson::Fall);
         one.icon = kIcons[fall.kind];
         one.key = "f" + std::to_string(fall.kind) + "/" + std::to_string(fall.id);
+        all.push_back(one);
+    }
+    for (const meme::MapShell& shell : s.shells)
+    {
+        modernmenu::CardPerson one(shell.at.x, shell.at.z, std::string(), modernmenu::CardPerson::Landmark);
+        one.icon = help.picture(shell.icon);
+        if (one.icon.empty())
+            continue;
+        one.key = "b" + std::to_string(shell.id);
+        one.thing = shell.id;
+        one.turns = true;
+        one.turn = shell.heading - 90.0;        // as fillLandmarks has it
         all.push_back(one);
     }
     return all;
@@ -828,6 +856,9 @@ std::vector<modernmenu::SquadMeans> meansNow(const spawning::Help& help)
         one.placed = asset.number != modernmenu::CommandAsset::Scan;
         one.why = asset.why;
         one.charges = asset.charges;
+        one.asset = asset;
+        if (!told.speaks)                       // nobody there would read how he wants it
+            one.asset.dials.clear();
         for (const modernmenu::CommandRide& ride : asset.rides)
             if (ride.why.empty())
                 one.rides.push_back(ride.name);
@@ -869,9 +900,16 @@ void airNow(std::vector<modernmenu::CardRing>& rings)
         ring.what = zone.effect == "look" ? zone.mode : zone.effect;
         ring.turn = zone.heading;
         ring.squad = zone.squad;
-        ring.seconds = zone.left > 0 ? command::secondsLeft(zone.left) : 0;
+        ring.seconds = zone.left > 0 && !zone.other ? command::secondsLeft(zone.left) : 0;
         ring.key = !zone.other && zone.id == command::kDroneZone ? "own" : std::to_string(zone.id);
         ring.zone = !zone.other && zone.effect == "look" ? zone.id : 0;
+        double at[2] = { 0.0, 0.0 };
+        if (!zone.other && command::zoneNow(zone.id, at[0], at[1]))
+        {
+            ring.flies = zone.id;
+            ring.x = at[0];
+            ring.z = at[1];
+        }
         for (const command::route::Place& place : zone.way)
             ring.way.push_back(std::make_pair(place.x, place.z));
         ring.end = zone.end;
@@ -905,6 +943,24 @@ void airNow(std::vector<modernmenu::CardRing>& rings)
         rings.push_back(ring);
     }
     vehicleRadars(rings);
+    for (const radio::Spot& spot : radio::spots())
+    {
+        modernmenu::CardRing ring;
+        ring.x = spot.x;
+        ring.z = spot.z;
+        ring.tone = "spot";
+        ring.key = std::to_string(spot.number);
+        rings.push_back(ring);
+    }
+    for (const State::Blow& blow : s.blows)
+    {
+        modernmenu::CardRing ring;
+        ring.x = blow.x;
+        ring.z = blow.z;
+        ring.tone = "impact";
+        ring.key = std::to_string(blow.number);
+        rings.push_back(ring);
+    }
     Vec3 drone = { 0.0f, 0.0f, 0.0f };
     float metres = 0.0f, left = 0.0f;
     // The game tells of its drone as well, a little earlier and a little longer than the server says how it looks: one circle after the other would come and go there.
@@ -993,6 +1049,8 @@ void sky(bool on, double x, double z, double wide, double high)
     now_.high = static_cast<float>(high);
     now_.above = s.above;
     spawncamera::sky(now_);
+    if (on || !s.ship)
+        world::ObjectManager::setRoundsFrom(on ? 2.0f * s.above + 200.0f : 0.0f);
     if (on != s.sky && player && manager())
     {
         s.sky = on;
@@ -1039,6 +1097,8 @@ bool ship(bool on)
         now_.toY = spawncamera::groundAt(s.lookX, s.lookZ) + 1.0f;
     }
     spawncamera::ship(now_);
+    if (now_.on || !s.sky)
+        world::ObjectManager::setRoundsFrom(now_.on ? 1500.0f : 0.0f);
     if (now_.on != s.ship && player && manager())
     {
         s.ship = now_.on;
@@ -1058,8 +1118,8 @@ bool ship(bool on)
     return now_.on;
 }
 
-// How much the camera of a man suffers with him, 0 to 1: from half of his life on, in fits that come the more often the worse it is with him; more when he lies there, and when
-// he is killed it breaks. In a vehicle it is the life of that.
+// How much the camera of a man suffers with him, 0 to 1: from half of his life on, in fits that come the more often the worse it is with him. When he lies there it is far worse than
+// anything before, without a pause, and when he is killed it breaks. In a vehicle it is the life of that.
 static float wornNow(int mate, bool& broken)
 {
     world::IPlayer* const man = mate >= 0 && world::playerManager ? world::playerManager->getPlayerFromId(mate) : 0;
@@ -1069,11 +1129,11 @@ static float wornNow(int mate, bool& broken)
     world::IObject* const body = man->getVehicle() ? world::getRootParent(man->getVehicle()) : 0;
     world::IArmorGLComp* const armour = body ? static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(body)) : 0;
     const float life = armour && armour->getMaxHitPoints() > 0.0f ? armour->getHitPoints() / armour->getMaxHitPoints() : 1.0f;
-    const float much = man->getIsManDown() ? 0.75f : (std::max)(0.0f, (std::min)(1.0f, (0.5f - life) / 0.5f));
-    if (much <= 0.0f)
-        return 0.0f;
     const double time = now(), wave = 0.5 + 0.5 * std::sin(time * 2.3) * std::sin(time * 0.9 + 1.7) + 0.12 * std::sin(time * 11.0);
-    return much * (wave > 0.95 - 0.55 * much ? 0.9f : 0.3f);
+    if (man->getIsManDown())
+        return wave > 0.6 ? 1.0f : 0.68f;
+    const float much = 0.6f * (std::max)(0.0f, (std::min)(1.0f, (0.5f - life) / 0.5f));
+    return much <= 0.0f ? 0.0f : much * (wave > 0.95 - 0.9 * much ? 0.9f : 0.3f);
 }
 
 bool cameraBroken() { return s.broken; }
@@ -1146,6 +1206,7 @@ void levelEnds()
 {
     if (s.jams)
         heard::end(contents().word("sounds.jam"));
+    world::ObjectManager::setRoundsFrom(0.0f);
     s = State();
 }
 
@@ -1234,11 +1295,20 @@ void frame(bool there, bool maps, bool moves)
     s.seen.clear();
     s.falls.clear();
     meme::Bf2MenuMapNode* const map = maps && hudManager ? hudManager->getMap() : 0;
+    std::vector<meme::MapShell> before;
+    before.swap(s.shells);
     if (map && self())
     {
         map->seen(s.seen);
         map->falls(s.falls);
+        meme::Bf2MenuMapNode::shells(s.shells);
+        // One that is there no more since the last picture has come down where it was.
+        static int s_number = 0;
+        for (const meme::MapShell& shell : before)
+            if (std::none_of(s.shells.begin(), s.shells.end(), [&shell](const meme::MapShell& one) { return one.id == shell.id; }))
+                s.blows.push_back({ ++s_number, shell.at.x, shell.at.z, now() });
     }
+    s.blows.erase(std::remove_if(s.blows.begin(), s.blows.end(), [](const State::Blow& one) { return now() - one.at > 1.0 || now() < one.at; }), s.blows.end());
 }
 
 modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help)
@@ -1601,7 +1671,7 @@ void answer(const std::string& ask, bool yes)
         if (one.key == ask && !one.what.empty())
         {
             if (yes)                            // the server tells the squad, and closes it
-                use(one.type, one.x, one.z, std::vector<int>(), 0, -1, std::vector<std::pair<double, double>>());
+                use(one.type, one.x, one.z, one.notches, 0, -1, std::vector<std::pair<double, double>>());
             else
             {
                 command::Order order;
@@ -1612,13 +1682,27 @@ void answer(const std::string& ask, bool yes)
                 command::send(order);
             }
         }
-        else if (one.key == ask && yes && !one.wish.empty())             // the message of the game does not say which one: the server closes the request with it
+        else if (one.key == ask && yes && (!one.wish.empty() || !one.notches.empty()))         // the message of the game says neither which one nor how: the server closes the request with it
         {
             pick(one.wish);
-            use(one.type, one.x, one.z, std::vector<int>(), 0, -1, std::vector<std::pair<double, double>>());
+            use(one.type, one.x, one.z, one.notches, 0, -1, std::vector<std::pair<double, double>>());
         }
         else if (one.key == ask)
             hudManager->answerRequest(yes, one.squads, one.type, Vec3{ static_cast<float>(one.x), static_cast<float>(one.y), static_cast<float>(one.z) });
+}
+
+void wished(const std::string& what, const std::vector<int>& notches)
+{
+    if (!command::state().speaks)
+        return;
+    command::Order order;
+    order.kind = command::OrderSet;
+    order.asset = -1;
+    for (int number = 0; number < 5; ++number)                          // "artillery", "drone" ...: the server has the same names for them
+        order.asset = what == kAssets[number] ? kAssetOfLink[number] : order.asset;
+    order.own = order.asset < 0 ? what : std::string();
+    order.notches = notches;
+    command::send(order);
 }
 
 void advise(int number, bool yes)

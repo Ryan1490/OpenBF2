@@ -21,8 +21,9 @@ Rml::String percent(double part) { return std::to_string(static_cast<int>(100.0 
 
 } // anonymous namespace
 
-void AskColumn::bind(Rml::DataModelConstructor& model, std::function<void(int id)> asks, std::function<void(int what)> orders)
+void AskColumn::bind(Rml::DataModelConstructor& model, std::function<void(int id)> asks, std::function<void(int what)> orders, std::function<void()> again)
 {
+    m_again = std::move(again);
     if (auto one = model.RegisterStruct<ShownAsk>())
     {
         one.RegisterMember("icon", &ShownAsk::icon);
@@ -34,6 +35,9 @@ void AskColumn::bind(Rml::DataModelConstructor& model, std::function<void(int id
         one.RegisterMember("on", &ShownAsk::on);
         one.RegisterMember("off", &ShownAsk::off);
         one.RegisterMember("bar", &ShownAsk::bar);
+        one.RegisterMember("sets", &ShownAsk::sets);
+        one.RegisterMember("open", &ShownAsk::open);
+        one.RegisterMember("dials", &ShownAsk::dials);
     }
     model.RegisterArray<std::vector<ShownAsk>>();
     if (auto one = model.RegisterStruct<ShownSaying>())
@@ -60,11 +64,53 @@ void AskColumn::bind(Rml::DataModelConstructor& model, std::function<void(int id
         if (at >= 0 && at < static_cast<int>(m_asks.size()) && !m_asks[at].off)
             asks(m_asks[at].id);
     });
+    model.BindEventCallback("chiefSets", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
+        event.StopPropagation();                // the line below the arrow asks for it
+        const int at = told.empty() ? -1 : told[0].Get<int>();
+        if (at < 0 || at >= static_cast<int>(m_asks.size()))
+            return;
+        m_sets = m_asks[at].open ? -2 : m_asks[at].id;          // -2: folded up, although he has it in his hand
+        m_game.say(m_sets >= 0 ? "open" : "close");
+        m_again();
+    });
+    model.BindEventCallback("chiefDial", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
+        if (told.size() == 2)
+            turned(told[0].Get<int>(-1), 0, told[1].Get<int>(-1));
+    });
+    model.BindEventCallback("chiefTurn", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
+        if (told.size() == 2)
+            turned(told[0].Get<int>(-1), told[1].Get<int>(0), -1);
+    });
+    model.BindEventCallback("chiefScroll", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
+        const float wheel = event.GetParameter<float>("wheel_delta_y", 0.0f);
+        if (told.empty() || wheel == 0.0f)
+            return;
+        event.StopPropagation();
+        turned(told[0].Get<int>(-1), wheel < 0.0f ? 1 : -1, -1);
+    });
     model.BindEventCallback("chiefDoes", [orders](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) { orders(told.empty() ? 0 : told[0].Get<int>()); });
     model.BindEventCallback("chiefAll", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         m_game.say("open");
         put(m_whole, !m_whole, "chiefWhole");
     });
+}
+
+void AskColumn::turned(int dial, int by, int notch)
+{
+    for (std::size_t i = 0; i < m_means.size(); ++i)
+        if (idOf(m_means[i], i) == m_sets && (notch >= 0 ? m_dials.to(m_means[i].asset, dial, notch) : m_dials.turn(m_means[i].asset, dial, by)))
+        {
+            if (notch >= 0)
+                m_game.say("press");
+            m_again();
+        }
+}
+
+double AskColumn::wide(const SquadMeans& one, bool& cone) const
+{
+    const std::vector<int> stand = m_dials.of(one.asset);
+    cone = m_dials.cone(one.asset, stand);
+    return m_dials.wide(one.asset, stand);
 }
 
 int AskColumn::idOf(const SquadMeans& one, std::size_t place)
@@ -155,6 +201,10 @@ void AskColumn::fill(const SquadScreen& now, const std::string& commander, const
         const auto rank = [&](std::size_t at) { return std::find(kinds.begin(), kinds.end(), now.means[at].kind) - kinds.begin(); };
         return rank(a) < rank(b);
     });
+    m_means = now.means;
+    if (picked != m_picked)                     // what he takes into his hand unfolds, and what he puts away folds up
+        m_sets = picked;
+    m_picked = picked;
     std::vector<ShownAsk> asks;
     std::vector<std::string> keys;
     for (const std::size_t place : places)
@@ -166,6 +216,16 @@ void AskColumn::fill(const SquadScreen& now, const std::string& commander, const
         shown.name = m_text(one.name);
         shown.on = may && picked == shown.id;
         shown.told = shown.on ? m_text(one.placed ? "ask.where" : "ask.now") : standOf(one, shown.tone);
+        const std::vector<int> stand = m_dials.of(one.asset);
+        std::vector<ShownDial> dials;
+        std::string cost;
+        m_dials.show(one.asset, stand, dials, cost);
+        shown.sets = std::any_of(dials.begin(), dials.end(), [](const ShownDial& dial) { return !dial.quiet; });
+        shown.open = shown.sets && m_sets == shown.id;
+        if (shown.open)
+            shown.dials = dials;
+        else if (shown.sets && shown.tone == 0 && !m_dials.touched(one.asset).empty())          // how he has set it, without unfolding it
+            shown.told = joined(shown.told, m_dials.summary(one.asset, stand, dials));
         shown.tone = shown.on ? 0 : shown.tone;
         shown.off = !may || commander.empty() || (one.gone && one.answer != orders::AskWaits);
         const std::string key = m_game.commandKey(one.kind);

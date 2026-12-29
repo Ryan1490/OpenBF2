@@ -325,6 +325,8 @@ bool gives()
     if (s_tells)
         std::fprintf(stderr, "Orders: %s, %d thing(s) sent, aim %d side %d at %.0f/%.0f/%.0f, %d m\n", means >= 0 ? orders::nameOf(static_cast<orders::Means>(means)) : deed >= 0 ? orders::nameOf(static_cast<orders::Deed>(deed)) : "nothing",
                      static_cast<int>(acts.size()), s.aim.kind, s.aim.side, s.aim.x, s.aim.y, s.aim.z, s.metres), std::fflush(stderr);
+    if (means >= 0 && chair == orders::Leader)  // from here he says nothing of how he would like to have it
+        commanding::wished(orders::nameOf(static_cast<orders::Means>(means)), std::vector<int>());
     for (const orders::Act& act : acts)
         send(*player, act, s.aim);
     return !acts.empty();

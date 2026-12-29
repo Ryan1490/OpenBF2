@@ -206,6 +206,7 @@ struct CardStand                            // somebody who is on a map, or a ve
     int          player = kNobody;
     unsigned int thing = 0;                 // IObject::getObjectId; 0: it is a player
     unsigned int contact = 0;               // one that the server has measured (Menu/MapContacts.h); 0: it is none
+    int          zone = 0;                  // a craft of his side that flies about: CardRing::flies
     bool         there = false;
     double       x = 0.0, z = 0.0, turn = 0.0;      // degrees from the top of the map, clockwise
     double       alpha = 1.0;               // how much of his mark is to be seen: that of a drone comes with the beam and fades
@@ -224,6 +225,7 @@ struct SpawnPlace
     unsigned int thing = 0;                 // of a vehicle
     int         group = 0;
     std::string name;                       // of the flag, or of the leader of the squad
+    std::string what, at;                   // the same without its number: the flag, or the vehicle and the flag that it is at. Several of one kind are one entry of the list
     double      x = 0.0, z = 0.0;           // in the world
     bool        open = true, leader = false;
     int         flag = -1;                  // of MapCard::flags: it is one of its places
@@ -325,6 +327,7 @@ struct CardPerson                           // on the map: of the page of his sq
     int         beside = 0;                 // of a Duty: so many others already hang there
     std::string role;                       // of a man: the picture of his class, as SpawnClass::icon; of a vehicle: "ride" and its type, 0 to 6 (VehicleHudCompTemplate::getVehicleType)
     std::vector<std::string> aboard;        // of a vehicle: the pictures of the classes of those of his side who sit in it
+    bool        fixed = false;              // of an empty one: a weapon that stays where it is
 
     CardPerson(double x = 0.0, double z = 0.0, const std::string& label = std::string(), int kind = Mate) : x(x), z(z), label(label), kind(kind), health(-1.0) {}
 };
@@ -332,7 +335,9 @@ struct CardPerson                           // on the map: of the page of his sq
 struct CardRing                             // around a place on the map: what is in the air over it
 {
     double x = 0.0, z = 0.0, metres = 0.0;
-    std::string tone, label;                // "drone", "jam", "foe" (what jams is about there), "limit", "fire" (where shells fall)
+    // "drone", "jam", "foe" (what jams is about there), "limit", "fire" (where shells fall); "spot" (one of the enemy has just been told of) and "impact" (a shell has come
+    // down): for a moment, and as large on every map, whatever `metres` says
+    std::string tone, label;
     std::string key;                        // which one it is from one look to the next
     int    seconds = 0;
     std::string what;                       // of one that jams: "map", "lock", "both", "cover", "decoys"; of a drone: "cone", "pulse", "steady", else it goes round
@@ -341,6 +346,7 @@ struct CardRing                             // around a place on the map: what i
     int    frames = 1;                      // of a picture
     double rate = 12.0;
     int    zone = 0;                        // whose beam it is: Game::beamAt. 0: none goes round
+    int    flies = 0;                       // that craft goes along a way or with a squad: it is followed with every picture (CardStand::zone). 0: it stays there
     int    squad = 0;                       // that it goes along with, or that comes down there
     unsigned int thing = 0;                 // the vehicle that it is around: it goes with that one, picture by picture
     int    room = 0;                        // "land": how many can still come
@@ -430,6 +436,7 @@ struct SquadMan
     double      x = 0.0, z = 0.0;
     bool        leader = false, bot = false, talks = false, muted = false;
     bool        calls = false;              // the player leads a squad, and may ask him to come over
+    unsigned int ride = 0;                  // IObject::getObjectId of the vehicle that he is in; 0: he is on foot
     std::string job, place, why;            // of a bot: what he is at, "take" of command::jobName, and the flag; why he does not do it
     int         progress = 0, away = 0;     // command::Progress; metres that he still has to go
     bool        told = false;               // that has been said to him alone
@@ -450,6 +457,7 @@ struct SquadDuty                            // an order
     double      x = 0.0, z = 0.0;
     int         metres = -1;
     bool        asks = false;               // he may take it or not
+    std::string job;                        // of what he has been told alone: "follow" of command::jobName
 };
 
 struct SquadAsk                             // what the squad waits for from the commander
@@ -460,21 +468,7 @@ struct SquadAsk                             // what the squad waits for from the
     int         seconds = 0;                // since it has asked
 };
 
-struct SquadMeans                           // what his commander can be asked for, how it stands with him, and what has become of it: docs/squads.md, "What he asks for"
-{
-    std::string id, name, icon, kind;       // id: of an asset of the mod, "" for those of the game; name: a text; kind: "artillery", "jam" ...: its picture, if the mod has none
-    int  seconds = 0, whole = 0;            // until it is ready, and of how many
-    int  running = 0;                       // seconds that it still works
-    bool gone = false;                      // it does not come back by itself
-    bool cut = false;                       // for what it hangs on is at a flag that is lost
-    bool known = true;                      // false: the server says nothing of it
-    bool placed = true;                     // he says where
-    std::string why;                        // why not now, as CommandAsset::why
-    int  charges = -1;                      // how many there still are
-    std::vector<std::string> rides;         // the vehicles that can fall now
-    int  answer = 0, since = 0;             // AskStand of Game/Orders/AskBook.h, and for how many seconds
-    std::string place, reason;              // where he wants it; why not: a text, empty where the commander has only said no
-};
+struct SquadMeans;                          // below CommandAsset, which it has a copy of
 
 struct SquadScreen
 {
@@ -489,6 +483,7 @@ struct SquadScreen
     std::vector<SquadMan>   men;            // beside him: who needs something first
     std::vector<SquadOther> others;
     SquadDuty   fromCommander, fromLeader;
+    SquadDuty   mine;                       // what his leader has told him alone
     std::vector<SquadAsk> asks;
     std::vector<SquadMeans> means;          // of a leader; empty: nobody commands, or his side has nothing
     int         ordered = 0;                // seconds since the order of the commander has come
@@ -501,6 +496,7 @@ struct SquadScreen
     bool        blind = false;              // he could, but the dish of his side does not stand
     bool        voices = false;             // the server has them
     bool        botsLead = false;           // a bot may be named, too: he knows what to do with the lead
+    bool        stays = false;              // he has said that he does not want to lead this squad, which a bot leads
 };
 
 // What stands somewhere else in every picture: docs/combat.md. All places go from 0 to 1 across the picture.
@@ -587,6 +583,7 @@ struct CommandAsk                           // what one squad, or several, want 
     bool   placed = true;                   // they say where
     int    type = 0, seconds = 0;
     std::vector<int> squads;
+    std::vector<int> notches;               // of its dials, as they would like to have it; empty: they have not said it
     double x = 0.0, y = 0.0, z = 0.0;
 };
 
@@ -648,6 +645,23 @@ struct CommandAsset                         // what he can use
     bool   aims = false;                    // it flies, and he says where it shoots: commandShip()
     std::vector<CommandDial> dials;
     std::vector<CommandRide> rides;         // where the server lets him choose the vehicle
+};
+
+struct SquadMeans                           // what his commander can be asked for, how it stands with him, and what has become of it: docs/squads.md, "What he asks for"
+{
+    std::string id, name, icon, kind;       // id: of an asset of the mod, "" for those of the game; name: a text; kind: "artillery", "jam" ...: its picture, if the mod has none
+    int  seconds = 0, whole = 0;            // until it is ready, and of how many
+    int  running = 0;                       // seconds that it still works
+    bool gone = false;                      // it does not come back by itself
+    bool cut = false;                       // for what it hangs on is at a flag that is lost
+    bool known = true;                      // false: the server says nothing of it
+    bool placed = true;                     // he says where
+    std::string why;                        // why not now, as CommandAsset::why
+    int  charges = -1;                      // how many there still are
+    std::vector<std::string> rides;         // the vehicles that can fall now
+    int  answer = 0, since = 0;             // AskStand of Game/Orders/AskBook.h, and for how many seconds
+    std::string place, reason;              // where he wants it; why not: a text, empty where the commander has only said no
+    CommandAsset asset;                     // its dials: he says how he would like to have it
 };
 
 struct CommandPost                          // an installation
@@ -884,6 +898,7 @@ public:
     virtual void spawnEnd() {}                                  // SpawnScreen::mayEnd
     virtual void spawnDismiss() {}                              // SpawnScreen::mayClose: the page goes, and nothing else happens
     virtual void spawnRoam() {}                                 // SpawnScreen::mayRoam: the page goes until he opens it again
+    virtual double timeLeft() { return 0.0; }                   // seconds until the round is over; 0: it goes on until the tickets are
     virtual void spawnAlone(bool) {}                            // SpawnScreen::alone
     virtual void spawnOpen() {}                                 // the next weapon that his class unlocks: SpawnItem::opens
 
@@ -954,9 +969,12 @@ public:
     virtual void fieldWords(const std::vector<std::string>&, const std::vector<std::string>&) {}    // the orders and the requests in his language
     // What a leader wants there: an order (orders::Deed) or something of the commander (orders::Means), the other one is -1; for these bots alone, or for all of his.
     virtual void squadAskFor(const std::string& /*SquadMeans::id*/, double /*x*/, double /*z*/) {}
+    virtual void squadSet(const std::string& /*SquadMeans::id, or its kind*/, const std::vector<int>& /*notches*/) {}      // before he asks for it; empty: as the commander likes
     virtual bool squadOrder(int /*deed*/, int /*means*/, double /*x*/, double /*z*/, const std::vector<int>& /*bots*/) { return false; }
     virtual void squadLead(int) {}                              // SquadMan::player gets the lead
     virtual void squadTake() {}                                 // the player himself does
+    virtual void squadStays() {}                                // or does not want to: he is not asked again
+    virtual void squadFree(int) {}                              // SquadMan::player goes by the order of the squad again
     virtual void squadRemove(int) {}
     virtual void squadInvite(int) {}
     virtual void squadMute(int, bool) {}

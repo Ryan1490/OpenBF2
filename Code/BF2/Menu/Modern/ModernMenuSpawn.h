@@ -44,9 +44,9 @@ struct ShownFits                                // of one type, for the weapon t
 
 struct ShownWhere
 {
-    Rml::String name, icon = "none";
+    Rml::String name, icon = "none", more;      // more: which one of them it is, or how many there are
     bool        chosen = false, open = true, lands = false;
-    int         place = 0;                      // of SpawnScreen::places
+    int         place = 0;                      // of SpawnScreen::places: the one that a press takes, which is the next one where one of them is chosen already
 };
 
 struct ShownWheres                              // of one kind

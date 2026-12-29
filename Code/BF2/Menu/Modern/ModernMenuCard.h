@@ -94,7 +94,7 @@ struct ShownPerson                          // on the page of his squad: where t
 
 // limit: a line alone; foe: what the enemy jams; hole: likewise, and it blinds them there: nothing of the map is seen in it; drone: it looks, and its beam goes round; fire: shells
 // fall there; gone: it fades away; sign: the time that a hole has left
-struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none", look, uv, ground, tint, sign; double share = -1.0, rate = 12.0; int frames = 1; bool hole = false, atonce = false, limit = false, jam = false, foe = false, drone = false, radar = false, swept = false, fire = false, land = false, ship = false, goal = false, asked = false, here = false, gone = false, cone = false, pulse = false, steady = false; };
+struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none", look, uv, ground, tint, sign; double share = -1.0, rate = 12.0; int frames = 1; bool hole = false, atonce = false, limit = false, jam = false, foe = false, drone = false, radar = false, swept = false, fire = false, land = false, ship = false, goal = false, asked = false, here = false, gone = false, cone = false, pulse = false, steady = false, spot = false, impact = false, twin = false; };
 
 struct ShownWay { Rml::String path, left, top, label, colour = "#bfe0ff"; int step = 0; bool faint = false, thin = false, lit = false, air = false, never = false, plan = true, marked = false; };      // left, top: of the label, in its middle
 
@@ -105,6 +105,7 @@ struct Glide : MapMotion
     int    player = CardStand::kNobody;     // of CardPerson
     unsigned int thing = 0, contact = 0;
     int    zone = 0;                        // of a circle: CardRing::zone
+    int    flies = 0;                       // likewise
     double alpha = 1.0, alphaTold = -1.0;   // CardPerson::alpha, and what the mark of the page has been told; below 0: nothing
     bool   turns = false, live = false;     // live: it has been seen with the last picture
     const void* element = nullptr;          // that it has been told to last, and what
@@ -178,6 +179,9 @@ public:
     void aimFrom(bool fixed, double x = 0.0, double z = 0.0);
     int  aimHeading() const { return m_aimHeading; }
     void snaps(const std::string& key, const std::string& told);    // CardPerson::key: that circle holds on to it, and says so; empty: it goes with the pointer
+    // CardPerson::key: whom he has pressed in a list. Rings go out from his mark and his name stands above it, wherever he goes and whoever stands around him; empty: nobody
+    void tagged(const std::string& key, const std::string& name);
+    bool onFlag() const { return m_onFlag; }        // while `presses` is asked: he has pressed the mark of a flag, and not what stands beside it
     void rounds(bool on, double x, double z);       // the ring that is about the mark that a press means goes about that place
     bool pointer(double& x, double& z) const;       // where that is on the ground, metres; false: not on the map
     // On the page of the commander: a press on the map comes first to it, with the metres there, and is an order if it says so. `right`: of that button.
@@ -213,7 +217,8 @@ public:
     bool showFlags();                       // as near as shows all of them. False: there is nothing to show yet
     void side(int team);                    // his own, which is blue then, as on the map of the game; 0: he has none, and the first side is red
     void ready(const std::vector<CardReady>& ready) { m_ready = ready; }
-    bool back();                            // from a photo or the map that has the screen; false: there is none
+    bool back(bool small = true);           // from a photo or, if `small`, the map that has the screen; false: there is none
+    void clock(double left);                // seconds until the round is over, in the head of the card; 0: it has no end
     bool step(int by);                      // to another one
     bool turns();                           // much of it changes at one stroke with this picture; asked once
     std::string teamName(const std::string& team) const;
@@ -266,6 +271,8 @@ private:
     void standInSnow();
     bool lost(double across, double down) const;        // the enemy blinds him there: nothing that is on the map in that place is seen, or can be pressed
     int  markAt(double x, double y) const;  // of m_persons, whose mark is nearest to there and within reach: parts of the frame; -1: none
+    int  flagAt(double x, double y, double within) const;       // likewise of the flags; within: dp from its middle
+    bool pressFlag(int flag);               // false: there is nothing that he could do there
     void nears();                           // a ring about it: a press there means that one
     void pickPerson(int place);             // of m_persons
     void letGo();                           // of all of these
@@ -358,6 +365,9 @@ private:
     double                        m_pointAt[2] = { 0.0, 0.0 };      // where the pointer is on the frame, 0 to 1, while m_pointed
     bool                          m_pointed = false, m_nearing = false;
     std::string                   m_nearKey;        // CardPerson::key of the mark that a press there means
+    std::string                   m_tagKey;         // CardPerson::key: tagged()
+    Rml::String                   m_tagName;
+    bool                          m_tagging = false, m_onFlag = false;
     bool                          m_rounds = false;     // or this place
     double                        m_roundAt[2] = { 0.0, 0.0 };
     int                           m_pickedLine = -1;
@@ -419,6 +429,8 @@ private:
     bool                     m_photographed = false, m_looking = false;
     Rml::String              m_photoTold;
     bool        m_on = false, m_open = false, m_hatched = false, m_gridded = false, m_named = false, m_delaying = false, m_inset = false, m_insetLeft = false, m_toldRight = false, m_toldHigh = false, m_zoomed = false, m_poled = false, m_choosing = false, m_reaching = false, m_dragged = false;
+    Rml::String m_clockTold;
+    bool        m_hurries = false;
     Rml::String m_title, m_kind, m_ground = "none", m_hatching = "none", m_origin;
     Rml::String m_groundSize = "100%", m_groundLeft = "0%", m_groundTop = "0%";
     Rml::String m_sheetWidth = "100%", m_sheetHeight = "100%", m_sheetLeft = "0%", m_sheetTop = "0%";

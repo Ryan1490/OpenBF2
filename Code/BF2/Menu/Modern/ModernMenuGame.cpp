@@ -924,9 +924,13 @@ public:
         radio::asked(id, Vec3{ order.x, order.y, order.z });
         command::send(order);
     }
+    void squadSet(const std::string& id, const std::vector<int>& notches) override { commanding::wished(id, notches); }
     bool squadOrder(int deed, int means, double x, double z, const std::vector<int>& bots) override { return ordering::gives(x, z, deed, means, bots, m_loadingCard.get()); }
     void squadLead(int player) override { squading::lead(player); }
     void squadTake() override { squading::take(); }
+    void squadStays() override { squading::stays(); }
+    double timeLeft() override { return radio::timeLeft(); }
+    void squadFree(int player) override { squading::frees(player); }
     void squadRemove(int player) override { squading::remove(player); }
     void squadInvite(int player) override { squading::invite(player); }
     void squadMute(int player, bool on) override { squading::mute(player, on); }

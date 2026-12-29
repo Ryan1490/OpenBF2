@@ -59,7 +59,7 @@
 				<div class="button strong small" data-if="one.asks" data-event-click="squadAnswer(true)">{{ 'spawn.yes' | t }}</div>
 				<div class="button small" data-if="one.asks" data-event-click="squadAnswer(false)">{{ 'spawn.no' | t }}</div>
 			</div>
-			<div class="squadLead" data-if="squadMayTake"><div class="grow">{{ 'squad.botLeads' | t }}</div><div class="button strong small" data-event-click="squadTakeLead()">{{squadTakeTold}}</div></div>
+			<div class="squadLead" data-if="squadMayTake"><div class="grow">{{ 'squad.botLeads' | t }}</div><div class="button small" data-event-click="squadStays()">{{ 'squad.stays' | t }}</div><div class="button strong small" data-event-click="squadTakeLead()">{{squadTakeTold}}</div></div>
 			<div class="squadActs">
 				<div class="button" data-if="squadLeads" data-event-click="squadView(true)"><div class="squadActIcon invite"></div><div>{{ 'squad.invite' | t }}</div></div>
 				<div class="button" data-event-click="squadEnter(-1)"><div class="squadActIcon leave"></div><div>{{ 'spawn.leaveSquad' | t }}</div></div>
@@ -136,9 +136,15 @@
 		</div>
 		<div id="chiefAsks" data-if="!chiefWhole">
 			<div class="chiefHead"><div class="spawnCaption grow">{{chiefOf}}</div><div class="chiefSoft">{{chiefName}}</div></div>
-			<div class="chiefAsk" data-for="one : chiefAsks" data-class-on="one.on" data-class-off="one.off" data-class-runs="one.tone == 1" data-class-waits="one.tone == 2" data-class-lost="one.tone == 3" data-event-click="chiefAsk(it_index)">
+			<div class="chiefMeans" data-for="one : chiefAsks" data-class-open="one.open">
+			<div class="chiefAsk" data-class-on="one.on" data-class-off="one.off" data-class-runs="one.tone == 1" data-class-waits="one.tone == 2" data-class-lost="one.tone == 3" data-event-click="chiefAsk(it_index)">
 				<div class="chiefIcon" data-style-decorator="one.icon"></div>
 				<div class="grow"><div class="chiefLine"><div class="chiefName">{{one.name}}</div><div class="chiefKey" data-if="one.key != ''">{{one.key}}</div><div class="grow"></div><div class="chiefRail" data-if="one.bar"><div class="chiefPart" data-style-width="one.part"></div></div></div><div class="chiefTold">{{one.told}}</div></div>
+				<div class="cmdUnfold" data-if="one.sets" data-event-click="chiefSets(it_index)"><div class="cmdArrow"></div></div>
+			</div>
+			<div class="cmdDials chiefDials" data-if="one.open">
+				<div class="cmdDial" data-for="dial, d : one.dials" data-class-quiet="dial.quiet" data-class-many="dial.notches.size &gt; 3" data-event-mousescroll="chiefScroll(d)"><div class="cmdDialName">{{dial.name}}</div><div class="cmdNotch" data-if="dial.goes" data-event-click="chiefTurn(d, -1)">−</div><div class="cmdValue" data-if="dial.goes" data-class-own="dial.own">{{dial.value}}</div><div class="cmdNotch" data-if="dial.goes" data-event-click="chiefTurn(d, 1)">+</div><div class="cmdNotch" data-for="notch, n : dial.notches" data-class-quiet="notch.quiet" data-class-off="notch.off" data-class-on="notch.on" data-event-click="chiefDial(d, n)">{{notch.name}}</div><div class="cmdDialTold" data-if="dial.told != ''">{{dial.told}}</div></div>
+			</div>
 			</div>
 		</div>
 		<div id="chiefSaid" data-if="chiefMore">

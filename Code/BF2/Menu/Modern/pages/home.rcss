@@ -329,6 +329,11 @@ body.loading { background-color: $ground; }
 	height: 28dp; padding: 0 10dp; border-bottom: 2dp $tint/00; font-size: 14dp; line-height: 28dp; font-weight: bold; color: $soft; cursor: pointer;
 	transition: color border-bottom-color 0.12s;
 }
+/* how long the round still lasts, where it has an end */
+.cardClock { display: flex; align-items: center; height: 24dp; line-height: 23dp; margin-left: 12dp; padding: 0 9dp 0 7dp; border-radius: 12dp; border: 1dp $tint/50; font-size: 14dp; font-weight: bold; color: $strong; background-color: $panel/80; }
+.cardClockIcon { width: 14dp; height: 14dp; margin-right: 6dp; decorator: image( "images/clock.png" contain ); image-color: $strong; }
+.cardClock.hurries { color: #ffffff; border-color: $danger; background-color: $danger/60; animation: 1s sine-in-out infinite alternate clockHurries; }
+@keyframes clockHurries { from { opacity: 0.65; } to { opacity: 1; } }
 .cardTab:hover { color: $strong; }
 .cardTab.chosen { color: $strong; border-bottom-color: $accent; }
 /* the plan: the ground, and along two edges how far it is */
@@ -355,6 +360,15 @@ body.loading { background-color: $ground; }
 /* about the mark that a press means */
 .cardNear { position: absolute; left: 0; top: 0; z-index: 4; width: 0; height: 0; visibility: hidden; pointer-events: none; }
 .cardNear div { position: absolute; left: -16dp; top: -16dp; width: 28dp; height: 28dp; border: 2dp #ffffff; border-radius: 16dp; background-color: #00000040; }
+/* whom he has pressed in a list: two rings go out from his mark, one stays about it, and his name stands above it */
+.cardTagged { position: absolute; left: 0; top: 0; z-index: 7; width: 0; height: 0; visibility: hidden; pointer-events: none; }
+.tagRing, .tagEdge { position: absolute; border-radius: 900px; }
+.tagEdge { left: -17dp; top: -17dp; width: 30dp; height: 30dp; border: 2dp #ffffff; }
+.tagRing { left: -36dp; top: -36dp; width: 68dp; height: 68dp; border: 2dp $accent; opacity: 0; animation: 1.6s cubic-out infinite tagGoes; }
+.tagRing.late { animation: 1.6s 0.8s cubic-out infinite tagGoes; }
+@keyframes tagGoes { from { transform: scale(0.35); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+.tagTold { position: absolute; left: -130dp; top: -47dp; width: 260dp; display: flex; justify-content: center; }
+.tagName { height: 22dp; line-height: 21dp; padding: 0 10dp; border-radius: 11dp; font-size: 13dp; font-weight: bold; color: #07121f; background-color: #ffffff; white-space: nowrap; }
 .ruled .cardMap { position: absolute; left: 34dp; top: 20dp; width: 504dp; height: 504dp; }
 .cardSheet { position: absolute; left: 0; top: 0; }
 /* What moves on it is drawn by parts of a pixel, and turned: Card::stand. Until that knows where, it is not seen. */
@@ -970,3 +984,23 @@ body.roundEnd { background-color: $ground; }
 	.cardCalled { line-height: 16dp; }
 	.cardForce .cardCount { font-size: 15dp; }
 }
+
+/* ---- what is set of an asset, unfolded below it: the pages of the commander and of a leader ---- */
+.cmdUnfold { flex: 0 0 auto; width: 30dp; height: 30dp; margin: -3dp -7dp 0 4dp; border-radius: 8dp; cursor: pointer; }
+.cmdUnfold:hover { background-color: $accent/60; }
+.cmdArrow { width: 16dp; height: 16dp; margin: 7dp; decorator: image( "images/order_down.png" contain center center ); image-color: $soft; transition: transform 0.15s cubic-out; }
+.cmdDials { padding: 10dp 14dp 9dp 14dp; border-radius: 0 0 12dp 12dp; border: 1dp $tint/22; border-top-width: 0; background-color: $panel/ec; animation: 0.18s cubic-out 1 setsUnfold; }
+@keyframes setsUnfold { from { opacity: 0; } to { opacity: 1; } }
+.cmdDial { display: flex; align-items: center; margin-bottom: 7dp; }
+.cmdDialName { flex: 1 1 auto; font-size: 13dp; line-height: 24dp; color: $text; }
+.cmdNotch { flex: 0 0 auto; min-width: 22dp; height: 24dp; line-height: 24dp; margin-left: 5dp; padding: 0 8dp; border-radius: 7dp; font-size: 13dp; text-align: center; color: $text; background-color: $tint/1c; cursor: pointer; transition: background-color 0.12s; }
+.cmdValue { flex: 0 0 auto; width: 62dp; margin-left: 5dp; font-size: 14dp; line-height: 24dp; font-weight: bold; text-align: center; color: $accentLight; }
+.cmdValue.own { color: $strong; }
+.cmdDial.quiet, .cmdNotch.quiet { display: none; }
+.cmdDial.many { flex-wrap: wrap; }
+.cmdDial.many .cmdDialName { flex: 1 1 100%; line-height: 20dp; }
+.cmdDial.many .cmdNotch { margin: 0 4dp 0 0; padding: 0 6dp; }
+.cmdNotch:hover { background-color: $tint/38; }
+.cmdNotch.on { color: $strong; background-color: $accent; }
+.cmdNotch.off { opacity: 0.4; }
+.cmdDialTold { flex: 1 1 100%; margin-top: 4dp; font-size: 12dp; line-height: 16dp; color: $soft; }
