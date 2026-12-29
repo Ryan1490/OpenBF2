@@ -114,6 +114,12 @@ void stores()
     check(one.width == 6.0f && one.glances == 0.3f && one.glanceAngle == 25.0f && one.glanceSpeed == 0.4f && one.light == 4.0f && one.length == 0.02f, "and the others from the tracer");
     store.forget("round");
     store.forget("p_tracer_y");
+    Tracer thin = one, thick = one, plain = one;
+    thin.width = thick.width = plain.width = 16.0f; thin.light = thick.light = plain.light = 10.0f; thin.glow = thick.glow = plain.glow = 1.5f;
+    thin.sized(0.22f); thick.sized(20.0f); plain.sized(1.0f);
+    check(thin.width > 5.5f && thin.width < 6.5f && thin.light < 4.0f && thin.glow < 0.6f, "a thin round has a thin tracer");
+    check(plain.width == 16.0f && plain.light == 10.0f && plain.glow == 1.5f, "tracerSizeModifier 1 changes nothing");
+    check(thick.width == 26.0f && thick.light == 20.0f && thick.glow == 2.0f, "and a thick one is no beam");
 
     check(store.replace("e_old", "e_new", true, complaint) && store.insteadOf("E_OLD") && *store.insteadOf("e_old") == "e_new" && !store.insteadOf("e_new"), "replaced");
     bool meshes = false;

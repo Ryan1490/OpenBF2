@@ -61,6 +61,7 @@ struct Tracer                                                                   
     float       glances = 0.0f, glanceAngle = 20.0f, glanceSpeed = 0.4f, glanceLasts = 0.9f;
 
     bool shines() const { return (said & Color) != 0; }
+    void sized(float modifier);                                                 // by tracerSizeModifier of its round
     void addFrom(const Tracer& other);                                          // the lines that only that one has
 };
 

@@ -331,8 +331,10 @@ bool show(const Flight& flight, TracerView& view)
 {
     const Tracer& look = flight.look;
     float bright = look.bright, old = 0.0f, line = flight.speed * look.length;
-    const float mine = flight.own ? (std::max)(1.0f - flight.age / (2.0f * kOwn), 0.0f) : 0.0f;
-    line = (std::max)(line, flight.speed * kOwn * (std::min)(2.0f * mine, 1.0f));
+    // Whoever fires has the line right before his eyes: that of a rifle is a hair, and nearly dark at its near end; that of the gun of a tank is a beam.
+    const float heavy = (std::min)((std::max)((look.width - 6.0f) / 8.0f, 0.0f), 1.0f), ownWay = kOwn * (0.4f + 0.6f * heavy);
+    const float mine = flight.own ? (std::max)(1.0f - flight.age / (2.0f * ownWay), 0.0f) : 0.0f;
+    line = (std::max)(line, flight.speed * ownWay * (std::min)(2.0f * mine, 1.0f));
     if (flight.is == Flight::Glances)
     {
         old = flight.age / flight.lasts;
@@ -377,8 +379,8 @@ bool show(const Flight& flight, TracerView& view)
     view.core = 0.005f * look.width;
     view.halo = view.core * look.halo;
     view.haloBright = look.haloBright;
-    view.left = 0.12f + 0.38f * mine;
-    view.widest = flight.own ? 0.0042f : 0.014f;
+    view.left = 0.12f + 0.38f * mine * heavy;
+    view.widest = flight.own ? (std::min)((std::max)(0.055f * view.core, 0.0011f), 0.0045f) : (std::min)((std::max)(0.15f * view.core, 0.004f), 0.014f);
     view.glow = look.glow * (flight.own ? 0.6f : 1.0f);              // he looks along it
     view.glowSize = look.glowSize;
     view.lights = look.light;
@@ -492,10 +494,10 @@ void answer(TracersAsk& ask)
 
 std::string play(const std::string& named, const Vec3& from, const Vec3& to, float speed, float every)
 {
-    const Tracer* const said = tracerOf(named);
-    if (!said || !said->shines())
+    Tracer look;
+    if (!shinesOf(named, look))
         return named + " has no line tracer.color, or openbf2.effects.lines is 0";
-    const Trial one = { *said, from, to, speed > 1.0f ? speed : 800.0f, every, 0.0f };
+    const Trial one = { look, from, to, speed > 1.0f ? speed : 800.0f, every, 0.0f };
     s_trials.push_back(one);
     return drawn() ? std::string() : std::string("this renderer draws none of them");
 }

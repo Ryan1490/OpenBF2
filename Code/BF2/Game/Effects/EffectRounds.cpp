@@ -72,6 +72,7 @@ bool saidOf(const world::IObjectTemplate* round, Tracer& all)
     const Tracer* const its = named.empty() ? 0 : tracerOf(named);
     if (own) all = *own;
     if (its) all.addFrom(*its);
+    if (own || its) all.sized(static_cast<const world::GenericProjectileTemplate*>(round)->m_tracerSizeModifier);
     return own || its;
 }
 
@@ -265,6 +266,37 @@ void leaves(world::EffectBundle& effect)
     for (const world::IObject* over = &effect; over; over = over->getParent())
         if (over->getTemplate()) times *= scaleOf(over->getTemplate()->getName());
     geom::decal_object::add(gameLogic->getGroundDecalObject(), &lies, static_cast<world::DecalTemplate*>(made)->m_decal, times, 0, 0);
+}
+
+// fx.walls: how much of the way from where an effect begins to a part of it, which lies at `offset` in it, that part may have. 1, or less where a ceiling or a wall is between the two: it would be on
+// the other side. Then it stays an arm's length before that.
+float partOfWay(world::EffectBundle& effect, const float* offset)
+{
+    const Mat4& lies = effect.getAbsoluteTransformation();
+    Vec3 way = { 0.0f, 0.0f, 0.0f }, from = { lies.m[12], lies.m[13], lies.m[14] };
+    for (int k = 0; k < 3; ++k) (&way.x)[k] = offset[0] * lies.m[k] + offset[1] * lies.m[4 + k] + offset[2] * lies.m[8 + k];
+    const float whole = std::sqrt(way.x * way.x + way.y * way.y + way.z * way.z);
+    if (!(whole > 0.25f))
+        return 1.0f;
+    const float before = 0.12f, beyond = 0.4f, far_ = whole + beyond - before;           // what bursts on a floor is as often as not a finger's breadth below it
+    for (int k = 0; k < 3; ++k)
+    {
+        (&way.x)[k] /= whole;
+        (&from.x)[k] += before * (&way.x)[k];
+        (&way.x)[k] *= far_;
+    }
+    const float free = freeWay(from, way, &effect);
+    return free >= 1.0f ? 1.0f : (std::max)((before + free * far_ - beyond) / whole, 0.0f);
+}
+
+bool shinesOf(const std::string& named, Tracer& all)
+{
+    const world::IObjectTemplate* const made = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(named) : 0;
+    if (made && made->getClassID() == world::CID_GenericProjectileTemplate)
+        return saidOf(made, all) && all.shines();
+    const Tracer* const said = tracerOf(named);
+    if (said) all = *said;
+    return said && said->shines();
 }
 
 bool floorUnder(world::EffectBundle& effect, Plane3& floor)

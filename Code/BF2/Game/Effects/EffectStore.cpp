@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 
 namespace dice {
 namespace hfe {
@@ -351,6 +352,16 @@ const Dust* Store::dust(const std::string& effect) const
 {
     const std::map<std::string, Dust>::const_iterator one = m_dusts.empty() ? m_dusts.end() : m_dusts.find(lower(effect));
     return one == m_dusts.end() || !(one->second.cubic > 0.0f) ? 0 : &one->second;
+}
+
+// tracerSizeModifier of 2005 goes on saying which round is a thin one: mods have one for each of their calibres, from a pistol (0.16) to a tank (2). Not as many times as thin, or a pistol would have
+// none and a tank a beam. How far it lights the ground and how much of it spills over go along.
+void Tracer::sized(float modifier)
+{
+    const float size = std::min(std::max(std::pow(std::max(modifier, 0.0f), 0.65f), 0.2f), 2.0f);
+    width = std::min(width * size, 26.0f + std::max(width - 26.0f, 0.0f));
+    light *= size;
+    glow = std::min(glow * size, std::max(glow, 2.0f));
 }
 
 void Tracer::addFrom(const Tracer& other)

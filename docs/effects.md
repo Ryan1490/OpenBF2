@@ -44,7 +44,7 @@ ObjectTemplate.fx.on hit e_dust_small 0.3 10
 | `fx.turbulence <m/s2> [metres]` | 0 | Eddies, how hard they pull and how large they are |
 | `fx.vortex <turns a second> [metres]` | 0 | They go round the upright axis of the source, slower outside of that radius |
 | `fx.hugGround <0 to 1>` | 0 | They stay low and run along the ground, up and down with it |
-| `fx.walls <metres>` | 0 | Walls and ceilings stop them, up to 14 m from their source, move away from one that they grow into, and are no larger than the room they are in: the smoke of a shell that bursts in a house fills the house and comes out of its windows. Clods and sparks bounce off them, also those of `fx.decor` on the graphics card, and so does what a `ParticleSystemEmitter` throws about when the effect that it carries has this line. The room is worked out beside the game in some hundredths of a second and kept for the next effect there; in the open it costs nothing |
+| `fx.walls <metres>` | 0 | Walls and ceilings stop them, up to 14 m from their source, move away from one that they grow into, and are no larger than the room they are in: the smoke of a shell that bursts in a house fills the house and comes out of its windows. A part of the effect that would lie beyond a ceiling or a wall, seen from where it bursts, begins on this side of it, and so does its light. Clods and sparks bounce off them, also those of `fx.decor` on the graphics card, and so does what a `ParticleSystemEmitter` throws about when the effect that it carries has this line. The room is worked out beside the game in some hundredths of a second and kept for the next effect there; in the open it costs nothing |
 
 **How they look**
 
@@ -109,7 +109,7 @@ come first. `tracer.visibleFrom` and `tracer.burn` may stand on either.
 | Line | Default | Meaning |
 |---|---|---|
 | `tracer.color <red/green/blue> [bright]` | | Turns it into light, in this colour |
-| `tracer.width <centimetres>` | 7 | How thick what burns is. Far away it is never thinner than a point of the picture |
+| `tracer.width <centimetres>` | 7 | How thick what burns is, for a round with `tracerSizeModifier 1`. That line of 2005 goes on saying which round is a thin one: 0.2 makes it a third as thick, 2 half as thick again, and its glow and how far it lights go along. Whoever fires sees a hair before a rifle and a beam before the gun of a tank. Far away it is never thinner than a point of the picture |
 | `tracer.length <seconds>` | 0.02 | As long as the way that it flies in this time. One's own is longer for a moment, back to the muzzle |
 | `tracer.halo <times> [bright]` | 13 0.8 | Its halo: how many times as wide, how bright |
 | `tracer.glow <strength> [size]` | 1 1 | Its light spills over whatever is about it in the picture, as in an eye or a lens, as long as one sees where it comes from: how strongly, how far. It carries across a valley, and is stronger in the middle of the day. 0: not at all. Direct3D 11 and 12 |
