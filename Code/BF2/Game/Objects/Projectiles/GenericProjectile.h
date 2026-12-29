@@ -497,6 +497,8 @@ private:
     /* +0x228 */ IBase* m_geometrySwap228;           // ctor 0 - destroy releases when != m_geometry
     /* +0x22C */ Vec3  m_vec22C;                     // ctor 0 [UNRESOLVED]
 
+    bool  m_keepsRicochetLoss = false;               // [CHOSEN, not recovered] from a ricochet to the next launch: getDamage
+
     // static init - dice::hfe::world::GenericProjectile::m_random, attested name.
     // [UNRESOLVED shape] - no recovered reader yet; deliberately NOT declared until one lands.
 };
