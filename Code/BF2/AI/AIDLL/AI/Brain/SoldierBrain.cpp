@@ -61,6 +61,7 @@
 #include "../AIUtils/checkPointer.h"
 #include "../Main/InformationManager.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
+#include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/BFGameEffector.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
@@ -499,12 +500,18 @@ bool seekBank(BotMain* bot, Information* own, const Mind& mind, const SquadPlan&
     FootNavigator feet(own);
     // Not a boat that passes, nor the bridge over his head.
     const auto dry = [&](const Vec3& place) { return isLand(place) && !isRefused(mind, side, place); };
+    // The deck of a ship that lies there is no ground, but his way leads up to it: the foot of a ladder, a dock at its stern.
+    const auto aboard = [&](const Vec3& place)
+    {
+        Vec3 on = place;
+        return dry(place) || (!isWet(place, 0.2f) && !isRefused(mind, side, place) && feet.settle(at, on) && flat(on, place) < 1.0f && std::fabs(on.y - place.y) < 1.5f);
+    };
     if (plan.hasObjective && plan.route.size() > 1)
     {
-        const float along = routeProgress(plan.route, at), there = ashore(plan.route, along, 150.0f, dry);
+        const float along = routeProgress(plan.route, at), there = ashore(plan.route, along, 150.0f, aboard);
         to = routeAt(plan.route, there < 0.0f ? along + 30.0f : there + 2.0f);
         // Where no mesh leads up the bank, settle() takes him to the water before it.
-        if (feet.settle(at, to) && (there < 0.0f || dry(to)) && flat(at, to) > 2.0f)
+        if (feet.settle(at, to) && (there < 0.0f || aboard(to)) && (flat(at, to) > 2.0f || std::fabs(at.y - to.y) > 2.5f))
             return true;
     }
     for (float away = 4.0f; away < 60.0f; away *= 1.5f)
@@ -520,6 +527,29 @@ bool seekBank(BotMain* bot, Information* own, const Mind& mind, const SquadPlan&
             }
         }
     return false;
+}
+
+// Where nothing hides him and the place itself is out of reach from here: some way on along the route of his squad, up a ladder too.
+bool goesOn(Information* own, const Task& task, const SquadPlan& plan, Vec3& to)
+{
+    const Vec3 at = standsAt(own);
+    FootNavigator feet(own);
+    const IAITerrain* const terrain = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+    const float along = routeProgress(plan.route, at), end = routeLength(plan.route);
+    for (float on = along + std::max(task.radius * 0.55f, 8.0f); plan.route.size() > 1 && on < along + 90.0f; on += 5.0f)
+    {
+        Vec3 place = routeAt(plan.route, std::min(on, end));
+        if (plan.route.size() == 2)         // as the crow flies until the way is known: that goes through the air
+            place.y = terrain->getTerrainAltitude(place.x, place.z);
+        to = place;
+        if (feet.settle(at, to) && flat(to, place) < 3.0f && std::fabs(to.y - place.y) < 2.5f && (flat(at, to) > 3.0f || std::fabs(at.y - to.y) > 2.5f))
+            return true;
+        if (on >= end)
+            break;
+    }
+    // Nothing but water ahead: on with it. Nobody waits in there.
+    to = routeAt(plan.route, std::min(along + std::max(task.radius, 20.0f), end));
+    return plan.route.size() > 2 && swims(own) && flat(at, to) > 3.0f;
 }
 
 // In the water a boat of ours takes him further than his arms do, wherever he is going.
@@ -645,6 +675,8 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
         goTo(mind, own, task.id, point, task.kind == TaskBound ? "straight on, no cover found" : "its side, no cover found", time);
     else if (open && task.kind != TaskBound && feet.settle(at, centre))
         goTo(mind, own, task.id, centre, "the middle, no cover found", time);
+    else if (open && goesOn(own, task, plan, point))
+        goTo(mind, own, task.id, point, "on along the way, no cover found", time);
     else
     {
         if (open)                           // come down by parachute on a roof, say

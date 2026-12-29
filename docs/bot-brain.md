@@ -224,7 +224,9 @@ The mesh knows neither vehicles nor wrecks, and leads through some of its own pi
   there, 3.2 with water up to the knee, 2 with water to the chest, and with his feet on a steep bank 0.5 (all measured): he
   swims clear of such a bank. He gets out only where he can walk all the way up from the first place that his feet touch
   (`getsOut`), and does not jump as long as he swims. A bank is ground out of the water (`isLand`): not the deck of a boat
-  that passes, nor the bridge above him. One that he gets to and still swims is none, and he looks for another.
+  that passes, nor the bridge above him. One that he gets to and still swims is none, and he looks for another. A ship that lies there is one where
+  the way of his squad leads up to it (`aboard`): over 70 m of water no ground says so. And a bound that finds no cover goes on along that way
+  (`goesOn`), through the water and up the ladder: they used to stay where they were, in the water or at the foot of it.
 - **Trapped**: not a single step is free, or for `Detour.trapped` seconds nothing has brought him a metre on, as behind a
   hedge at the foot of a bank that he slid down. He jumps and pushes every way in turn, keeps to one as long as it gets
   him on, and lies down after a whole round, for flat he may slide where he cannot get up again, or after two when he

@@ -48,6 +48,7 @@ namespace brain {
 
 namespace {
 
+const int kLeastSquad = 3;                  // two go on without him: with four, a side of twelve in squads of three had none
 const int kNestTask = -700000;              // the numbers of his tasks, none of a squad
 const int kNestWay = 0x00500000;            // and of his ways
 
@@ -180,8 +181,7 @@ bool hasSlot(BotMain* bot, Mind& mind, double time)
         return true;
     SquadCoordinator* const squad = squadOf(bot);
     const int side = bot->getSide(), men = menOf(side), wanted = snipersWanted(tuning().Sniper_perSide, men);
-    const int least = men < 12 ? 3 : 4;
-    if (!squad || squad->getNumberOfSquadMembers() < least)
+    if (!squad || squad->getNumberOfSquadMembers() < kLeastSquad)
         return false;
     int taken = 0;
     const int key = squadKey(bot);
@@ -693,7 +693,7 @@ int kitFor(Bot* bot, int kit)
     SquadCoordinator* const squad = squadOf(bot);
     const int men = squad ? squad->getNumberOfSquadMembers() : 0;
     SquadMember* const member = bot->getSquadMember();
-    const bool may = men >= (menOf(side) < 12 ? 3 : 4) && !ofSquad && member && (!member->isSquadLeader() || ledByPlayer(bot));
+    const bool may = men >= kLeastSquad && !ofSquad && member && (!member->isSquadLeader() || ledByPlayer(bot));
     int chosen = kit;
     if (kit == kSniper && (have >= wanted || !may))
     {
