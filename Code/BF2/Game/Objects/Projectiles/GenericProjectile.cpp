@@ -1199,6 +1199,8 @@ bool GenericProjectile::handleCollision(IObject* other,
     assignObjectWeakBlock(m_targetObjectWeak, other);
     }
 
+    if (grenade_trace::armed())                 // from here on, for one that nobody has thrown
+        grenade_trace::begin(this);
     if (grenade_trace::selected(this))
     {
         grenade_trace::log(this, "collision",

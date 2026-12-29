@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cfloat>       // FLT_EPSILON
 #include <cmath>
+#include <cstdlib>
 #include <sstream>
 #include <string>
 
@@ -197,7 +198,9 @@ bool DefaultPenetrateComp::penetrate(IObject* target, const Vec3& direction,
     // along its way while it flies: a shell on its way down still points up as it was fired, and a grenade tumbles. On a server of EA a client goes on as that server does.
     const Mat4 own = transform;
     Mat4 flight;
-    const bool alongItsWay = kits::serverIsOurs() && penetrate_frame::ofFlight(velocity, speed, own, flight);
+    // [TEMP] BF2_RETAIL_PENETRATE=1: as the original, to have both in one build. RETIRE-WHEN: seen in a match.
+    static const bool s_asOriginal = std::getenv("BF2_RETAIL_PENETRATE") != 0;
+    const bool alongItsWay = !s_asOriginal && kits::serverIsOurs() && penetrate_frame::ofFlight(velocity, speed, own, flight);
     if (alongItsWay)
         transform = flight;
     if (alongItsWay && penetrate_frame::dot(own.m + 8, flight.m + 8) < 0.996f)      // 5 degrees
