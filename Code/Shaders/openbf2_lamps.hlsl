@@ -18,7 +18,7 @@
 #endif
 
 #define BF2_LAMP_HEAD 8
-#define BF2_LAMP_SIDE 64
+#define BF2_LAMP_SIDE 128
 #define BF2_LAMP_CELLS 49152
 
 // A way as a place in a square: the eight faces of an octahedron laid flat.
@@ -48,7 +48,7 @@ float bf2_lampPasses(uint slot, float3 fromLamp, float reach)
 	float2 at = bf2_lampFold(fromLamp / max(away, 0.001)) * BF2_LAMP_SIDE - 0.5;
 	int2 cell = (int2)floor(at);
 	float2 part = at - cell;
-	float soft = reach / (0.05 * away + 0.08), here = away / reach;
+	float soft = reach / (0.03 * away + 0.06), here = away / reach;
 	float4 open = float4(bf2_lampSees(slot, cell), bf2_lampSees(slot, cell + int2(1, 0)), bf2_lampSees(slot, cell + int2(0, 1)), bf2_lampSees(slot, cell + int2(1, 1)));
 	open = saturate((open - here) * soft + 1.0);
 	return lerp(lerp(open.x, open.y, part.x), lerp(open.z, open.w, part.x), part.y);
@@ -91,7 +91,7 @@ float3 bf2_lamps(float3 place, float3 normal, float3 view, float3 paint, float g
 				fall *= fall / (1.0 + far * colour.w);
 			uint slot = asuint(more.y);
 			[branch] if (slot > 0)
-				fall *= bf2_lampPasses(slot - 1, normal * (0.045 * away + 0.04) - to, more.x);
+				fall *= bf2_lampPasses(slot - 1, normal * (0.025 * away + 0.04) - to, more.x);
 			float3 back = paint * facing;
 			if (gloss > 0.0)
 				back += gloss * pow(saturate(dot(normal, normalize(light + view))), max(power, 1.0));

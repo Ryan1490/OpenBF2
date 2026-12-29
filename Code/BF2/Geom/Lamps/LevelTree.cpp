@@ -221,7 +221,7 @@ bool lookAround(const Vec3& place, float reach, float clear, IDirect3DVertexBuff
     struct { float place[4]; float reach, clear; unsigned slot, nodes; } run = { { place.x, place.y, place.z, 0.0f }, reach, clear, slot, kept.nodeCount };
     IDirect3DVertexBuffer9* const buffers[3] = { walls, kept.nodes, kept.faces };
     IDirect3DBaseTexture9* const  none[4] = { 0, 0, 0, 0 };
-    return bf2gfx11::runProgram(device(), *s.walls, buffers, 3u, none, &run, sizeof(run), 4, 8);
+    return bf2gfx11::runProgram(device(), *s.walls, buffers, 3u, none, &run, sizeof(run), 8, 16);
 }
 
 IDirect3DVertexBuffer9* nodes() { return s.number ? s.kept[s.now].nodes : 0; }

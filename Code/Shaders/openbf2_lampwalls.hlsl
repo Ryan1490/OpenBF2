@@ -4,7 +4,7 @@
 
 #include "openbf2_lamptrace.hlsl"
 
-#define SIDE 64
+#define SIDE 128
 
 RWStructuredBuffer<uint> Walls : register(u0);
 

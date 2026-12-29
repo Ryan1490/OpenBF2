@@ -13,6 +13,7 @@
 #include "../../Game/Objects/Visual/LightSource.h"
 #include "../../Game/Objects/Visual/LightSourceTemplate.h"
 #include "../../Platform/Gfx11/CardPrograms.h"
+#include "../../RendDX9/EngineShaderCompiler.h"
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendMisc/IRenderView.h"
 #include "../../RendMisc/LampViews.h"
@@ -50,7 +51,7 @@ const float        kCell[kLevels] = { 4.0f, 16.0f, 64.0f };         // metres
 const unsigned int kCells = kAcross * kHigh * kAcross * kLevels;
 const unsigned int kNames = 1u << 16;                               // numbers of lamps behind the cells
 const unsigned int kSlots = 64;                                     // pictures of the walls about lamps
-const unsigned int kSide = 64;                                      // texels across one of them
+const unsigned int kSide = 128;                                     // texels across one of them
 const unsigned int kNewSlots = 6;                                   // made for one picture at most
 
 enum { OnMapped = 1, OnMovers = 2, Steady = 4 };                    // whom a lamp lights; openbf2_lamps.fxh. Steady: its light comes back from walls
@@ -87,6 +88,7 @@ struct Slot
 struct State
 {
     bool     able = false, failed = false, many = false, bounce = false;
+    bool     there = false;                 // the shaders of the engine: a level of the night has those of the original, which know nothing of the list
     unsigned hash = 0;
     IDirect3DVertexBuffer9* data = 0;
     IDirect3DVertexBuffer9* cells = 0;
@@ -433,7 +435,7 @@ unsigned int shadersKnow()
     return s.hash;
 }
 
-bool draw() { return s.able && s.many && !s.failed && s_settings.enabled && g_LightManager != 0; }
+bool draw() { return s.able && s.many && s.there && !s.failed && s_settings.enabled && g_LightManager != 0; }
 
 int brightest(const Vec3& at, float within, Shine* to, int most)
 {
@@ -465,7 +467,8 @@ void frame(float seconds)
 {
     ++s.picture;
     s.since += seconds;
-    const bool many = draw(), round = s.able && s.bounce && s_settings.bounce > 0.0f && g_LightManager != 0;
+    s.there = s.able && dx9rend::engineshader::isThere("shaders/openbf2_hud");
+    const bool many = draw(), round = s.able && s.there && s.bounce && s_settings.bounce > 0.0f && g_LightManager != 0;
     if ((!many && !round) || !ready())
     {
         none();

@@ -22,6 +22,7 @@
 #include "../Smoke/SmokeRooms.h"
 #include "../Objects/Projectiles/SmokeClouds.h"
 #include "../Functions/ModLog.h"
+#include "../Lamps/TryNight.h"
 #include "../IEventListener.h"
 #include "../IGameLogic.h"
 #include "../Objects/Base/BundleTemplate.h"
@@ -274,7 +275,7 @@ private:
 class Order : public ConsoleObjectBaseImpl
 {
 public:
-    enum What { Replace, Load, Play, Stop, Barrel, Smoke, SmokeLog, SmokeWatch, Cover };
+    enum What { Replace, Load, Play, Stop, Barrel, Smoke, SmokeLog, SmokeWatch, Cover, Night };
     Order(What what, const char* name, int least, int most) : m_what(what)
     {
         m_objectName = "openbf2";
@@ -334,6 +335,8 @@ public:
         }
         else if (m_what == Stop)
             stop();
+        else if (m_what == Night)
+            m_answer = lamps::tryNight(*m_args[0] != "0");
         else if (m_what == Smoke)
             m_answer = smoke(*m_args[0], m_argCount > 1 ? *m_args[1] : std::string("12"));
         else
@@ -510,6 +513,7 @@ void levelGone()
     momentsGone();
     roundsGone();
     world::smoke::roomsGone();
+    lamps::nightGone();
     s = State();
 }
 
@@ -535,6 +539,7 @@ ConsoleObjectList& consoleObjects()
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Stop, "effects.stop", 0, 0)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Smoke, "smoke.play", 1, 2)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::SmokeWatch, "smoke.watch", 1, 1)));
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Night, "lamps.night", 1, 1)));
 #endif
         for (const std::unique_ptr<ConsoleObject>& one : made)
             list.push_back(one.get());

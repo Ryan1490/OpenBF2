@@ -21,7 +21,7 @@ The original draws each mesh once more for each of its three nearest lamps, and 
 - **The same light.** A lamp of the level fades as it did (`PointFalloff`), and lights whom it lit: what has a light map gets the ones that move, `isDynamic`, for the others are in the map already.
 - **Flashes.** A light with `affectingType 1` goes out by itself. Here it burns down in the time that a muzzle or a ball of fire needs (27 ms for 2.5 m, 0.13 s from 20 m on), from white to red, reaches
   further, and fades with the square of the distance.
-- **Walls.** A small picture for each lamp, 64 by 64 ways, says how far it sees in each of them (`openbf2_lampwalls.hlsl`). 64 lamps have one, and it is made anew when the lamp moves or the walls do. The
+- **Walls.** A small picture for each lamp, 128 by 128 ways, says how far it sees in each of them (`openbf2_lampwalls.hlsl`). 64 lamps have one, and it is made anew when the lamp moves or the walls do. The
   first 0.6 m about a lamp of the level do not count: it hangs in its own housing.
 
 ## The walls about the player
@@ -51,6 +51,7 @@ of before give to it, so light goes from wall to wall. A probe behind a wall cou
 | `openbf2.lamps.flash`, `.reach` | 0 to 10, 0.1 to 4 | How strong flashes are, how far they go |
 | `openbf2.lamps.round` | 0 to 4 | How much of the light that comes back is shown |
 | `openbf2.lamps.brighter`, `.least` | 1 to 100, 0 to 1 | By how much it may make a surface brighter |
+| `openbf2.lamps.night` | 0, 1 | To try them by: the level as if it had no sun, on this computer alone. Bots see as they did. 0: as it was |
 | `openbf2.lamps.log` | 0, 1 | A line a second in stderr: lamps, flashes, faces, probes |
 
 ## Not there
