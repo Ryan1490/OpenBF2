@@ -177,6 +177,40 @@ static void endings()
     CHECK(says(judge(go), OutcomeDone, "there"));
 }
 
+// A squad that a player leads: the order lies with him until he has said yes or no.
+static void offers()
+{
+    OfferFacts in;
+    in.lies = true;
+    in.since = 10.0;
+    CHECK(replyOf(in) == ReplyWaits);
+    in.taken = true;
+    CHECK(replyOf(in) == ReplyTaken);
+    in.taken = false;
+    in.since = 50.0;
+    CHECK(replyOf(in) == ReplyNone);
+    in.taken = true;                                        // late, but a yes
+    CHECK(replyOf(in) == ReplyTaken);
+    in.taken = false;
+    in.longest = 0.0;                                       // that of a player at the post waits for good
+    in.since = 5000.0;
+    CHECK(replyOf(in) == ReplyWaits);
+    in.lies = false;                                        // who says no takes it off his map
+    CHECK(replyOf(in) == ReplyDeclined);
+    in.taken = true;                                        // and with a yes it becomes his own, and is gone from there as well
+    CHECK(replyOf(in) == ReplyTaken);
+    // After a no he is left alone for longer than after what he has done.
+    CHECK(offerRest(ReplyTaken) < offerRest(ReplyDeclined) && offerRest(ReplyDeclined) < offerRest(ReplyNone));
+
+    // What a player asks for and is not ready yet comes when it is, if that is soon.
+    CHECK(promises(true, "cooldown", 40.0f, 90.0f) && !promises(true, "cooldown", 91.0f, 90.0f));
+    CHECK(!promises(false, "cooldown", 40.0f, 90.0f) && !promises(true, "destroyed", 40.0f, 90.0f));
+    CHECK(!promises(true, "cooldown", 0.0f, 90.0f) && !promises(true, "cooldown", 40.0f, 0.0f));
+    // What goes up with the same trailer keeps it from him as well: the jammer took it while a leader waited for the drone.
+    CHECK(takesFrom(1, "uav", 1, "uav") && takesFrom(6, "uav", 1, "uav") && takesFrom(2, "", 2, ""));
+    CHECK(!takesFrom(0, "", 1, "uav") && !takesFrom(2, "", 3, "") && !takesFrom(6, "ship", 1, "uav"));
+}
+
 static void strikes()
 {
     StrikeRules rules;
@@ -252,6 +286,10 @@ static void strikes()
     CHECK(strikeWorth(facts, rules) == 0.0f);               // they are somewhere else by now
     facts.age = 0.0f;
     facts.asked = true;
+    CHECK(strikeWorth(facts, rules) > fresh);
+    facts.spared = true;
+    CHECK(strikeWorth(facts, rules) == 0.0f);               // nor where they come in
+    facts.spared = false;
     CHECK(strikeWorth(facts, rules) > fresh);
     facts.friendly = 59.0f;
     CHECK(strikeWorth(facts, rules) == 0.0f);               // never on ours, whoever asks
@@ -351,6 +389,20 @@ static void post()
     assist.assist = AssistDecides;
     assist.quiet = 0.0f;
     CHECK(sayOf(assist) == SayAll);
+    // What is ready stays with the player at the post for a while, and only in the mode that fills in.
+    CHECK(isHis(SayFills, true, 100.0, 120.0, 45.0));
+    CHECK(!isHis(SayFills, true, 100.0, 145.0, 45.0));
+    CHECK(!isHis(SayFills, false, 100.0, 120.0, 45.0));
+    CHECK(!isHis(SayAll, true, 100.0, 101.0, 45.0));
+    CHECK(!isHis(SayFills, true, 100.0, 100.0, 0.0));
+    command::Order looks;
+    CHECK(command::read(std::string("ask jammercontrolobject 10/20/30"), looks) && looks.kind == command::OrderAsk && looks.asset < 0
+          && looks.own == "jammercontrolobject" && looks.hasPlace && command::write(looks) == "ask jammercontrolobject 10.0/20.0/30.0");
+    CHECK(command::read(std::string("ask drone 10/20/30"), looks) && looks.asset == command::AssetDrone && looks.own.empty()
+          && command::write(looks) == "ask drone 10.0/20.0/30.0");
+    CHECK(!command::read(std::string("ask drone"), looks) && !command::read(std::string("ask dr/one 10/20/30"), looks));
+    CHECK(std::string(command::orderName(command::OrderAsk)) == "ask" && std::string(command::orderName(command::OrderHere)) == "here");
+    CHECK(command::read(std::string("here"), looks) && looks.kind == command::OrderHere && command::write(looks) == "here");
     CHECK(!isAway(29.0) && isAway(31.0));
 }
 
@@ -363,7 +415,7 @@ static void orders()
                                        "stance all regroup", "stance 217 hold", "role 217 4", "role 217 free", "role all 0", "advice 12 yes", "advice 12 no",
                                        "first satellite", "keep 217 yes", "keep all no", "asset artillery 1.0/2.0/3.0", "asset scan",
                                       "asset tomahawk 1.0/2.0/3.0", "asset tomahawk 1.0/2.0/3.0 1,0,2", "asset scan 2", "asset drone 1.0/2.0/3.0 0",
-                                      "asset jammer s3", "asset jammer s3 1,0,2", "asset paradrop 1.0/2.0/3.0 s3", "asset paradrop 1.0/2.0/3.0 s3 1,0",
+                                      "asset jammer s3", "asset jammer s3 1,0,2", "asset jammercontrolobject 1.0/2.0/3.0", "asset paradropcontrolobject 1.0/2.0/3.0 s3 1,0", "asset paradrop 1.0/2.0/3.0 s3", "asset paradrop 1.0/2.0/3.0 s3 1,0",
                                       "asset drone 1.0/2.0/3.0 h270 1,-1,12,2", "asset drone 1.0/2.0/3.0 h0", "asset artillery 1.0/2.0/3.0 -1,40,3", "asset paradrop 1.0/2.0/3.0 s3 h90 2",
                                       "asset vehicle 1.0/2.0/3.0 v=ustnk_M1A2", "asset vehicle 1.0/2.0/3.0 v=ch.jep-2 0", "wish ustnk_m1a2", "wish -",
                                       "asset drone 100.0/2.0/-50.0 w100/-50/300/-20 0,1", "asset jammer 1.0/2.0/3.0 w1/3/-40/500/0/0", "asset drone 1.0/2.0/3.0 h90 w1/3/9/9 1,2,-1"};
@@ -376,7 +428,7 @@ static void orders()
     static const char* const bad[] = {"", "bot", "bot 217", "bot 217 take", "bot -4 take 1/2/3", "bot x take 1/2/3", "bot 217 take 1/2", "bot 217 take 1/2/3/4",
                                       "bot 217 take nan/2/3", "bot 217 take 1e9/2/3", "bot 217 fly 1/2/3", "bot 217 take 70000", "stance 217 dance", "role 217 7",
                                       "role 217 -1", "advice x yes", "advice 3 maybe", "first moon", "asset artillery", "asset Bomb! 1/2/3", "asset bomb", "asset bomb 1", "asset bomb 1/2/3 ,", "asset bomb 1/2/3 1,x", "asset bomb 1/2/3 1000", "asset bomb 1/2/3 1,1,1,1,1,1,1", "asset bomb 1/2/3 -2", "asset bomb 1/2/3 h360", "asset bomb h20 1/2/3", "asset bomb 1/2/3 hx", "asset bomb 1/2/3 h20 h30",
-                                     "asset aname_that_is_far_too_long 1/2/3", "keep 1 perhaps", "lines 1 2 3", "asset jammer s0", "asset jammer s12 1", "asset jammer x3", "asset paradrop 1/2/3 s0", "asset paradrop s3 s4", "asset paradrop s3 1/2/3",
+                                     "asset aname_that_is_far_too_long_even_for_a_template 1/2/3", "keep 1 perhaps", "lines 1 2 3", "asset jammer s0", "asset jammer s12 1", "asset jammer x3", "asset paradrop 1/2/3 s0", "asset paradrop s3 s4", "asset paradrop s3 1/2/3",
                                       "asset vehicle v=ustnk_m1a2", "asset vehicle 1/2/3 v=", "asset vehicle 1/2/3 v=a/b", "asset drone 1/2/3 v=ustnk_m1a2", "wish a/b", "wish",
                                       "squad all take 1/2/3", "asset drone 1/2/3 w1/3", "asset drone 1/2/3 w", "asset drone 1/2/3 w1/3/x/4 0", "asset drone 1/2/3 w1/2/3 0,1",
                                       "asset drone 1/2/3 w0/0/1/0/2/0/3/0/4/0/5/0/6/0/7/0/8/0/9/0/10/0/11/0/12/0", "asset drone w1/2/3/4"};
@@ -577,6 +629,7 @@ int main()
     round();
     plans();
     endings();
+    offers();
     strikes();
     rides();
     flights();

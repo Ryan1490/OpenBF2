@@ -14,6 +14,7 @@
 
 #include "../../../AIInterface/BFKnowledge/BFObjectEnvironment.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
+#include "../../../../Core/GameLogs.h"
 #include "../Main/AISettings.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
@@ -175,10 +176,10 @@ void NavmeshSystem::put(const std::string& line)
     if (!m_log)
         m_log = openLog();
     std::FILE* const out = static_cast<std::FILE*>(m_log);
-    if (!out)
+    if (!logHasRoom(out))
         return;
-    std::fprintf(out, "[%8.2f] %s\n", gameTime(), line.c_str());
-    std::fflush(out);
+    std::fprintf(out, "[%8.2f] %s", gameTime(), line.c_str());
+    endLogLine(out);
 }
 
 void NavmeshSystem::stop()
@@ -237,6 +238,21 @@ void NavmeshSystem::climbs(int ladder, bool up, bool good)
     if (!good)
         say("ladder %d at %.1f/%.1f, from %.1f to %.1f: nobody gets onto it %s, left out for a while", ladder, there.foot.x, there.foot.z,
             there.foot.y, there.top.y, up ? "from its foot" : "from its top");
+}
+
+int NavmeshSystem::hang(const std::vector<NavmeshJoin>& ways)
+{
+    if (!m_ready)
+        return 0;
+    const Clock::time_point start = Clock::now();
+    m_hung = ways;
+    layWays();
+    const NavmeshStore& store = m_stores[BodySoldier];
+    int laid = 0;
+    for (std::size_t i = store.joins().size() - ways.size(); i < store.joins().size(); ++i)
+        laid += store.laid(i) > 0;
+    say("%u ropes and lines hang, %d of them are ways now, laid in %.2f ms", static_cast<unsigned int>(ways.size()), laid, secondsSince(start) * 1000.0);
+    return laid;
 }
 
 void NavmeshSystem::leaps(const Vec3& from, const Vec3& down, bool good)
@@ -355,10 +371,10 @@ void NavmeshSystem::levelLoaded()
     if (!m_advanced && !m_goesOn)
         return;
     m_result = NavmeshPrepared();
-    if (!m_saidMaking && m_world->makesMeshes())
+    if (settings.Generate >= 1.0f && !m_goesOn && !m_world->makesMeshes())
     {
-        settings.Generate = settings.Keep = 1.0f;
-        say("a mesh is made for a level that has none, and kept: so the player has chosen in the menu");
+        settings.Generate = settings.Keep = 0.0f;
+        say("setNavmesh Generate 1 is for the tools: a match makes no mesh");
     }
     try
     {
@@ -381,7 +397,7 @@ int NavmeshSystem::threadsFor(int body) const
     return body == BodySoldier ? threads : std::min(threads, 1);        // there are never many of them
 }
 
-// The level's own mesh, AI/Navmesh.bin. Whatever there is about that file, the level has a mesh: the one kept for it, or a new one.
+// The level's own mesh, AIPathFinding/Navmesh.bin. Whatever there is about that file, the level has a mesh: the one kept for it, or a new one.
 bool NavmeshSystem::readOwnMesh(float slope, NavmeshOwn& own, double& size)
 {
     bool good = false;
@@ -397,9 +413,9 @@ bool NavmeshSystem::readOwnMesh(float slope, NavmeshOwn& own, double& size)
     }
     catch (const std::exception&) {}                // too large for the memory there is
     if (!good)
-        say("the level's AI/Navmesh.bin is damaged, or made by another version of the editor: it is left out");
+        say("the level's AIPathFinding/Navmesh.bin is damaged, or made by another version of the editor: it is left out");
     else if (!prepare(slope, own))
-        say("the level's AI/Navmesh.bin was made for another ground than this: it is left out");
+        say("the level's AIPathFinding/Navmesh.bin was made for another ground than this: it is left out");
     else
         return true;
     return false;
@@ -460,7 +476,7 @@ bool NavmeshSystem::makeOwnMesh(std::vector<NavmeshPiece>& pieces, int threads)
     m_result.bytes = static_cast<unsigned int>(file.size());
     note = before + note;
     m_result.note = note;
-    say("the level's own mesh is written, AI/Navmesh.bin: %.1f MB, %u changes by hand in it, made in %.2f s on %d threads",
+    say("the level's own mesh is written, AIPathFinding/Navmesh.bin: %.1f MB, %u changes by hand in it, made in %.2f s on %d threads",
         file.size() / 1048576.0, static_cast<unsigned int>(m_lines.size()), m_result.seconds, threads);
     if (!note.empty())
         say("%s", note.c_str());
@@ -497,7 +513,7 @@ void NavmeshSystem::load()
         m_result.state = NavmeshPrepared::Kept;
     // Whatever the engine does not have that way by itself: only this level's files can have said so.
     if (!m_saidMaking)
-        given.Generate = given.Keep = 0.0f;             // the menu said so
+        given.Generate = given.Keep = 0.0f;
     const std::string said = given.unlike(NavmeshSettings(), true);
     say("settings of its AI files: %s", said.empty() ? "none, all as the engine has them" : said.c_str());
     if (settings.Dump >= 1.0f)
@@ -532,7 +548,7 @@ void NavmeshSystem::load()
         has.read(own.edits, wrong);
         setEdits(has, since);                           // they are in it
         since.clear();
-        say("the level's own mesh, AI/Navmesh.bin: %.1f MB, %u changes by hand in it", size, static_cast<unsigned int>(has.size()));
+        say("the level's own mesh, AIPathFinding/Navmesh.bin: %.1f MB, %u changes by hand in it", size, static_cast<unsigned int>(has.size()));
         const std::string now = given.unlike(settings, false);
         if (!now.empty())
             say("the AI files of the level now ask for another one: %s. It stays what it is until it is made again", now.c_str());
@@ -553,9 +569,9 @@ void NavmeshSystem::load()
         say("%s: %.1f MB, read in %.2f s", file.c_str(), bytes.size() / 1048576.0, secondsSince(start));
     else if (settings.Generate < 1.0f)
     {
-        say("%s has no navigation mesh of its own (AI/Navmesh.bin), and none is made while the game loads (setNavmesh Generate 0): bots go "
+        say("%s has no navigation mesh of its own (AIPathFinding/Navmesh.bin), and none is made while the game loads (setNavmesh Generate 0): bots go "
             "by the shipped one", level.map.c_str());
-        say("to give it one: tools\\navmesh_cartes.cmd, the editor, or the menu of the game");
+        say("to give it one: tools\\navmesh_cartes.cmd, or the editor");
         return;
     }
     else

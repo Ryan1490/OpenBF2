@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] DX11 renderer: pipeline cache. No graphics API here.
 #include "RhiPipelineCache.h"
 #include "RhiReflect.h"
+#include "../../../Core/DepthMode.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -300,6 +301,7 @@ void PipelineCache::archivist(Device& device)
     const auto start = std::chrono::steady_clock::now();
     read();
     std::vector<std::thread> others;
+    // Eight of them made eleven pairs a second where four make twenty-three (RTX 4070 Ti, 29/12/2026): the driver is in its own way.
     const unsigned count = std::min(4u, std::max(1u, std::thread::hardware_concurrency() / 4));
     size_t made = 0;                                    // with `left`, under the lock
     unsigned left = count;
@@ -365,7 +367,7 @@ void PipelineCache::warmUp(Device& device)
         desc.pixel = device.createShader(Stage::Pixel, pair.second->data(), pair.second->size());
         desc.elements = reflectInputs(pair.first->data(), pair.first->size(), names);
         desc.colorFormats[0] = Format::BGRA8;           // as nearly every draw, for a driver that looks at more than the shaders
-        desc.depthFormat = Format::D24S8;
+        desc.depthFormat = bf2depth::reversed() ? Format::ReversedDepth : Format::D24S8;
         const bool made = desc.vertex && desc.pixel && device.createPipeline(desc);
         lock.lock();
         ++(made ? warmed_ : cannot_);

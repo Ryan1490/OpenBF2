@@ -1,0 +1,57 @@
+# Bots: snipers
+
+[CHOSEN, not recovered] All of it. Under `aiSettings.botSystem Advanced`, on the engine's own navigation mesh (navmesh.md).
+
+## Who is one
+
+    aiTemplate.create sniper_soldier_AI
+    ...
+    aiTemplate.addType ITSniper
+
+on the AI template of the soldier. Without the line nothing changes. The original has 27 of these types in a mask of 32 and leaves out a name it does not know, without a word: a mod with the line still runs there. Ours are kept beside that mask (`AITemplate::m_roles`), so there is room for more. A name nobody knows is written to AutoController.log; capitals count.
+
+The type says who may be a sniper, the rifle in his hands whether he is: `weaponTemplate.weaponType Sniper`, or a gun that reaches 130 m and has fewer than 30 rounds in its magazine. A mod with one AI template for all its soldiers puts the line there.
+
+## How many
+
+`aiSettings.setBrain Sniper.perSide 3`: for a side of 32 men, in proportion below that (2 for 16, 1 for 8), 0 for none. It is a number to reach and not to exceed. The original gives a bot this kit only when nothing else calls for one, by a draw. Now the next bot who comes back in a squad of four or more (three where a side has fewer than twelve men) takes it while some are missing, and another kit when there are enough. One of each squad, never the one who leads it.
+
+## Where he lies
+
+Nests.cpp looks for places 60 to 200 m from what the squad is after: windows, roofs and hills from which one sees the flag and the ways to it. Once for each objective, 45 places and two views a frame. Worth most: much of it in sight, high, a roof over his head or something low before him, few directions from which one sees him. He takes one on the side his squad comes from, not where one of his side lies or was killed lately, nor where an enemy is known.
+
+He gets there by stairs, ladders and slopes. A roof nothing leads to he takes with his grappling hook, when he has one (`weaponTemplate.weaponType Grapple`). A throw that misses is not made again from there, by anybody: he tries from another place. With a claymore (`MineAP`) he mines the head of the stairs a few steps from him.
+
+He leaves it after `Sniper.shots` rounds, when they shoot at him there, when nobody has come for `Sniper.stays` seconds, or when his squad goes elsewhere. From a roof under fire he slides down a line, when he has one (`Zipline`).
+
+A leader who is a player: "move there" makes him take the best place within 45 m of it; "follow me" brings him down.
+
+## How he shoots
+
+He does not use the fire plan of the original, which raises the scope and presses the trigger at the same time and adds the deviation of the AI. He takes the rifle, raises the scope, aims at the head when he can count on it from there and else at the chest, ahead of a man who moves and above him by what the round falls, waits until the rifle is steady, and presses. The rifle strays as it does for a player. What is his own comes from the level of difficulty (`handAt` in SniperRules.h):
+
+| Accuracy of the level | First shot, a man who stands 150 m away | One who crosses at 5 m/s, 100 m away | Seconds he aims at 150 m |
+|---|---|---|---|
+| 0.20 | 32 % | 9 % | 4.0 |
+| 0.60 | 45 % | 18 % | 3.0 |
+| 0.80 | 64 % | 35 % | 2.2 |
+| 0.93 | 78 % | 55 % | 1.5 |
+| 1.00 | 93 % | 74 % | 0.9 |
+
+These are the rules alone (Code/Tests/bot_sniper.cpp). At the second shot 60 % of his error is left.
+
+Closer than `Sniper.close` metres he fights as any other, with his pistol; steps under him bring it into his hand.
+
+First those who shoot, another sniper, a machine gunner, who carries a launcher, a medic; one near the flag before one far from it. He calls out whom he finds, as a player does.
+
+Through the scope he makes out a man `Sniper.scopeSees` times as far off, within seven degrees to each side, and hardly anything beside that.
+
+Never through the fog: neither the scope nor field glasses reach beyond the distance at which the fog of the level hides a man from a player (114 m on Strike at Karkand), and nests and targets end there too.
+
+## Settings
+
+`Sniper.perSide`, `Sniper.nearest`, `Sniper.furthest`, `Sniper.shots`, `Sniper.stays`, `Sniper.close`, `Sniper.trap`, `Sniper.rope`, `Sniper.scopeSees`: BrainSettings.h.
+
+## In the logs
+
+BotBrain.log, each with "sniper:" — `takes a nest`, `in his nest`, `has one in his scope`, `shot N at him`, `leaves his nest`. Squad.log: `nests around`. BotFire.log (`BF2_FIRE_LOG`) has every round.

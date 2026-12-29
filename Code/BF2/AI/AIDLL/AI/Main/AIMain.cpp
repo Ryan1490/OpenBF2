@@ -326,6 +326,7 @@ bool AIMain::deactivateBot(int& playerId, int side)
     Bot* const bot = m_botManager->getBotFromId(static_cast<unsigned int>(botId));
     if (m_sai[side])
         m_sai[side]->removeBot(bot);
+        m_pendingBots.remove(bot);              // [CHOSEN, not recovered] he may wait there after a change of side
     playerId = bot->getPlayerId();
     return true;
 }
@@ -337,12 +338,14 @@ bool AIMain::deactivateBot(int playerId)
     IAIPlayer* const player = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)
                                   ->getPlayerFromId(playerId);
     SquadManager::m_instance->destroySquadMember(playerId, player->getSide());
+    SquadManager::m_instance->destroySquadMember(playerId, (player->getSide() == 1) + 1);     // [CHOSEN, not recovered] nor in one of the other side
     const int botId = m_botManager->deactivateBotFromPlayerId(playerId);
     if (botId == -1)
         return false;
     Bot* const bot = m_botManager->getBotFromId(static_cast<unsigned int>(botId));
     if (m_sai[bot->getSide()])
         m_sai[bot->getSide()]->removeBot(bot);
+        m_pendingBots.remove(bot);              // [CHOSEN, not recovered] he may wait there after a change of side
     return true;
 }
 
@@ -496,10 +499,18 @@ void AIMain::switchSides(int side, int playerId)
 
                     // Remove from the opposite side before updating the bot.
                     getSAI((side == 1) + 1)->removeBot(bot);
+                    // [CHOSEN, not recovered] And from his squad there. The game says nothing of it when he is in none of its own, as a dead
+                    // one may be: he would stay in a squad of each side, and the old one would ask him when his player is gone.
+                    if (SquadManager::m_instance)
+                        SquadManager::m_instance->destroySquadMember(playerId, (side == 1) + 1);
 
                     bot->setSide(side);
 
-                    getSAI(side)->addBot(bot);
+                    // [CHOSEN, not recovered] The new side takes him at its next step, like a new bot. The game posts this before it
+                    // stores the team: a squad that he joined now would be one of his old side for the game and one of the new for the
+                    // bots, and no order would ever reach it.
+                    m_pendingBots.remove(bot);
+                    m_pendingBots.push_back(bot);
 
                     // [CHOSEN, not recovered] His body has another record for the new side: he takes it now.
                     if (lives)

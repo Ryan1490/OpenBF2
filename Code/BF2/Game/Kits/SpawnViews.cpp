@@ -14,8 +14,6 @@ const float kDegree = 57.29578f;
 const float kChest = 1.2f;                  // what is looked at, above the ground
 const float kBehind = 7.5f, kUp = 17.0f;    // metres and degrees, from the chest
 const float kSkin = 0.35f;                  // so far from what is met
-// Over a shoulder: head and shoulder fill the left of the picture, and what he aims at is in its middle. Further back it is a view of his back.
-const float kAside = 0.34f, kNear = 0.66f, kOver = 0.05f;
 const int   kWays = 12;
 
 Point along(const Point& from, const Point& way, float far)
@@ -167,16 +165,34 @@ View mounted(const View& his, const Point& up, float roof, const Eye& eye)
     return view;
 }
 
-View shoulder(const Point& head, float high, float yaw, float pitch, const Eye& eye)
+View shoulder(const Point& head, float high, float yaw, float pitch, const Eye& eye, const Shoulder& size)
 {
     // the back of who lies is behind his head: he is seen from a little higher
-    const Point over = { head.x, head.y + kOver + 0.4f * (std::max)(0.0f, (std::min)(1.0f, 1.0f - high)), head.z };
+    const Point over = { head.x, head.y + size.up + 0.4f * (std::max)(0.0f, (std::min)(1.0f, 1.0f - high)), head.z };
     // first to the side, then back: neither goes through a wall
-    const Point side = along(over, mapviews::directionOf(yaw + 90.0f, 0.0f), room(over, mapviews::directionOf(yaw + 90.0f, 0.0f), kAside, eye));
+    const Point side = along(over, mapviews::directionOf(yaw + 90.0f, 0.0f), room(over, mapviews::directionOf(yaw + 90.0f, 0.0f), size.aside, eye));
     const float lean = (std::max)(-55.0f, (std::min)(35.0f, pitch));        // he looks to the sky: the view does not go into the ground
     const Point back = mapviews::directionOf(yaw + 180.0f, -lean);
-    View view = { along(side, back, room(side, back, kNear, eye)), yaw, pitch };
+    View view = { along(side, back, room(side, back, size.back, eye)), yaw, pitch };
     return view;
+}
+
+View fallen(const Point& body, float yaw, const Eye& eye)
+{
+    const float steep = 32.0f, far = 2.9f;
+    const Point low = { body.x, body.y + 0.35f, body.z };
+    View best = { low, yaw, -steep };
+    float most = -1.0f;
+    for (const float turn : { 0.0f, 35.0f, -35.0f, 80.0f, -80.0f })         // where there is room for it
+    {
+        const Point way = mapviews::directionOf(yaw + turn + 180.0f, steep);
+        const float free = room(low, way, far, eye);
+        if (free <= most + 0.4f)
+            continue;
+        most = free;
+        best = View{ along(low, way, free), yaw + turn, -steep };
+    }
+    return best;
 }
 
 View behind(const Point& middle, float radius, float yaw, const Eye& eye)

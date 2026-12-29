@@ -46,7 +46,7 @@ int psmType4AdvanceParticle(void* self,float* particle,int index,float step,unsi
     const float dragCurve=static_cast<float>(t*psmDescriptor4<float>(descriptor,0x114)
         +t*t*psmDescriptor4<float>(descriptor,0x110)+t*t*t*psmDescriptor4<float>(descriptor,0x10C)
         +psmDescriptor4<float>(descriptor,0x118));
-    const float drag=static_cast<float>(static_cast<double>(psmType0Clamp(dragCurve))*psmDescriptor4<float>(descriptor,0x88)*step);
+    const float drag=psmThinAir(self,static_cast<float>(static_cast<double>(psmType0Clamp(dragCurve))*psmDescriptor4<float>(descriptor,0x88)*step));     // [CHOSEN, not recovered] docs/effects.md, fx.scale
     const float gravityCurve=static_cast<float>(t*psmDescriptor4<float>(descriptor,0x104)
         +t*t*psmDescriptor4<float>(descriptor,0x100)+t*t*t*psmDescriptor4<float>(descriptor,0xFC)
         +psmDescriptor4<float>(descriptor,0x108));
@@ -141,6 +141,8 @@ int psmType4AdvanceParticle(void* self,float* particle,int index,float step,unsi
             out[1]=static_cast<float>(static_cast<double>(c[0])*m[1]+static_cast<double>(c[1])*m[5]+static_cast<double>(c[2])*m[9]);
             out[2]=static_cast<float>(static_cast<double>(c[0])*m[2]+static_cast<double>(c[1])*m[6]+static_cast<double>(c[2])*m[10]);
         }
+        const float larger=psmPieceScale(particle);                                           // [CHOSEN, not recovered] docs/effects.md, fx.scale
+        if(larger!=1.0f)for(int k=0;k<12;++k)particle[38+k]*=larger;
         const double vz=static_cast<double>(m[10])*particle[28]+static_cast<double>(m[6])*particle[27]+static_cast<double>(m[2])*particle[26];
         const double vy=static_cast<double>(m[9])*particle[28]+static_cast<double>(m[5])*particle[27]+static_cast<double>(m[1])*particle[26];
         particle[26]=static_cast<float>(static_cast<double>(m[8])*particle[28]+static_cast<double>(m[4])*particle[27]+static_cast<double>(m[0])*particle[26]);
@@ -175,7 +177,7 @@ void psmType4Update(void* self,float dt)
             reinterpret_cast<IParticleSystemManager*>(manager)->removeInstance(instance);
         return;
     }
-    if (psmInstanceA<unsigned char>(self,0x225) || scaled<=0) return;
+    if (psmInstanceA<unsigned char>(self,0x225) || !(scaled>0)) return;     // [CHOSEN, not recovered] EmissionInterval.h: also for a time that is no number
     if (!psmInstanceA<unsigned char>(self,0x129) && psmInstanceA<unsigned char>(self,0x128))
     {
         psmInstanceA<unsigned char>(self,0x129)=psmInstanceA<unsigned char>(self,0x128);

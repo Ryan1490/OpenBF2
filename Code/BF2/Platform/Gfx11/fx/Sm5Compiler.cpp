@@ -6,9 +6,11 @@
 #include "Ps1Translate.h"
 #include "VersionOne.h"
 #include "../../Gfx/Effect/D3DAsm.h"
+#include "../../../Core/DepthMode.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <cctype>
 #include <d3d11shader.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
@@ -24,9 +26,12 @@
 
 namespace bf2gfx11 {
 
-const char* sm5Profile(uint32_t stage) { return stage == bf2fx::VertexShader ? "vs_5_0" : "ps_5_0"; }
+const char* sm5Profile(uint32_t stage) { return stage == ComputeStage ? "cs_5_0" : stage == bf2fx::VertexShader ? "vs_5_0" : "ps_5_0"; }
 
 namespace {
+
+// Part of the name under which mendDepth keeps a shader. Raise it when Sm5Link.cpp finds or mends one differently.
+const char* const kMending = "depth 2 ";
 
 std::string g_cache;
 
@@ -38,6 +43,7 @@ UINT compileFlags(uint32_t stage)
     // [TEMP] BF2_DX_FLAGS=<n>: other flags of D3DCompile, for both, to compare.
     static const char* const asked = std::getenv("BF2_DX_FLAGS");
     if (asked) return static_cast<UINT>(std::atoi(asked));
+    if (stage == ComputeStage) return 0;
     return D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | (stage == bf2fx::VertexShader ? D3DCOMPILE_IEEE_STRICTNESS : 0);
 }
 
@@ -89,6 +95,33 @@ void setShaderCache(const std::string& folder)
 {
     g_cache = folder;
     if (!g_cache.empty()) CreateDirectoryA(g_cache.c_str(), nullptr);
+}
+
+namespace {
+std::mutex g_sharedLock;
+std::string g_sharedName, g_sharedText;
+
+// The effect says what the functions look like, and those lines are in the text of every shader of it. There the name comes after a type, and in a call it does not.
+std::string sharedBefore(const std::string& text)
+{
+    std::lock_guard<std::mutex> lock(g_sharedLock);
+    if (g_sharedText.empty()) return std::string();
+    for (size_t at = text.find(g_sharedName); at != std::string::npos; at = text.find(g_sharedName, at + 1)) {
+        size_t end = at;
+        while (end > 0 && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\n' || text[end - 1] == '\r')) --end;
+        size_t word = end;
+        while (word > 0 && (std::isalnum(static_cast<unsigned char>(text[word - 1])) || text[word - 1] == '_')) --word;
+        if (text.compare(word, 5, "float") != 0) return g_sharedText;
+    }
+    return std::string();
+}
+} // namespace
+
+void setSharedText(const std::string& name, const std::string& text)
+{
+    std::lock_guard<std::mutex> lock(g_sharedLock);
+    g_sharedName = name;
+    g_sharedText = name.empty() ? std::string() : text;
 }
 
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
@@ -179,6 +212,13 @@ const std::string kD3d9Math =
     "float4 bf2_pow(float4 a, float4 b) { return pow(abs(a), b) * ((b == 3 || b == 5) ? (float4)sign(a) : (float4)1); }\n"
     "float4 bf2_pow(float4 a, float b) { return pow(abs(a), b) * ((b == 3 || b == 5) ? (float4)sign(a) : (float4)1); }\n"
     "#define pow(a, b) bf2_pow(a, b)\n"
+    // D3D9 makes nothing of a vector without length, SM5 makes no number of it, and what is lit with that is black: some models of the game have corners
+    // without a tangent. The smallest number that has a finite inverse square root stands in for zero.
+    "float bf2_normalize(float a) { return a * rsqrt(max(a * a, 1e-37f)); }\n"
+    "float2 bf2_normalize(float2 a) { return a * rsqrt(max(dot(a, a), 1e-37f)); }\n"
+    "float3 bf2_normalize(float3 a) { return a * rsqrt(max(dot(a, a), 1e-37f)); }\n"
+    "float4 bf2_normalize(float4 a) { return a * rsqrt(max(dot(a, a), 1e-37f)); }\n"
+    "#define normalize bf2_normalize\n"
     // SM5 would want a Texture1D; D3D9 samples the bound 2D texture with the coordinate in both axes.
     "float4 bf2_tex1D(sampler s, float x) { return tex2D(s, float2(x, x)); }\n"
     "#define tex1D(s, x) bf2_tex1D(s, x)\n";
@@ -219,12 +259,36 @@ bool Sm5Backend::compile(const bf2fx::ShaderJob& job, const std::string& shaderT
         *text = shaderText;
         if (!compileJob(job, shaderText, bytecode, error)) return false;
     }
-    if (job.stage != bf2fx::PixelShader) return true;
+    if (job.stage != bf2fx::PixelShader) {
+        if (bf2depth::reversed() && job.asmText.empty()) mendDepth(job, *text, bytecode);
+        return true;
+    }
     auto source = std::make_shared<PixelSource>();
     source->job = job;
     if (job.asmText.empty()) source->text = text;
     pixels_[bytecode] = source;
     return true;
+}
+
+void Sm5Backend::mendDepth(const bf2fx::ShaderJob& job, std::string& text, bf2fx::Bytes& bytecode)
+{
+    // What comes of it is kept beside the compiled shaders, for to look into one takes longer than to read it, and it would be done for all of them at
+    // every loading of a level.
+    std::string kept = g_cache.empty() ? std::string() : cacheName(kMending + text + job.wrapper, job.entry, job.stage, compileFlags(job.stage));
+    if (!kept.empty()) kept.insert(kept.size() - 5, "-depth");
+    if (!kept.empty() && readCached(kept, bytecode)) return;
+    const DepthUse use = depthUse(bytecode);
+    if (use.kind != DepthUse::Straight) {
+        bf2fx::ShaderJob mended = job;
+        bf2fx::Bytes code;
+        std::string why;
+        if (!bf2gfx11::mendDepth(text, mended, use, why) || !compileJob(mended, text, code, why)) {
+            std::fprintf(stderr, "bf2dx11: %s: what it makes of the depth is not that of Direct3D 9: %s\n", job.function.c_str(), why.c_str());
+            return;
+        }
+        bytecode = std::move(code);
+    }
+    if (!kept.empty()) writeCached(kept, bytecode);
 }
 
 std::shared_ptr<const PixelSource> Sm5Backend::source(const bf2fx::Bytes& pixel) const
@@ -250,7 +314,7 @@ bool Sm5Backend::compileJob(const bf2fx::ShaderJob& job, const std::string& shad
     // It is drawn as linked. source() finds it again by its code, and only a pixel shader of version 1 has its constants limited then: the same function compiled
     // for a later version too is not the same code, for this one is strict.
     const bool pixel = job.stage == bf2fx::PixelShader;
-    return compileSm5(kD3d9Math + shaderText + job.wrapper, job.entry, job.stage, bytecode, error, pixel, pixel && job.profile.compare(0, 5, "ps_1_") == 0);
+    return compileSm5(kD3d9Math + sharedBefore(shaderText) + shaderText + job.wrapper, job.entry, job.stage, bytecode, error, pixel, pixel && job.profile.compare(0, 5, "ps_1_") == 0);
 }
 
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
@@ -279,13 +343,13 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
     std::string wrapper;
     if (!linkWrapper(*source.parsed, job, varyings, wrapper, error)) return false;
     std::string entry = "bf2_link";
-    if (!post.none()) {
+    if (!post.none() || post.turnDepth) {
         std::string returns, member;
         if (!colorOutput(*source.parsed, job, returns, member)) {
             error = "link: no colour output in " + job.function;
             return false;
         }
-        wrapper += postWrapper(post, varyings, "bf2_link", returns, member);
+        wrapper += postWrapper(post, varyings, "bf2_link", returns, member, depthOutput(*source.parsed, job));
         entry = "bf2_post";
     }
     const auto compileText = [&](const std::string& text) {
@@ -294,7 +358,7 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
             if (compileSm5(kD3d9Math + limitConstants(text, *source.parsed), entry, job.stage, linked, error)) return true;
             std::fprintf(stderr, "bf2dx11: %s: its constants are not held between -1 and 1: %s\n", job.function.c_str(), error.c_str());
         }
-        return compileSm5(kD3d9Math + text, entry, job.stage, linked, error);
+        return compileSm5(kD3d9Math + sharedBefore(text) + text, entry, job.stage, linked, error);
     };
     if (!depth.empty()) {
         std::string text, jobWrapper = job.wrapper;

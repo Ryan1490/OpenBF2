@@ -10,7 +10,6 @@ recovered]` Client only; the page needs Windows. The original options page and `
 | Reads and writes the values, follows the profile and the levels | `Game/GraphicsSettingsEngine.*` |
 | The page: RmlUi's side, and the engine's side with the keyboard and the mouse | `Menu/Modern/ModernMenuUi.*`, `ModernMenuBridge.*` |
 | The sound and the controls of the profile, the capture of a key | `Menu/Modern/ModernMenuPlayer.*` |
-| The navigation meshes of the bots, on the page "Game" ([navmesh.md](navmesh.md)) | `Menu/Modern/ModernMenuBots.*` |
 | Its look and its texts, copied to `ModernMenu` beside `BF2.exe` | `Menu/Modern/pages` |
 | The moment of a frame when it is drawn, and the picture behind it | `RendMisc/OverlayFrame.h`, `RendDX9/SoftBackground.*` |
 
@@ -83,12 +82,21 @@ borderless or chooses again on the page.
 
 `OPENBF2_GRAPHICS_SETTINGS=0` switches all of this off: engine and mod values alone count.
 
+## Pictures a second
+
+`screen.frameLimit`, tab *Display*: in a match the game draws no more than that, 30 to 240 a second or as many as the screen shows (`screen`); `0`, as delivered, leaves it to `game.lockFps` of the mod. What is
+shorter counts of the two. It is told at the beginning of a picture, before the keys are read, so nothing that the player does waits for it (`modern::pace`). The time that is left is not spent with going round:
+a timer of Windows waits until 1.5 ms before the end (`modern::rest`), also for `game.lockFps`. Measured in DirectX 12 on Dalian Plant with 64 bots: 130 a second without, 60 and 120 with these limits.
+
 ## Renderer and shaders
 
 `screen.renderer` is `d3d9` or `dx12`, from the next start on. The engine asks for it before there is a window, as it does for the screen mode
 (`graphics::rendererAtStart`), so it is one choice for all profiles: a profile whose file has an older one does not bring it back. What draws
 is `openbf2.renderer.inUse`: `d3d9`, `dx11` or `dx12`. A choice that differs from the one at the start waits. One that was there at the start
 and still does not draw has fallen back, and the page names what draws instead of promising that another start will help (`rendererState`).
+
+The option stands in the tab *Graphics*. While a choice waits there is a button below it, *Start the game again*: the game closes and comes back at the menu with the same mod and the same profile
+(`BF2Engine::activateMod`, what the menu of the game does for another mod). The new process does not get the renderer that this one was started with.
 
 Contact shadow and sun rays read the depth of the picture and need the new renderer: with Direct3D 9 their rows are grey and say so.
 

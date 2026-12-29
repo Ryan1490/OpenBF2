@@ -23,6 +23,9 @@ void readAtlas(const std::string& text, std::map<std::string, AtlasPart>& parts)
 // That part of the bytes of a DDS (DXT1, DXT3, DXT5 or 32 bits), as a TGA. Empty when it cannot be had.
 std::string cutOut(const std::string& dds, const AtlasPart& part);
 
+// Four by four dots of a packed picture, line by line, each blue, green, red and alpha. `kind`: the 1, 3 or 5 of DXT.
+void unpackBlock(const unsigned char* block, int kind, unsigned char (&out)[64]);
+
 } // namespace modernmenu
 
 #endif // MENU_MODERN_ATLAS_H

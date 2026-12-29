@@ -46,6 +46,15 @@ void  setPace(float value);
 float look();                               // of the mouse, 1: that of the game
 void  setLook(float value);
 
+// While he flies, docs/controls.md, "The free camera". Another flight begins as he has set it in the options.
+void  roll(int notches);                    // the wheel: a quarter faster or slower for each
+float flown();                              // pace() and what he has rolled
+void  closer(bool held, int notches);       // the button to aim: a narrower picture, and the wheel says how narrow
+float zoomed();                             // 1: as wide as ever
+void  glide(bool on);                       // the camera starts and stops softly
+bool  glides();
+void  begins();
+
 } // namespace viewfield
 } // namespace hfe
 } // namespace dice

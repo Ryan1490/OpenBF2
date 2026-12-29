@@ -40,7 +40,7 @@ int psmType2AdvanceParticle(void* self,float* particle,int /*index*/,float step,
     const float wy=static_cast<float>(static_cast<Real>(windSpeed)*direction.y*affection);
     const float wz=windZ*affection;
     const float gravityStep=step*psmDescriptor2<float>(descriptor,0x78);
-    const float drag=step*psmDescriptor2<float>(descriptor,0x7C);
+    const float drag=psmThinAir(self,step*psmDescriptor2<float>(descriptor,0x7C));     // [CHOSEN, not recovered] docs/effects.md, fx.scale
     const Real t=static_cast<Real>(particle[30]);
     const float curve=static_cast<float>(t*t*psmDescriptor2<float>(descriptor,0x130)
         +t*psmDescriptor2<float>(descriptor,0x134)+t*t*t*psmDescriptor2<float>(descriptor,0x12C)
@@ -111,6 +111,7 @@ void psmType2Update(void* self,float dt)
         return;
     }
     if(psmInstanceB<unsigned char>(self,0x155)||dt<=0)return;
+    if(!(elapsed>=0))return;     // [CHOSEN, not recovered] EmissionInterval.h: also for a time that is no number, or before now
     if(!psmInstanceB<unsigned char>(self,0x157)&&psmInstanceB<unsigned char>(self,0x156))
         psmInstanceB<unsigned char>(self,0x157)=psmInstanceB<unsigned char>(self,0x156);
     psmInstanceB<unsigned int>(self,0x13C)=0;psmInstanceB<unsigned int>(self,0x138)=0;

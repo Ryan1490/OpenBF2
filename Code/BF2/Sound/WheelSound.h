@@ -8,6 +8,9 @@ namespace dice {
 namespace hfe {
 
 class ISound;
+#if !DEDICATED
+namespace vehicleaudio { struct WheelState; }
+#endif
 class ObjectSoundNodeFixed;
 namespace world { class SpringTemplate; class Spring; }
 
@@ -18,6 +21,10 @@ public:
     ~WheelSound();
 
     void update(float);
+#if !DEDICATED
+    // [CHOSEN, not recovered] #21. Read before Spring consumes the current contact.
+    vehicleaudio::WheelState wheelState() const;
+#endif
     static void initTemplates(world::SpringTemplate* springTemplate, unsigned int);
 
 private:

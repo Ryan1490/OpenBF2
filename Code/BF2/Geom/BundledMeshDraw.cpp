@@ -12,6 +12,7 @@
 #include "BundledMeshTemplate.h"
 #include "StaticMesh.h"
 #include "XpLightManager.h"
+#include "../RendDX9/Feel.h"                     // [CHOSEN, not recovered] docs/stun.md
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../Core/System.h"
 // Match XpLightManager's engine-interface import: retail HfeAbi already supplies
@@ -186,6 +187,7 @@ void BundledMesh::draw(void*,void*,void*)
     if(!m_template->m_loaded)return;
     if(!m_partTransforms)return;
     if(m_parameters.transparency.value<1.0e-5f)return;
+    if(m_fov!=-1.0f && dx9rend::rendererInSecondView())return;  // [CHOSEN, not recovered] docs/screens.md: what the player has in his hands is there for him alone
     const unsigned int frame=frameOrdinal();
     if(frame-m_heightFrame>=2)
     { m_heightFrame=frame;updateHeightOverTerrain(); }
@@ -201,7 +203,8 @@ void BundledMesh::draw(void*,void*,void*)
     const unsigned int formerLod=m_lodIndex;
     updateLodSelection();
     // [CHOSEN, not recovered] docs/steady-image.md: a mesh that was on screen just now fades.
-    if(m_lodIndex!=formerLod && frame-m_drawFrame<=2u && !(m_parameters.transparency.value<1.0f))
+    // Not after a second view of this very picture (docs/screens.md): that had a detail of its own.
+    if(m_lodIndex!=formerLod && frame-m_drawFrame<=2u && frame!=m_drawFrame && !(m_parameters.transparency.value<1.0f))
         dx9rend::steady::detailChanged(this,static_cast<int>(m_geomIndex),static_cast<int>(formerLod),static_cast<int>(m_lodIndex));
     const int leaving=dx9rend::steady::detailQueueing(this,static_cast<int>(m_geomIndex),static_cast<int>(m_lodIndex));
     if(m_template->m_maxPartCount>1 && m_partTransforms[1]==&bundledMeshZeroMatrix())
@@ -442,6 +445,8 @@ void BundledMesh::draw(void*,void*,void*)
         m_parameters.geomBones.b=m_lodRecord->partCount;
         std::memcpy(&m_parameters.viewProjection.value,
                     &slot<const Mat4&>(projectionView,0x84),sizeof(Mat4));
+        if(firstPerson)
+            dx9rend::feels::throwWeapon(reinterpret_cast<float*>(&m_parameters.viewProjection.value));   // [CHOSEN, not recovered] docs/stun.md
         if(state->m_animated)
         {
             const unsigned int count=m_template->m_dword10C+1;

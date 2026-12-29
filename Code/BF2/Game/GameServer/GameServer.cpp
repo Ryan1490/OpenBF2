@@ -8,8 +8,10 @@
 #include "../../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
 #include "GameServer.h"
+#include "../Feel/FeelEngine.h"                  // [CHOSEN, not recovered] docs/stun.md
 #include "../../Core/FrameClock.h"
 #include "../Functions/FunctionEngine.h" // [CHOSEN, not recovered] docs/mod-functions.md
+#include "../Functions/ModFolder.h"
 #include "../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 #include "VoipServerConnection.h"
 #include "ClientInfo.h"                    // handleDataBlock parses a block-id-1 payload into one
@@ -22,6 +24,7 @@
 #include "../Career/CareerEngine.h"      // [CHOSEN, not recovered] docs/career.md
 #include "../Kits/KitEngine.h"           // [CHOSEN, not recovered] docs/kits.md
 #include "../Combat/CombatEngine.h"      // [CHOSEN, not recovered] docs/combat.md
+#include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
 #include "../Orders/PlanEngine.h"      // [CHOSEN, not recovered] docs/battle-plan.md
 #include "../Records/RecordEngine.h"   // [CHOSEN, not recovered] docs/records.md
 #include "../Squads/SquadEngine.h"       // [CHOSEN, not recovered] docs/squads.md
@@ -103,6 +106,7 @@
 #include "../GameEvents/DestroyObjectEvent.h"  // handleNetworkEvent arm 17's broadcast
 #include "../Common/StringManager.h"           // StringReceivedEvent - handleNetworkEvent arm 11
 #include "../Weather/WeatherEngine.h"          // [CHOSEN, not recovered] docs/weather.md
+#include "../Objects/Projectiles/SmokeClouds.h" // [CHOSEN, not recovered] docs/smoke-volume.md
 #include "../Common/DataBlockManager.h"        // DataBlockReadyEvent - handleDataBlock's node
 #include "../Command/Flights.h"
 #include "../Command/CommandServer.h"          // [CHOSEN, not recovered] docs/bot-commander.md
@@ -287,14 +291,7 @@ bool GameServer::init()
     // openbf2.* command in it (e.g. addModDll of a dice_py-hooking shim such as bf2hub) takes effect
     // before the Python host comes up. Absent file is not an error. Loaded with relative paths off
     // and full access, mirroring ServerSettings::load. B2BF/OpenBF2#39.
-    {
-        const std::string openBf2Con =
-            settings->stringGet(std::string("GSModDirectory"), std::string("mods/bf2")) + "/openbf2.con";
-        const bool useRelative = io::mainConsole->getUseRelativePaths();
-        io::mainConsole->setUseRelativePaths(false);
-        functions::readMod(openBf2Con);         // it also says which functions of OpenBF2 the mod has: docs/mod-functions.md
-        io::mainConsole->setUseRelativePaths(useRelative);
-    }
+    functions::readMod();                       // it also says which functions of OpenBF2 the mod has: docs/mod-functions.md
 
     if (!python::pythonHost()->initialize(false))
         Debug(DEBUGTYPE_6, "Game/GameServer/GameServer.cpp", 669)
@@ -367,7 +364,12 @@ world::IPlayer* GameServer::createPlayerWithValidName(const std::string& name, i
     std::string::size_type keep = kMaxPlayerNameLength;
     if (name.size() < kMaxPlayerNameLength)
         keep = name.size();
-    const std::string base(name, 0, keep);
+    std::string base(name, 0, keep);
+    // [CHOSEN, not recovered] Retail fix "A name from elsewhere is no command" (docs/retail-fixes.md):
+    // the scripts of a server put names into commands. A quote stays, there are honest names with one.
+    for (std::string::size_type i = 0; i < base.size(); ++i)
+        if (static_cast<unsigned char>(base[i]) < 0x20 || base[i] == 0x7f)
+            base[i] = ' ';
 
     world::IPlayer* player = world::playerManager->createPlayer(world::CID_Player, base, id);
     if (!player)
@@ -1113,6 +1115,8 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
     }
     else if (blockEventId == kits::kLookBlock)                  // [CHOSEN, not recovered] docs/kits.md
         kits::lookReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
+    else if (blockEventId == cameras::kAskBlock)                // [CHOSEN, not recovered] docs/screens.md
+        cameras::askReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
     else if (blockEventId == squads::kWishBlock)                // [CHOSEN, not recovered] docs/squads.md
         squads::wishReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
     else if (blockEventId == command::kOrderBlock)              // [CHOSEN, not recovered] docs/bot-commander.md
@@ -2738,6 +2742,8 @@ void GameServer::updateUpkeep(int steps, float dt)
         updateWeather(steps * dt);
     if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/squads.md
         squads::step();
+    if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/smoke-volume.md
+        world::smoke::step();
     if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/combat.md
         combat::step();
     if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/battle-plan.md
@@ -3006,6 +3012,7 @@ bool GameServer::simulateFrame(float dt)
 
 void GameServer::simulateRules(float dt)
 {
+    feel::serverTick(dt);                                       // [CHOSEN, not recovered] docs/stun.md, docs/suppression.md
     { frameclock::Scope clock(frameclock::Logic);               // [CHOSEN] measurement, off by default
     gameLogic->update(dt);                                      // +0x20
     }
@@ -4456,6 +4463,7 @@ void GameServer::destroyPlayer(world::IPlayer* player)
         return;
     kits::playerLeft(player->getId());                                       // [CHOSEN, not recovered] docs/kits.md
     records::playerLeft(player->getId());                                    // [CHOSEN, not recovered] docs/records.md
+    cameras::playerLeft(player->getId());                                    // [CHOSEN, not recovered] docs/screens.md
     combat::playerLeft(player->getId());                                     // [CHOSEN, not recovered] docs/combat.md
     squads::playerLeft(player->getId());                                     // [CHOSEN, not recovered] docs/squads.md
 

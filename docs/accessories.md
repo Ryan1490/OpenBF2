@@ -44,7 +44,7 @@ WeaponTemplate.variant old_scar acog+silencer old_scar_acog_s
 | `.eyePoint <x/y/z>` | where his eye is while he aims, in the space of the accessory's mesh: right, up and ahead in metres. The same for every weapon |
 | `.eye <x/y/z/angle>` | instead of that, for one weapon alone: how the weapon moves in the view when he aims: right, up and ahead in metres, and round his eye, nose down, in degrees. The poses of the weapon are those of its own sights |
 | `.dot <picture> <x/y/z> <glass> <degrees> [r/g/b]` | what shines in the glass of a sight: see below |
-| `.laser <x/y/z> [r/g/b] [metres]`, `.lamp <x/y/z> [r/g/b] [metres] [degrees]` | what comes out of it: see "Lasers and lamps" |
+| `.laser <x/y/z> [r/g/b] [metres] [infrared]`, `.lamp <x/y/z> [r/g/b] [metres] [degrees] [infrared]` | what comes out of it: see "Lasers and lamps". With `infrared` at the end only who has goggles sees it ([visions](visions.md)) |
 | `.view night [gain] [r/g/b]`, `.view <script> <script>` | how the world looks through it: see "A sight for the night" |
 | `.weapon <item>` | this weapon comes with it, in the place of the kit that its own files give it: a grenade launcher under the barrel, whose tube is a `.part` |
 | `.texture <file> <file>` | the mesh of the weapon has the second one wherever it has the first: see "Other colours" |
@@ -143,6 +143,17 @@ left out: a laser is red and goes 200 m, a lamp goes 40 m with 36 degrees. A wea
   well, unless something else is on that; the options page has it as "Laser and lamp of the weapon". The server keeps it with the kit and tells the
   others with what is in that (`KitContentsEvent`).
 
+## Any other effect
+
+```
+AccessoryTemplate.effect e_my_strobe 0/0.03/0.1 on
+WeaponTemplate.effect usrif_m4 e_my_smoke 0/0.05/0.62 hot
+```
+
+An `EffectBundle` of the mod that hangs on the weapon: a strobe light, a chemical light, smoke, a spark. After it stands where, and when: `on` with lasers and lamps, by the same key, which is what counts
+without a word; `always` while the weapon is in somebody's hands; `fire` with each shot; `hot` as long as its barrel is ([Effects](effects.md), "Of a weapon"). Four on a weapon. Everybody sees it who has
+OpenBF2; an effect that others alone shall see has `ObjectTemplate.showInFirstPerson 0` on its parts. It needs `openbf2.effects.lines 1`.
+
 ## A sight for the night
 
 ```
@@ -170,8 +181,13 @@ The mesh is the same one, with other files in the places of some textures: no co
 that of a file on the mesh, with as much of its folder as one likes; the second one without a folder is looked for among the textures of that mesh. One that is
 not there is told in the renderer's log, and the weapon stays as it is.
 
+The page of the spawn and the arsenal show the weapon in its slot with the colours that are on it. A mod has one picture of a weapon, so that one is drawn
+(`Menu/Modern/ModernMenuWeaponArt`, tested by `Code/Tests/weapon_art.cpp`): the first level of the mesh that he sees himself, from its right side, with those
+textures. Its files are read and it is drawn beside the game, once for each weapon with what is on it (`ModernMenuPainting`); until then the picture of the mod is there.
+
 Without one the weapon looks as it always did. That can be a camouflage as well: with `texturemanager.customTextureSuffix Forest` in a level, the game loads
-`usrif_scarh_c_forest.dds` wherever there is one. These files are the same ones: a mod that has them for its levels can offer them all.
+`usrif_scarh_c_forest.dds` wherever there is one. These files are the same ones: a mod that has them for its levels can offer them all. With a colour that he has chosen,
+the parts of the weapon for which it has no file are as they were made, and not in the camouflage of the level: a silencer without a file for the night is black, not green.
 
 ## The mesh of an accessory
 
@@ -192,7 +208,9 @@ Textures without a path are looked for in `textures/` beside the `.con` that mak
 `usrif_scarh` with `acog` and `silencer` is `usrif_scarh__acog__silencer`: the weapon's `.con` and what it includes from its own folder, without
 the lines about its mesh, which is there already. A template of these files that an accessory changes gets a name of its own
 (`S_usrif_scarh__silencer_Fire1P`), so that a silencer does not change the sounds of the weapon without one; what no accessory changes stays that
-of the weapon. Files that are included with arguments (`include ../../common/deviation.con "assaultrifle" "iron"`) are read by the console where
+of the weapon. The game asks a weapon for each of its sounds by name when it fires, loads or is taken out (`S_<weapon>_<which>`, `SimpleObjectTemplate::createSoundFromTemplate`), and
+no weapon that is made has one of its own name: it gets the sound that hangs on its template, and where there is none there that of the weapon with its mesh (`kits::soundOf`).
+`BF2_SOUND_LOG=1` writes each sound that was asked for and has no file to `SoundMissing.log`. Files that are included with arguments (`include ../../common/deviation.con "assaultrifle" "iron"`) are read by the console where
 they stand; a factor on a value that only they know is applied when the weapon is made.
 
 Every accessory is put on every weapon that takes it once while the level loads (16 ms for 5 accessories on 49 weapons): the engine reads meshes and

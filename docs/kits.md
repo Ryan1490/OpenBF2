@@ -98,6 +98,12 @@ in `OpenBF2Kits.txt` of his profile, by the name of the kit, and under `<kit>#un
   the flag then. A full one is left out. A server tells a client neither which vehicle it is nor how high, so the nearest one that brings soldiers in stands for
   it; one that is too far away to be sent at all is *Vehicle*.
 
+### Quiet while he chooses
+
+He is dead, and his camera is left where he fell: the battle there goes on. While the page asks where he comes in it is heard from afar, dulled and at 15 % (`sound.wait` of the
+options, `openbf2.audio.waitVolume 0` to `100`; 0 is silence), and comes back in half a second as he is in. The radio, the menus and the music stay as loud as they were, and whoever looks
+through a mate hears what is there.
+
 ### Never in without a click
 
 Retail asks for the next place as soon as a player has come in: the HUD tells the server the place again with every spawn, and the server puts him back
@@ -116,7 +122,13 @@ counts for the next one.
   How fast it flies: [Keys and mouse](controls.md).
 - **The cross in the corner** closes the page and does nothing else (`spawning::dismiss`): who lives goes on, who lies there or is dead sees that, without
   giving up or coming in, and Enter brings the page back; who waits for his spawn comes in all the same. Before his first life there is no cross.
-- **The map** has his side on it, on foot and in vehicles, looked at five times a second, and tells about each of them that is pressed.
+- **The map** has his side on it, on foot and in vehicles, looked at five times a second, and tells about each of them that is pressed. A press on a flag
+  chooses it, on the whole screen too: there the place he comes in at and the way in stand below the vehicles, so he need not go back to the page.
+- **Where he comes in** has a ring on the map: the ground of the place that he has chosen, as far as its points lie from its middle and 6 m more
+  (`SpawnPlace::wide`), and never drawn smaller than 24 dp to each side. It lies over the flag, which is seldom in the middle of it, and goes along with a leader.
+  A vehicle has a mark of its own, which shines instead. A place that is chosen in the list brings the map close to it, so that 600 m of the ground are seen
+  (`spawn.zoomMetres` of `contents.con`, 0: not at all), and along with a vehicle until the map is pulled; the same one pressed again shows all of the map. A press on the
+  map itself moves nothing, for the next one is meant for what lies there. `page_picture` complains about a chosen place without its ring.
 - **One weapon, two sights.** Many mods have a weapon once more with another sight, as something to unlock. When its name is that of the first and of an
   accessory that the mod has (`chsht_hawk`, `chsht_hawk_coyote`), the page shows one weapon and a choice of sights.
 
@@ -195,3 +207,7 @@ up from the ground becomes the kit of the mod again.
 `Game/Kits/KitLists` decides and knows only names (`bf2_kit_lists_check`). `KitContents` exchanges the contents of a kit object, `KitContentsEvent`
 tells the clients, and `KitEngine` ties both to the server, the players and the files. `SpawnViews` works out where to look from
 (`bf2_spawn_views_check`), `SpawnCamera` uses it, and `ModernMenuSpawning` tells the page what there is (`bf2_menu_atlas_check` for its pictures).
+
+A thing that is put into a kit gets the number that the kit has in the game's cache of objects (`ObjectCache`), as everything has that the game itself makes with a kit, and gives it back
+before it is destroyed. An effect without that number is thrown away once it has lasted as long as it lasts when it plays: a weapon that somebody had taken in place of that of his class had
+no fire at its muzzle after two seconds, was not heard from far away, and he lay down and got up without a sound.

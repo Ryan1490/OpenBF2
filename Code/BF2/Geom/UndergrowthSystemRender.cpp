@@ -13,7 +13,9 @@
 #include "../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
 #endif
 #include "UndergrowthSystem.h"
+#include "GrassScatter.h"
 #include "../RendDX9/RendDX9Math.h"   // the RendDX9 Frustum::operator= copy
+#include "../Core/DepthMode.h"
 
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/PluginAbi.h"
@@ -1089,6 +1091,7 @@ void UndergrowthSystem::buildPatch(UndergrowthCell* cell, bool unusedFlag)
 #endif
             const float latticeF = static_cast<float>(lattice);              // [ebp-64h], unsigned
 
+            const bool scattered = grass::scatters() && !undergrowthLess(type.variation, 0.0f);     // [CHOSEN, not recovered] GrassScatter.h
             for (; patch->buildRow < lattice; ++patch->buildRow, patch->buildColumn = 0)
             {
                 const float rowFraction = static_cast<float>(UndergrowthScalar(patch->buildRow) / latticeF);      // [ebp-40h]
@@ -1100,7 +1103,14 @@ void UndergrowthSystem::buildPatch(UndergrowthCell* cell, bool unusedFlag)
 
                     float x;                                                                   // [ebp-1Ch]
                     float z;                                                                   // [ebp-14h]
-                    if (undergrowthLess(type.variation, 0.0f))                               // test ah,5 / jp
+                    grass::Place place = {};
+                    if (scattered)
+                    {
+                        place = grass::placeOf(index, patch->buildMaterial * 16u + patch->buildType, patch->buildRow, patch->buildColumn, lattice);
+                        x = place.x * m_cellSize + originX;
+                        z = place.z * m_cellSize + originZ;
+                    }
+                    else if (undergrowthLess(type.variation, 0.0f))                          // test ah,5 / jp
                     {
                         x = static_cast<float>(UndergrowthScalar(random & 0xFFu) * uniformStep + originX);
                         z = static_cast<float>(UndergrowthScalar((random >> 8) & 0xFFu) * uniformStep + originZ);
@@ -1125,7 +1135,8 @@ void UndergrowthSystem::buildPatch(UndergrowthCell* cell, bool unusedFlag)
                     int texelRow;                                                              // [ebp-60h]
                     float fracX;                                                               // [ebp-20h]
                     float fracZ;                                                               // [ebp-4]
-                    worldToDensityCell(x, z, &texelColumn, &texelRow, &fracX, &fracZ);
+                    worldToDensityCell(scattered ? x + place.edgeX / m_invHeightmapScale.x : x, scattered ? z + place.edgeZ / m_invHeightmapScale.z : z,
+                                       &texelColumn, &texelRow, &fracX, &fracZ);
                     int texel = 0;
                     if (texelColumn >= 0 && texelColumn < m_densityWidth && texelRow >= 0
                         && texelRow < m_densityHeight)
@@ -1151,9 +1162,10 @@ void UndergrowthSystem::buildPatch(UndergrowthCell* cell, bool unusedFlag)
                         continue;
 
                     const float groundHeight = cluster->getHeightInWorldCoords(x, z);          // +0x6C (host)
-                    const float size = static_cast<float>((UndergrowthScalar(type.randomSizeScale.y) - type.randomSizeScale.x)
+                    const float authored = static_cast<float>((UndergrowthScalar(type.randomSizeScale.y) - type.randomSizeScale.x)
                         * UndergrowthScalar((random >> 16) & 0x3Fu) * kSizeRandomUnit
                         + type.randomSizeScale.x);                                                  // [ebp-38h]
+                    const float size = scattered ? authored * place.size : authored;
 
                     // the rotation copied (Mat4 copy constructor, 0x10030DD0), then
                     // re-based on the terrain normal. Every product is the shipped operand order.
@@ -1624,7 +1636,9 @@ void UndergrowthSystem::render(float time)
             std::string(m_simpleShaderEnable ? "ZOnly_Simple" : "ZOnly"));
         dx9rend::effectBegin(m_effect);
         dx9rend::effectBeginPass(m_effect, 0);
-        if (dx9rend::deviceCapsIsNvidia())
+        // [CHOSEN, not recovered] Core/DepthMode.h: a reversed depth buffer goes without a stencil. The passes below ask for this depth and no other,
+        // which the stencil only answers faster.
+        if (dx9rend::deviceCapsIsNvidia() && !bf2depth::reversed())
         {
             dx9rend::stateManagerSetRenderState(D3DRS_STENCILENABLE, TRUE);
             dx9rend::stateManagerSetRenderState(D3DRS_STENCILFUNC, D3DCMP_GREATEREQUAL);
@@ -1795,7 +1809,7 @@ void UndergrowthSystem::render(float time)
             {
                 if (item.zPrepassed)
                 {
-                    dx9rend::stateManagerSetRenderState(D3DRS_STENCILENABLE, TRUE);
+                    dx9rend::stateManagerSetRenderState(D3DRS_STENCILENABLE, bf2depth::reversed() ? FALSE : TRUE);
                     dx9rend::stateManagerSetRenderState(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
                     dx9rend::stateManagerSetRenderState(D3DRS_STENCILREF, 10);
                     dx9rend::stateManagerSetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);

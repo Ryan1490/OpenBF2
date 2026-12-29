@@ -47,9 +47,11 @@
 #include "../Geom/WeatherManager.h"          // the typed storm calls (update, render, reset)
 #include "../Geom/Rain/RainManager.h"         // the typed rain calls (update, render, reset)
 #include "../Geom/Weather/WeatherFx.h"        // [CHOSEN, not recovered] docs/weather.md
+#include "../Geom/ParticleSystem/CardParticles.h" // [CHOSEN, not recovered] docs/effects.md
 #include "SceneDepth.h"                       // [CHOSEN, not recovered] docs/contact-shadows.md, docs/sun-rays.md
 #include "Ra/ShaderPreparation.h"             // [CHOSEN, not recovered] docs/loading.md
 #include "../Geom/SunShadows.h"               // [CHOSEN, not recovered] docs/sun-shadows.md
+#include "../Geom/Lamps/Lamps.h"              // [CHOSEN, not recovered] docs/lamps.md
 #include "../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../Geom/Terrain.h"
 #include "../Geom/SkyDome.h"                 // the draw pass's RenderPathListener call
@@ -104,6 +106,7 @@
 #include "../AI/AIDLL/AI/Main/BF2AI.h"    // ai::IAI - the "AI" singleton's isInitialized
 #include "SteadyImage.h"                  // [CHOSEN, not recovered] docs/steady-image.md
 #include "DeepPicture.h"                  // [CHOSEN, not recovered] the same, "Fine colours"
+#include "../RendMisc/SecondView.h"       // [CHOSEN, not recovered] docs/cameras.md
 
 #include <cstdlib>
 #include <algorithm>
@@ -112,6 +115,10 @@
 #include <new>
 #include <math.h>
 #include <stddef.h>
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+#include <cstdio>
+#include <windows.h>
+#endif
 
 namespace dice {
 namespace hfe {
@@ -129,6 +136,21 @@ void debugTextWriterQueueText(IBase* writer, int x, int y, const std::string& te
 class MemeTexture;
 void* memeTextureEngineTexture(const MemeTexture* texture);
 }
+
+// [CHOSEN, not recovered] SecondView.cpp.
+namespace dx9rend { namespace secondview {
+void drawDue();
+void drawScreens();
+}
+namespace visions {                                     // Vision.cpp
+void ask();
+void drawHeat();
+void drawVision();
+}
+namespace feels {                                       // Feel.cpp
+void ask();
+void drawFeel();
+} }
 
 // PluginEntry.cpp - four more cached host singletons the frame loop drives (defined there with the
 // other nineteen; only the boot set is in PluginEntry.h).
@@ -544,6 +566,7 @@ private:
     void roadQueuePass();                     // sub_1002A560 - terrain-gated road queue flush
     void roadScenePass();                     // sub_10028330 - renderScene's road queue flush
     bool xpLightBlendTick();                  // sub_1002B8E0 - renderFrame's xpack light step
+    friend bool rendererDrawSecond(const SecondView& wanted, IDirect3DSurface9* target, IDirect3DSurface9* depth, float* clip);      // [CHOSEN, not recovered]
 
 public:
     // The data members are public inside this translation unit: the hand-built listener thunks
@@ -1051,6 +1074,10 @@ inline EngineTexture*& pathTarget(Renderer* renderer, unsigned int retailOffset)
     return renderer->m_pathTargets[(retailOffset - 0x778u) / 4u];
 }
 
+// [CHOSEN, not recovered] docs/screens.md: the light on the ground in the picture of a camera. As every texture that is made empty it goes
+// before the device is reset by its owner's hand: the manager of the textures lets go only of those that it has read from a file.
+dx9rend::EngineTexture* s_secondScratch = 0;
+
 void releaseRendererPathResources(Renderer* renderer)
 {
     IDirect3DSurface9*& backBuffer = renderer->m_backBuffer;      // +0x76C
@@ -1061,6 +1088,7 @@ void releaseRendererPathResources(Renderer* renderer)
     depth = 0;
 
     renderer->releaseHemiScratchTexture();
+    dx9rend::textureReleaseRef(s_secondScratch);                  // [CHOSEN, not recovered]
     for (unsigned int offset = 0x778; offset <= 0x7C8; offset += 4)
         dx9rend::textureReleaseRef(pathTarget(renderer, offset));
     dx9rend::textureReleaseRef(pathTarget(renderer, 0x7CC));
@@ -2465,13 +2493,41 @@ bool Renderer::renderFrame(double time, float deltaTime)
     // host System vslot +0x28: frame begin - storeAndTurnOffFPUExceptions (typed, RW-266).
     hostCalls::systemFrameBegin();
 
+    if (time != 0.0)                                         // [CHOSEN, not recovered] docs/screens.md, before anything of this frame is asked for
+        secondview::drawDue();
+    visions::ask();                                          // [CHOSEN, not recovered] docs/visions.md
+    feels::ask();                                            // [CHOSEN, not recovered] docs/stun.md
+
     // The view setup: near planes, the second view's far, its matrix from the first view, the
     // camera into the (withheld) constant block, the frame timer.
     viewSetNearPlane(getRenderView(),    m_f590);
     viewSetNearPlane(getRenderViewDup(), m_f590);
     viewSetNearPlane(getRenderView2(),   m_near);
     viewSetFarPlane(getRenderView2(),    m_far - m_near);
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#19. One shared matrix
+    // for the local skinned arms and bundled item. The body and world
+    // continue to use the main view. Keep the native path for older hosts.
+    using WeaponView=bool (*)(const float*,float*);
+    static const auto weaponView=reinterpret_cast<WeaponView>(
+        GetProcAddress(GetModuleHandleW(nullptr),"BF2_WeaponViewV1"));
+    const float* original=viewGetMatrixPtr(getRenderViewDup());
+    float shifted[16];
+    const bool adjusted=weaponView && weaponView(original,shifted);
+    viewSetViewMatrix(getRenderView2(),adjusted?shifted:original);
+    static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+    if (adjusted && scripted) {
+        static unsigned n=0;
+        if ((n++%60)==0) {
+            const float* actual=viewGetMatrixPtr(getRenderView2());
+            std::fprintf(stderr,"BF2_VIEW_DRAW n=%u applied=%d\n",n,
+                int(std::memcmp(actual,shifted,sizeof shifted)==0 &&
+                    std::memcmp(actual,original,sizeof shifted)!=0));
+        }
+    }
+#else
     viewSetViewMatrix(getRenderView2(),  viewGetMatrixPtr(getRenderViewDup()));
+#endif
     if (g_raShaderConstants)
     {
         // sub_10037EE0: view matrix into block+28, camera position into block+96 (WorldSpaceCamPos)
@@ -2613,6 +2669,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         {
             geom::g_LightManager->update(time);
         }
+        geom::lamps::frame(deltaTime);                       // [CHOSEN, not recovered] docs/lamps.md
         const geom::weatherfx::Frame weather(time);          // [CHOSEN, not recovered] the colours, until this picture is drawn
         if (sw(1695) && geom::g_ParticleSystemManager)
         {
@@ -2870,7 +2927,16 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
             scenedepth::drawPasses();                        // [CHOSEN, not recovered]
+            secondview::drawScreens();                       // [CHOSEN, not recovered]
+            visions::drawHeat();                             // [CHOSEN, not recovered]
             measure::step(measure::StepEffects);
+            // [CHOSEN, not recovered] docs/effects.md. Whether the sun is seen is asked before the clods fly: one of them would put out the glare for a moment.
+            typedef void (__thiscall* FlareFn)(void*, int);
+            const bool sunAsked = sw(1714) && sw(1715) && geom::g_SkyDome && sw(1695) && geom::cardparticles::solids();
+            if (sunAsked)
+                reinterpret_cast<FlareFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(geom::g_SkyDome, 1);
+            if (sw(1695))
+                geom::cardparticles::draw(geom::cardparticles::Solid);
 
             if (sw(1693) && isCameraUnderWater())
             {
@@ -2893,6 +2959,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (sw(1695) && geom::g_ParticleSystemManager)
             {
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, true);
+                geom::cardparticles::draw(geom::cardparticles::Bright);     // [CHOSEN, not recovered]
             }
             renderQueueFlush(0x28, -1);                      // RSMTWater
             if (sw(1693))
@@ -2917,7 +2984,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (m_rainManager && sw(1695))
                 geom::asRainManager(m_rainManager)->render();                            // +0x1C
             geom::weatherfx::drawFall();                   // [CHOSEN, not recovered]
-            if (sw(1714) && sw(1715) && geom::g_SkyDome)
+            if (sw(1714) && sw(1715) && geom::g_SkyDome && !sunAsked)
             {
                 typedef void (__thiscall* SkyFn)(void*, int);
                 reinterpret_cast<SkyFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(
@@ -3002,6 +3069,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     geom::g_SkyDome, 2);
             }
 
+            visions::drawVision();                                                     // [CHOSEN, not recovered] docs/visions.md
+            feels::drawFeel();                                                         // [CHOSEN, not recovered] docs/stun.md
             if (sw(1713) && m_hudManager)
                 hostCalls::hudPaint(m_hudManager);                                     // +0x1C
 
@@ -5711,6 +5780,141 @@ bool Renderer::renderScene(double time, const RenderFlags* flags, void* drawObje
 
     *static_cast<unsigned int*>(g_renderEntryPool) = 0;                           // dword_1023DE08
     return true;
+}
+
+// [CHOSEN, not recovered] docs/screens.md. The world once more, small, as a camera of the map sees it: the order of renderFrame, without what belongs to
+// the player's own view, namely his weapon, the HUD, the grass, the shadows that are drawn anew for each view and the passes over the finished picture. It comes before the frame
+// has asked for its own objects, since each view leaves its lists and distances behind. The clocks of the water and of the leaves stand still for it.
+static bool s_second = false;
+bool rendererInSecondView() { return s_second; }
+
+bool rendererDrawSecond(const SecondView& wanted, IDirect3DSurface9* target, IDirect3DSurface9* depth, float* clip)
+{
+    Renderer* const    renderer = static_cast<Renderer*>(static_cast<void*>(g_Renderer));
+    RendDX9Base* const base = static_cast<RendDX9Base*>(g_rendererBase);
+    if (!renderer->m_objectDrawer || !g_raShaderConstants || !geom::g_LightManager || !geom::g_Terrain || !geom::g_HemiMapManager || base->inScene || base->tempBackBuffer)
+        return false;
+    static IRenderView* const view = static_cast<IRenderView*>(static_cast<void*>(classManager->createInstance(Rend::CID_RenderView, Rend::IID_IRenderView, 0)));
+    if (!view)
+        return false;
+    IRenderView* const first = renderer->getRenderView();
+    IRenderView* const second = renderer->getRenderViewDup();
+    const double       frameTime = renderer->m_frameTime;
+    renderer->m_frameTime = 0.0;
+    const float        fade = steady::settings().detailFade;            // what is far away here may be near to the player: neither view fades for the other
+    steady::settings().detailFade = 0.0f;
+    view->setViewport(0.0f, 0.0f, static_cast<float>(wanted.width), static_cast<float>(wanted.height));
+    view->setProjectionMode(0u);
+    view->setNearPlane(0.1f);
+    view->setFarPlane(wanted.reach);
+    view->setFov(wanted.field);
+    view->setAspect(static_cast<float>(wanted.width) / static_cast<float>(wanted.height));
+    view->setViewMatrix(wanted.place);
+    std::memcpy(clip, view->getViewProjectionMatrixPtr()->m, 16 * sizeof(float));
+
+    s_second = true;
+    raConstantsSetViewMatrix(wanted.place);
+    publishBaseHemiMap();
+    renderer->setRenderView(view);
+    renderer->setRenderViewDup(view);
+    geom::g_LightManager->update(0.0);                          // the lights that this view sees: those of the picture before may be gone, with an explosion
+    if (renderer->sw(1693))
+    {
+        objectDrawerSetRenderView(renderer->m_objectDrawer, view);
+        objectDrawer(renderer->m_objectDrawer)->updateVisible(0.0f);
+        objectDrawer(renderer->m_objectDrawer)->draw(0.0f);
+    }
+
+    // The light on the ground is drawn first and read back by its place on the screen, and with samples it is copied from the back buffer: both are of this view for now.
+    EngineTexture*& s_scratch = s_secondScratch;
+    static int      s_wide = 0, s_high = 0;
+    if (!s_scratch || s_wide != wanted.width || s_high != wanted.height)
+    {
+        textureReleaseRef(s_scratch);
+        const int savedClass = textureManagerSwapDefaultMipClass(1), savedManaged = textureManagerSwapManaged(0), savedRecreate = textureManagerSwapRecreateMode(1);
+        s_scratch = static_cast<EngineTexture*>(textureManagerCreateEmpty(static_cast<unsigned int>(wanted.width), static_cast<unsigned int>(wanted.height), D3DFMT_A8R8G8B8, 1u, D3DUSAGE_RENDERTARGET, 0));
+        textureManagerSwapManaged(savedManaged);
+        textureManagerSwapRecreateMode(savedRecreate);
+        textureManagerSwapDefaultMipClass(savedClass);
+        s_wide = wanted.width;
+        s_high = wanted.height;
+    }
+    EngineTexture* const     scratch = renderer->getHemiScratchTexture();
+    IDirect3DSurface9* const back = renderer->m_backBuffer;
+    renderer->setHemiScratchTexture(s_scratch);
+    renderer->m_backBuffer = target;
+    if (s_scratch)                                              // white: this view has no shadows of things that move
+    {
+        selectRenderTarget(base, 0, s_scratch, 0, 0x7FFFFFFFu);
+        stateManagerClear(D3DCLEAR_TARGET, 0x00FFFFFFu, 0.0f, 0);
+        raShaderConstantsSetAccumulationMap(s_scratch);
+    }
+    base->tempBackBuffer = target;
+    rendererPostSelectBackBuffer();
+    stateManagerSetDepthStencilSurface(depth);
+    IDirect3DDevice9* const device = base->device;
+    const bool              begun = SUCCEEDED(device->BeginScene());
+    if (begun)
+    {
+        base->inScene = 1;
+        flushRenderTargetsSeam();
+        device->Clear(0, 0, 7, 0, 1.0f, 0);
+        postProductionUpdateFog(underwaterDepth());
+        if (renderer->sw(1693))
+            objectDrawer(renderer->m_objectDrawer)->slot_0x18(0.0f);
+        renderQueueFlush(0x30, 1);                              // RSMTZOnly
+        geom::Terrain* const terrain = static_cast<geom::Terrain*>(geom::g_Terrain);
+        terrain->readLightFrom(s_scratch);
+        if (renderer->sw(1701))
+            terrain->renderWorldPassBegin();
+        if (renderer->sw(1693))
+        {
+            if (wanted.trees && renderer->sw(1703) && g_OverGrowth)
+                static_cast<geom::OverGrowth*>(g_OverGrowth)->render(view, 0.0f);
+            renderQueuesFlushWorldPass();
+        }
+        if (renderer->sw(1701))
+            terrain->renderWorldPassEnd();
+        if (renderer->sw(1700))
+            renderer->roadQueuePass();
+        if (renderer->sw(1714) && geom::g_SkyDome)
+        {
+            RenderPathListener* const sky = static_cast<geom::SkyDome*>(geom::g_SkyDome);
+            sky->onRenderPathNotification(0);
+        }
+        renderQueueFlush(0x3C, 1);                              // RSMTFogPass
+        if (renderer->sw(1696) && geom::g_DecalManager)
+        {
+            RenderPathListener* const decals = static_cast<geom::DecalManager*>(static_cast<geom::IDecalManager*>(geom::g_DecalManager));
+            decals->onRenderPathNotification(0);
+        }
+        renderQueueFlush(0x28, -1);                             // RSMTWater
+        renderQueueFlush(0x08, -1);                             // and what one sees through, as renderFrame has it above water
+        renderQueueFlush(0x48, -1);
+        renderQueueFlush(0x18, -1);
+        renderQueueFlush(0x58, -1);
+        renderQueueFlush(0x2C, 1);
+        if (wanted.effects && renderer->sw(1695) && geom::g_ParticleSystemManager)
+            geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, false);
+        renderQueueFlush(0x40, 1);                              // RSMTFogTransparentPass
+        device->EndScene();
+        base->inScene = 0;
+    }
+    base->tempBackBuffer = 0;
+    renderer->m_backBuffer = back;
+    renderer->setHemiScratchTexture(scratch);
+    raShaderConstantsSetAccumulationMap(scratch);
+    static_cast<geom::Terrain*>(geom::g_Terrain)->readLightFrom(scratch);
+    rendererPostSelectBackBuffer();
+    stateManagerSetDepthStencilSurface(renderer->m_depthStencil);
+    renderer->setRenderView(first);
+    renderer->setRenderViewDup(second);
+    renderer->m_frameTime = frameTime;
+    s_second = false;
+    steady::settings().detailFade = fade;
+    if (g_renderEntryPool)
+        *static_cast<unsigned int*>(g_renderEntryPool) = 0;
+    return begun;
 }
 
 // PE 0x1002F770, slot +0x30: close the frame renderScene opened - the two debug overlays, the

@@ -40,6 +40,7 @@ public:
     virtual void positionGlyphInt(Rect* output, const GlyphMetrics*,
                                   int* x, int* y);
     static TypeDescriptor* getClassType();         // 838C90, descriptor factory838D40
+    void setFontForHud(FontHandle font) { m_font = font; }          // [CHOSEN, not recovered] docs/hud-extended.md
 
 protected:
     FontHandle m_font;                            // +04, integer handle

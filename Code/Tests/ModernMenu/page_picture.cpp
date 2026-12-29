@@ -4,7 +4,7 @@
 // as soon as the mouse is there), "move=x:y", "wheel=-3", "down", "right", "waits", "twenty". "film=12" writes the next twelve
 // frames, one every 25 ms, beside the picture: how one page gives way to the next. "words" says which words of the page
 // cannot be read whole, then puts the mouse on everything that answers to it, one after the other, and says it again;
-// "press=Bots" is a click on the thing that says so.
+// "press=Bots" is a click on the thing that says so. "crowd=64": with "alive", so many of his side on the map, and as many vehicles.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -69,7 +69,7 @@ const Contents& contents()
     text << file.rdbuf();
     std::vector<std::string> complaints;
     s_contents.take(text.str(), bookOfMod().lines(), complaints);
-    mapinfo::callThem(s_contents.list("vehicles.named"), s_contents.list("level.armyScripts"), s_contents.list("level.rangeScripts"));
+    mapinfo::callThem(s_contents.list("vehicles.named"));
     for (const std::string& complaint : complaints)
         std::printf("page: %s\n", complaint.c_str());
     return s_contents;
@@ -389,7 +389,7 @@ public:
     std::string commandKey(const std::string& deed) override
     {
         static const std::map<std::string, std::string> meant = { { "attack", "A" }, { "defend", "D" }, { "go", "G" }, { "destroy", "X" }, { "regroup", "R" }, { "hold", "H" }, { "all", "S" }, { "eyes", "E" },
-            { "live", "L" }, { "plan", "P" }, { "artillery", "F" }, { "drone", "U" }, { "scan", "N" }, { "crate", "C" }, { "vehicle", "J" } };
+            { "live", "L" }, { "plan", "P" }, { "artillery", "F" }, { "drone", "U" }, { "scan", "N" }, { "crate", "C" }, { "vehicle", "J" }, { "jam", "B" } };
         const auto one = meant.find(deed);
         return one == meant.end() ? std::string() : one->second;
     }
@@ -420,6 +420,23 @@ public:
     void leave() override { last = "leave"; }
     void quit() override { last = "quit"; }
     void originalMenu() override { last = "original"; }
+    void startMod(const std::string& path) override { last = "mod " + path; }
+    std::vector<modernmenu::ModChoice> mods() override
+    {
+        const auto one = [](const char* folder, const char* name, const char* about, const char* version, bool now) {
+            modernmenu::ModChoice mod;
+            mod.path = std::string("mods/") + folder;
+            mod.folder = folder;
+            mod.name = name;
+            mod.about = about;
+            mod.version = version;
+            mod.now = now;
+            return mod;
+        };
+        return { one("Aix_Extended", "Allied Intent Extended", "Designed from the ground up to be 100% single player and coop compatible. With a huge amount of original content, maps, vehicles and weapons, it is "
+                     "the premiere single player mod for this game. Enjoy its intensity with your friends or by yourself! And one more line, for there are mods that tell a long story of themselves.", "3.0", true),
+                 one("bf2", "Battlefield 2", "The game as it came.", "BF2 1.5", false), one("fh2", "Forgotten Hope 2", "", "4.6.320", false), one("MVMOD", "MV MOD", "", "1.0", false) };
+    }
     std::vector<modernmenu::MapChoice> maps() override
     {
         std::vector<modernmenu::MapChoice> rows;
@@ -620,61 +637,8 @@ public:
     bool squadPage() override { return true; }
     bool arsenalPage() override { return true; }
     bool commandPage() override { return true; }
-    int planStep = -2;                          // -2: no plan is on
-    static dice::hfe::plan::Plan planShown(const char* name)
-    {
-        namespace plan = dice::hfe::plan;
-        const auto part = [](plan::Tool tool, int squad, std::vector<plan::Point> path) {
-            plan::Part one;
-            one.tool = tool;
-            one.squad = squad;
-            one.path = std::move(path);
-            return one;
-        };
-        const auto at = [](float x, float z) { plan::Point one; one.x = x; one.z = z; return one; };
-        plan::Plan all;
-        all.name = name;
-        plan::Step one;
-        one.parts = { part(plan::Artillery, 0, { at(150.0f, -140.0f) }), part(plan::Arrow, 1, { at(-120.0f, -60.0f), at(0.0f, -90.0f), at(150.0f, -140.0f) }),
-                      part(plan::Position, 2, { at(-120.0f, 160.0f) }) };
-        all.steps.push_back(one);
-        one = plan::Step();
-        one.when = plan::OnTaken;
-        one.flag = 1;
-        one.parts = { part(plan::Arrow, 3, { at(-260.0f, 30.0f), at(-60.0f, 60.0f), at(120.0f, 40.0f) }), part(plan::Watch, 4, { at(200.0f, 80.0f) }) };
-        all.steps.push_back(one);
-        one = plan::Step();
-        one.when = plan::OnDelay;
-        one.seconds = 60;
-        one.parts = { part(plan::Meet, 0, { at(40.0f, 120.0f) }), part(plan::Crate, 0, { at(30.0f, 100.0f) }) };
-        all.steps.push_back(one);
-        return all;
-    }
-    PlanNow planNow() override
-    {
-        PlanNow now;
-        now.served = true;
-        now.number = 1;
-        if (planStep > -2)
-        {
-            now.plan = planShown("Pincer on the Reactors");
-            now.whole = commandLeads;
-            now.step = planStep;
-        }
-        return now;
-    }
-    std::vector<PlanFile> planFiles() override
-    {
-        std::vector<PlanFile> files(2);
-        files[0].name = "Pincer on the Reactors";
-        files[0].text = dice::hfe::plan::write(planShown("Pincer on the Reactors"));
-        files[1].name = "Hold the Main Entrance";
-        files[1].text = dice::hfe::plan::write(planShown("Hold the Main Entrance"));
-        files[1].ofMod = true;
-        return files;
-    }
     bool commandLeads = true, commandLost = false;
-    bool commandPlain = false;                          // a mod that has neither the plan nor the cameras
+    bool commandPlain = false;                          // a mod that has no cameras
     int  commandFar = -1;                   // the level of CommandScreen::Near, -1: he may go where he likes
     bool commandOwn = false;                // the mod has written assets of its own
     bool commandLands = false;                          // men out of the sky: one is open, and he can have another
@@ -704,6 +668,7 @@ public:
             if ((one.there = lives && one.player != modernmenu::CardStand::kSelf))
                 walk(one.thing ? static_cast<int>(one.thing) - 1000 : one.player >= 1000 ? one.player - 1000 : one.player / 10 - 1, one.x, one.z, one.turn);
     }
+    int crowded = 0;
     static std::vector<modernmenu::CardPerson> crowd(int friends, int rides, int foes, const std::string& icon)
     {
         std::vector<modernmenu::CardPerson> all;
@@ -731,7 +696,50 @@ public:
         }
         return all;
     }
+    std::vector<modernmenu::FeedLine> feed() override
+    {
+        const auto line = [this](const char* who, int one, const char* whom, int other, const char* icon, const char* word, bool radio) {
+            modernmenu::FeedLine now;
+            const std::string file = std::string("Menu/HUD/Texture/Ingame/Weapons/Icons/Hud/Selection/") + icon + ".tga";
+            std::string data;
+            now.who = who, now.whom = whom, now.icon = *icon && readFile(file, data) ? "game:" + file : "", now.word = word;
+            now.whoTone = one, now.whomTone = other, now.radio = radio;
+            return now;
+        };
+        return { line("R. Edgren", 2, "M. Le", 1, "USRIF_M4", "", false), line("J. Persson", 4, "C. Tou", 2, "USLMG_M249SAW", "", false),
+                 line("", 1, "", 0, "", "J. Hartling: Enemy armour spotted", true), line("Player 1", 3, "M. Fritze", 2, "", "Knife", false) };
+    }
+    int mixed = -1;                         // everybody stands still, and with every step others are there in their place, on foot or in something
+    std::vector<modernmenu::CardPerson> mixture(const modernmenu::MapCard* card) const
+    {
+        std::vector<modernmenu::CardPerson> all;
+        std::vector<std::string> icons;
+        for (std::size_t i = 0; card && i < card->vehicles.size(); ++i)
+            if (std::find(icons.begin(), icons.end(), card->vehicles[i].icon) == icons.end())
+                icons.push_back(card->vehicles[i].icon);
+        for (int i = 0; i < 60; ++i)
+        {
+            const int part = (i * 7 + mixed * (3 + i % 4)) % 9;
+            if (part == 8)
+                continue;                       // nobody
+            const bool ride = part >= 3 && part < 6 && !icons.empty(), foe = part >= 6;
+            modernmenu::CardPerson one(-420.0 + 95.0 * (i % 10), -330.0 + 130.0 * (i / 10), "", part == 7 && !icons.empty() ? modernmenu::CardPerson::EnemyRide
+                                       : foe ? modernmenu::CardPerson::Enemy : ride ? modernmenu::CardPerson::Ride : part == 0 ? modernmenu::CardPerson::Own : modernmenu::CardPerson::Ally);
+            one.key = std::to_string(i) + (ride ? "v" : foe ? "m" : "p") + std::to_string(part) + "/" + std::to_string(mixed / 3);
+            one.id = part == 6 ? std::string() : one.key;
+            one.turns = part != 6;
+            one.turn = 30.0 * i;
+            one.name = "Somebody " + std::to_string(i);
+            one.squad = i % 9 + 1;
+            one.leader = part == 1 && i % 3 == 0;
+            one.icon = ride || part == 7 ? icons[(i + mixed) % icons.size()] : std::string();
+            all.push_back(one);
+        }
+        return all;
+    }
     bool commandShip(bool on) override { return on && commandShips; }
+    bool squadMany = false;                             // his side has what a mod can add for its commander
+    bool squadLonely = false;                           // he leads a squad in which there is nobody else
     bool commandJams = false, commandDark = false;      // there is a drone that jams, and one is up; the enemy jams his map
     modernmenu::CommandScreen commandScreen() override
     {
@@ -951,8 +959,15 @@ public:
             jammer.follow = 1.5;
             jammer.lasts = 30.0;
             jammer.wait = 60.0;
-            jammer.dials = { dial("effect", { "map", "lock", "both", "cover", "decoys" }, { 1.0, 1.0, 1.6, 1.2, 1.3 }, 2), dial("targets", { "all", "foot", "ground", "air" }, { 1.0, 0.8, 0.8, 0.8 }, 0),
-                             dial("radius", { "60", "100", "150" }, { 0.7, 1.0, 1.6 }, 1), dial("duration", { "20", "30", "45" }, { 0.8, 1.0, 1.5 }, 1) };
+            jammer.dials = { dial("effect", { "blind", "shield", "decoys", "both" }, { 1.0, 1.0, 1.3, 1.6 }, 0), dial("radius", {}, {}, 0), dial("duration", {}, {}, 0),
+                             dial("path", { "still", "once", "back" }, { 1.0, 1.3, 1.3 }, 0), dial("targets", { "all", "foot", "ground", "air" }, { 1.0, 0.8, 0.8, 0.8 }, 0) };
+            const auto reaches = [&jammer](int at, double least, double most, double step, double own) {
+                modernmenu::CommandDial& one = jammer.dials[at];
+                one.least = least, one.most = most, one.step = step, one.own = own;
+                one.start = one.placeOf(own);
+            };
+            reaches(1, 40.0, 250.0, 10.0, 100.0);
+            reaches(2, 10.0, 60.0, 5.0, 30.0);
             now.assets[1].left = 24;
             now.assets[1].running = 0;
             now.assets[1].why = "busy";
@@ -1027,6 +1042,26 @@ public:
         if (commandLeads)
         {
             now.asks.push_back(ask);
+        if (commandJams)                        // what the game itself has no request for
+        {
+            modernmenu::CommandAsk jam = ask, scan = ask;
+            jam.key = "3 jammercontrolobject";
+            jam.what = "jammercontrolobject";
+            jam.type = 7;
+            jam.name = "jam";
+            jam.title = "command.asset.jammer";
+            jam.who = "3 Charlie";
+            jam.place = "Main Entrance";
+            jam.x = -120.0;
+            scan.key = "4 scan";
+            scan.what = scan.name = "scan";
+            scan.type = 4;
+            scan.who = "4 Delta";
+            scan.place.clear();
+            scan.placed = false;
+            now.asks.push_back(jam);
+            now.asks.push_back(scan);
+        }
             now.advice.push_back(advice);
         }
         for (int i = 0; i < 14; ++i)
@@ -1034,9 +1069,31 @@ public:
             now.people.push_back({ -260.0 + 37.0 * i, 30.0 + 60.0 * ((i * 7) % 5 - 2), "", modernmenu::CardPerson::Ally });
             now.people.back().id = "p" + std::to_string(i);
             now.people.back().squad = i % 5;
+            now.people.back().turns = true;
+            now.people.back().turn = 40.0 * i;
+            std::string data;                   // of the classes that the spawn has, below
+            static const char* const kClasses[] = { "Specops", "Sniper", "Heavy_Assault", "Light_Assault", "Engineer", "Medic", "ATAA" };
+            const std::string icon = std::string("Menu/HUD/Texture/Ingame/Kits/Icons/kit_") + kClasses[i % 7] + ".tga";
+            now.people.back().role = readFile(icon, data) ? "game:" + icon : icon;
         }
         for (int i = 0; i < 5; ++i)
-            now.people.push_back({ 150.0 + 23.0 * i, -100.0 + 31.0 * ((i * 3) % 4), "", modernmenu::CardPerson::Enemy });
+        {
+            modernmenu::CardPerson ride(-420.0 + 120.0 * i, 210.0 - 40.0 * (i % 3), std::string(), i < 4 ? modernmenu::CardPerson::Ride : modernmenu::CardPerson::Empty);
+            ride.id = "v" + std::to_string(i);
+            ride.icon = i % 2 ? "images/order_vehicle.png" : "images/order_ship.png";
+            ride.role = i % 2 ? "ride0" : "ride4";
+            ride.squad = i % 3;
+            ride.turns = true;
+            ride.turn = 60.0 * i;
+            now.people.push_back(ride);
+        }
+        for (int i = 0; i < 5; ++i)
+        {
+            modernmenu::CardPerson foe(150.0 + 23.0 * i, -100.0 + 31.0 * ((i * 3) % 4), "", modernmenu::CardPerson::Enemy);
+            foe.turns = i > 0;                  // a radar has found the first one only once
+            foe.turn = 70.0 * i;
+            now.people.push_back(foe);
+        }
         modernmenu::CardRing ring;
         ring.x = 40.0;
         ring.z = -70.0;
@@ -1048,15 +1105,16 @@ public:
             ring.x = 170.0;
             ring.z = -90.0;
             ring.tone = "jam";
-            ring.what = "both";
+            ring.what = "blind";
             ring.squad = 1;
             now.rings.push_back(ring);
             ring.x = -150.0;
             ring.z = 190.0;
             ring.metres = 160.0;
             ring.tone = "foe";
-            ring.what.clear();
-            ring.squad = ring.seconds = 0;
+            ring.what = "blind";
+            ring.seconds = 24;
+            ring.squad = 0;
         }
         if (commandFlies && ring.tone == "drone")
         {
@@ -1211,6 +1269,11 @@ public:
     void squadInvite(int player) override { std::printf("invite %d\n", player); }
     void squadMute(int player, bool on) override { std::printf("mute %d %d\n", player, on ? 1 : 0); }
     void squadAnswer(bool yes) override { std::printf("answer %d\n", yes ? 1 : 0); }
+    bool squadOrder(int deed, int means, double x, double z, const std::vector<int>& bots) override
+    {
+        std::printf("page: the leader wants %d/%d at %.0f/%.0f of %d bots\n", deed, means, x, z, static_cast<int>(bots.size()));
+        return true;
+    }
     modernmenu::SquadScreen squadScreen() override
     {
         modernmenu::SquadScreen now;
@@ -1293,12 +1356,70 @@ public:
         now.men[2].talks = true;
         now.men[3].vehicle = "M1A2 ABRAMS";
         now.men[4].bot = true;
+        if (squadLonely)
+            now.men.clear();
         now.fromCommander.kind = 5;
         now.fromCommander.place = "Reactors";
         now.fromCommander.x = 230.0;
         now.fromCommander.z = 60.0;
         now.fromCommander.metres = spawnAlive ? 190 : -1;
         now.fromCommander.asks = squadLeads;
+        now.ordered = 12;
+        const auto means = [&now](const char* id, const char* name, const char* kind, int seconds, int whole) -> modernmenu::SquadMeans& {
+            modernmenu::SquadMeans one;
+            one.id = id;
+            one.name = name;
+            one.kind = kind;
+            one.seconds = seconds;
+            one.whole = whole;
+            now.means.push_back(one);
+            return now.means.back();
+        };
+        const auto said = [&now](int seconds, const char* tone, const char* who, const char* says) {
+            modernmenu::FieldMessage one;
+            one.seconds = seconds;
+            one.tone = tone;
+            one.who = who;
+            one.says = says;
+            now.log.push_back(one);
+        };
+        if (squadLeads)
+        {
+            modernmenu::SquadMeans& guns = means("", "order.artillery", "artillery", 41, 90);
+            guns.answer = 4;
+            guns.since = 4;
+            guns.reason = "ask.why.cooldown.artillery";
+            modernmenu::SquadMeans& drone = means("", "order.drone", "drone", 0, 60);
+            drone.answer = 3;
+            drone.since = 5;
+            drone.running = 24;
+            drone.place = "Reactor Towers";
+            modernmenu::SquadMeans& ride = means("", "order.vehicle", "vehicle", 0, 120);
+            ride.rides = { "M1A2", "HMMWV", "RIB" };
+            modernmenu::SquadMeans& crate = means("", "order.crate", "crate", 0, 60);
+            crate.answer = 1;
+            crate.since = 6;
+            modernmenu::SquadMeans& scan = means("", "order.scan", "scan", 0, 45);
+            scan.gone = true;
+            scan.placed = false;
+            scan.why = "destroyed";
+            means("jammercontrolobject", "command.asset.jammer", "jam", 0, 60);
+            if (squadMany)                      // what a mod may have beside those
+            {
+                means("paradrop", "command.asset.paradrop", "land", 125, 240);
+                means("gunship", "order.ship", "ship", 0, 240).charges = 2;
+            }
+            said(58, "", "J. Hartling", "Enemy armour spotted");
+            said(31, "", "S. Lindgren", "Enemy tank spotted, over");
+            said(24, "good", "\x1fradio.chief\x1fPlayer 12", "\x1fradio.go.drone\x1fReactor Towers");
+            said(19, "danger", "\x1fradio.chief\x1fPlayer 12", "\x1fradio.because\x1f@radio.no.artillery\x1f@ask.why.cooldown.artillery");
+            said(6, "", "\x1fradio.you", "\x1fradio.askedFor\x1f@radio.asks.crate\x1fPower Plant");
+            now.asks.resize(1);
+            now.asks[0].name = "crate";
+            now.asks[0].x = -60.0;
+            now.asks[0].z = 150.0;
+            now.asks[0].seconds = 6;
+        }
         now.fromLeader.kind = 6;
         now.fromLeader.place = "Main Entrance";
         now.fromLeader.x = -150.0;
@@ -1530,8 +1651,8 @@ public:
         setup.mode = layoutMode;
         setup.size = layoutSize;
         now.card = card(setup);
-        now.team[0] = now.card->team[0];
-        now.team[1] = now.card->team[1];
+        now.team[0] = now.card->team[0].empty() ? "China" : now.card->team[0];
+        now.team[1] = now.card->team[1].empty() ? "United States" : now.card->team[1];
         now.side = spawnSideNow;
         static const char* const kClasses[][2] = { { "Special Forces", "Specops" }, { "Sniper", "Sniper" }, { "Assault", "Heavy_Assault" }, { "Support", "Light_Assault" },
                                                    { "Engineer", "Engineer" }, { "Medic", "Medic" }, { "Anti-Tank", "ATAA" } };
@@ -1545,8 +1666,24 @@ public:
         now.men[1] = 31;
         now.down = spawnDown;
         now.mayEnd = spawnAlive || spawnDown;
+        now.stands = spawnAlive;
+        now.x = 60.0;
+        now.z = -20.0;
         now.mayRoam = !now.mayEnd;
         now.jammed = commandDark && spawnAlive;
+        if (commandJams)                        // one of the enemy that blinds, one that only shields, and one of his own side
+            for (int i = 0; i < 3; ++i)
+            {
+                modernmenu::CardRing ring;
+                ring.x = i == 0 ? -40.0 : i == 1 ? 190.0 : 60.0;
+                ring.z = i == 0 ? 20.0 : i == 1 ? 60.0 : -210.0;
+                ring.metres = i == 0 ? 120.0 : 60.0;
+                ring.tone = i == 2 ? "jam" : "foe";
+                ring.what = i == 1 ? "shield" : "blind";
+                ring.seconds = 24 + 7 * i;
+                ring.key = std::to_string(i);
+                now.air.push_back(ring);
+            }
         if (commandFlies)
         {
             modernmenu::CardRing ring;
@@ -1578,7 +1715,9 @@ public:
             now.people.push_back(one);
         }
         if (lives)
-            now.people = crowd(31, 8, 0, now.card->vehicles.empty() ? std::string() : now.card->vehicles[0].icon);
+            now.people = crowd(crowded ? crowded : 31, crowded ? crowded : 8, 0, now.card->vehicles.empty() ? std::string() : now.card->vehicles[0].icon);
+        if (mixed >= 0)
+            now.people = mixture(now.card.get());
         now.chosen = spawnClassNow;
         struct Thing { int slot; const char* id; const char* name; const char* icon; double weight; const char* why; };
         static const Thing kThings[] = {
@@ -1642,6 +1781,9 @@ public:
                 place.x = (flag.x - now.card->left - now.card->zoom / 2.0) * now.card->metres;
                 place.z = (now.card->top + now.card->zoom / 2.0 - flag.y) * now.card->metres;
                 place.open = group != 4;
+                place.wide = group % 2 ? 22.0 : 64.0;               // and not on the flag itself, as in most levels
+                place.x += group % 2 ? 58.0 : -84.0;
+                place.z -= group % 2 ? 46.0 : 70.0;
                 now.places.push_back(place);
             }
         for (const modernmenu::CardFlag& flag : now.card->flags)          // some of it, as a server of this computer would tell
@@ -1682,6 +1824,8 @@ public:
                 now.places.push_back(place);
             }
         now.place = spawnPlace;
+        now.lost = spawnLost && !spawnPlace;
+        now.lostName = "South Docks";
         now.commands = spawnCommands;
         now.mayJoin = !spawnDied;
         now.squadless = !spawnInSquad && !spawnCommands;
@@ -1709,7 +1853,12 @@ public:
             now.mates.back().alive = std::string(mate) != "Player 3";
             now.mates.back().leader = std::string(mate) == "Player 2";
         }
+        for (int i = 0; i < 26; ++i)
+            now.roles[i] = now.classes[static_cast<std::size_t>(i * i) % now.classes.size()].icon;
         now.lines = said;
+        for (const modernmenu::SpawnLine& line : said)
+            if (line.from != modernmenu::SpawnLine::Match)
+                now.written.push_back(line);
         now.question = question;
         now.wait = spawnWait;
         now.asked = spawnAsked;
@@ -1883,6 +2032,7 @@ public:
     std::string question;
     bool   spawnInSquad = true;
     int    spawnSideNow = 1, spawnClassNow = 5, spawnPlace = 1;
+    bool   spawnLost = false;
     double spawnWait = 7.0;
     bool   spawnAsked = false, spawnAlive = false;
     std::map<int, std::string> spawnItems;
@@ -2236,6 +2386,8 @@ int main(int argc, char** argv)
         else if (action == "lost") around.commandLost = true;
         else if (action == "own") around.commandOwn = true;
         else if (action == "jams") around.commandJams = true;
+        else if (action == "many") around.squadMany = true;
+        else if (action == "lonely") around.squadLonely = true;
         else if (action == "lands") around.commandLands = true;
         else if (action == "ships") around.commandShips = true;
         else if (action == "dark") around.commandDark = true;
@@ -2243,7 +2395,6 @@ int main(int argc, char** argv)
         else if (action == "returned") around.commandCut = around.commandBack = true;
         else if (action == "dead") around.commandDead = true;
         else if (action.compare(0, 4, "far=") == 0) around.commandFar = std::atoi(with.c_str());
-        else if (action.compare(0, 5, "plan=") == 0) around.planStep = std::atoi(action.c_str() + 5);         // the step that is on; -1: it waits
         else if (action == "newcareer") around.careerEmpty = true;
         else if (action == "field") field = true;
         else if (action == "cost")                      // for the processor alone
@@ -2265,6 +2416,7 @@ int main(int argc, char** argv)
         else if (action == "watches") around.fieldKiller = 2;
         else if (action == "full") around.fieldLevel = 2;
         else if (action == "nosquad") around.spawnInSquad = false;
+        else if (action == "placeless") around.spawnLost = true, around.spawnPlace = 0;    // the place that he had is lost
         else if (action == "plaincommand") around.commandPlain = true;
         else if (action == "squadcommands") around.squadCommands = true;
         else if (action == "member") around.squadLeads = false;
@@ -2278,6 +2430,18 @@ int main(int argc, char** argv)
         else if (action == "loaded") around.progress = 1.0f;
         else if (action.compare(0, 8, "picture=") == 0) around.picture = x ? x : std::atoi(with.c_str());
         else if (action.compare(0, 8, "working=") == 0) around.working = std::atoi(with.c_str());
+        else if (action.compare(0, 6, "crowd=") == 0) around.crowded = std::atoi(with.c_str());
+        else if (action.compare(0, 6, "mixed=") == 0) around.mixed = std::atoi(with.c_str());
+        else if (action.compare(0, 6, "mixes=") == 0)     // so many steps of it, one after the other: "mixed" is to look the same afterwards
+            for (int step_ = 0; step_ <= std::atoi(with.c_str()); ++step_)
+            {
+                around.mixed = step_;
+                for (int i = 0; i < 4; ++i)
+                {
+                    draw(1);
+                    Sleep(16);
+                }
+            }
         else if (action.compare(0, 7, "layout=") == 0)     // layout=GreatWall:gpm_coop:16
         {
             const size_t first = with.find(':'), second = with.find(':', first + 1);
@@ -2412,7 +2576,7 @@ int main(int argc, char** argv)
         else if (action == "flies") around.commandFlies = true;
         else if (action.compare(0, 5, "show=") == 0)       // "show=card.ways:1": as the list of the map sets it
             around.shownAs[with.substr(0, with.find(':'))] = with.substr(with.find(':') + 1);
-        else if (action.compare(0, 6, "ctrl=") == 0) ui->mouseWheel(static_cast<float>(std::atof(with.c_str())), true);
+        else if (action.compare(0, 5, "ctrl=") == 0) ui->mouseWheel(static_cast<float>(std::atof(with.c_str())), true);
         else if (action == "check") checks = true;      // after everything from here on: nothing was forgotten in laying it out
         else if (action.compare(0, 6, "moves=") == 0)     // nothing, a pull of 90 frames in circles from there, then the wheel: what each frame costs
         {
@@ -2488,6 +2652,18 @@ int main(int argc, char** argv)
     }
     Sleep(600);
     draw(40);
+    // Ryan, 27 December 2026: whoever chooses where he comes in sees the ground of it. The ring was told to the map and dropped there, and nothing said so.
+    // A vehicle has a mark of its own instead.
+    if (page == modernmenu::Page::Spawn && pagetexts::shown(".cardMap .chosen .cardRing, .cardMap .cardPlace.chosen.leader .placeMark") && !pagetexts::shown(".cardMap .cardAir.here .airBody"))
+    {
+        std::printf("page: the place that he has chosen is on the map, and not the ground on which he comes in there\n");
+        ++game.complaints;
+    }
+    for (const std::string& one : pagetexts::ghosts())
+    {
+        std::printf("page: a circle that has gone is still to be seen: %s\n", one.c_str());
+        ++game.complaints;
+    }
     const bool written = writeBitmap(device, argv[2], width, height);
     std::printf("%s, %.3f ms per frame, longest %.1f ms; preset %s%s%s%s\n", written && drawn ? "drawn" : "NOT DRAWN", spent / frames,
                 longest, game.preset().c_str(), game.opened ? ", opened" : "", game.closed ? ", closed" : "",

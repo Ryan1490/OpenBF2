@@ -8,6 +8,12 @@
 //   message id   8 and capability bit 8: suppression
 //   message id  32 and capability bit 24: vehicle functional damage (Ryan1490/OpenBF2#4)
 //   capability bit 25: handling, the settings of a mod that change how a vehicle moves (movesAlike)
+//   message id  33 and capability bit 26: how bots lean and hold their guns at a cover (Objects/Game/CoverPose.h)
+//   capability bit 27: the driving of tracked vehicles (branch feat/vehicle-drive)
+//   capability bit 28: cameras, screens and visions are known (docs/screens.md, docs/visions.md)
+//   capability bits 29, 30, 31: what shakes, stuns and hits is felt by the components of the mod (docs/camera-shake.md, docs/stun.md)
+//   capability bits 22, 23, of a server alone: the blasts of friends hurt; the blur of the screen counts whole for everybody
+//   capability bit 21: smoke fills the room it is in (docs/smoke-volume.md)
 // Taken from AndreasLauvhjell/OpenBF2CE c35fc40b (GPL-3.0).
 //
 // Carrier: a PostRemoteEvent in event category 7, in both directions. No retail 1.50 image (BF2.exe,
@@ -43,7 +49,9 @@ enum MessageType
 {
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
     MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
-    MSG_FUNCTIONAL    = 32   // server -> one CAP_FUNCTIONAL client: GameLogicComp/FunctionalNet.h, on change
+    MSG_SUPPRESSION   = 8,   // server -> the CAP_SUPPRESSION client who is pressed: SuppressionMessage, on change
+    MSG_FUNCTIONAL    = 32,  // server -> one CAP_FUNCTIONAL client: GameLogicComp/FunctionalNet.h, on change
+    MSG_COVER_POSE    = 33   // server -> every CAP_COVER_POSE client: Objects/Game/CoverPoseRules.h, on change
 };
 
 // Capability bits, announced in MSG_HELLO (what the client can use) and MSG_WELCOME (what the server
@@ -52,6 +60,17 @@ enum Capability
 {
     CAP_NONE = 0,
     CAP_FUNCTIONAL    = 1u << 24,  // MSG_FUNCTIONAL
+    CAP_COVER_POSE    = 1u << 26,  // MSG_COVER_POSE
+    CAP_SIGHTS        = 1u << 28,  // nothing is sent for it: this side knows cameras, screens and visions (docs/screens.md, docs/visions.md)
+    CAP_SUPPRESSION   = 1u << 8,   // MSG_SUPPRESSION
+    CAP_VEILS         = 1u << 18,  // the same of what explosions hide (openbf2.effects.hide)
+    CAP_ROOM_SMOKE    = 1u << 21,  // nothing is sent for it: both sides work out the same smoke, and a server has the function on (openbf2.smoke.volume)
+    CAP_FRIENDLY_BLASTS = 1u << 22,
+    CAP_WHOLE_BLUR    = 1u << 23,
+    // Nothing is sent for these: a client feels by the components of the mod, and a server has the function on (openbf2.feel.shake, .stun, .hits).
+    CAP_SHAKE         = 1u << 29,
+    CAP_STUN          = 1u << 30,
+    CAP_HITS          = 1u << 31,
     CAP_HANDLING      = 1u << 25   // this side applies enginePowerDelay, enginePowerRampUp and ignoreParentRotation
 };
 
@@ -71,6 +90,17 @@ struct Handshake
     unsigned short reserved;          // 0
     unsigned int   magic;             // kMagic
     unsigned int   capabilities;      // Capability bits
+};
+
+// MSG_SUPPRESSION, 20 bytes: the meter of who gets it. With its number and its bit from AndreasLauvhjell/OpenBF2CE 186af5b69 (GPL-3.0), so that either game understands the other.
+const unsigned char kSuppressionVersion = 1;
+struct SuppressionMessage
+{
+    unsigned char version;              // kSuppressionVersion
+    unsigned char reserved[3];          // 0
+    float         level, size;          // now, and all of it
+    float         lockSeconds;          // it is held for so long
+    float         reductionPerSecond;   // and then goes down
 };
 
 // ---- Server ----
@@ -95,6 +125,10 @@ std::vector<int> serverPeers(unsigned int capability);
 // Sends one encoded vehicle state to a connection that announced CAP_FUNCTIONAL. The caller decides who may
 // know what (FunctionalNet.h, Book).
 void serverSendFunctional(int connectionId, const void* state, unsigned int size);
+// The same for CAP_COVER_POSE.
+void serverSendCoverPoses(int connectionId, const void* poses, unsigned int size);
+// The same for CAP_SUPPRESSION.
+void serverSendSuppression(int connectionId, const SuppressionMessage& message);
 
 // Sends a new welcome to every handshaked connection whose announced capabilities no longer match.
 void serverCapabilitiesChanged();

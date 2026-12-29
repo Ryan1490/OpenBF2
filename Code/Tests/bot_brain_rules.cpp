@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "../BF2/AI/AIDLL/AI/Brain/CrossingRules.h"
 #include "../BF2/AI/AIDLL/AI/Brain/BrainContracts.h"
 #include "../BF2/AI/AIDLL/AI/Brain/CrewRules.h"
 #include "../BF2/AI/AIDLL/AI/Brain/TacticRules.h"
@@ -230,6 +231,18 @@ static void weaponSays()
     CHECK(firingPosture(55.0f, false, false, false, 3.0f, rules) == Crouching);
     CHECK(firingPosture(55.0f, false, false, false, 3.0f, firedFrom(rules, Prone)) == Prone);
     CHECK(close(bestRange(5.0f, 105.0f, 60.0f), 65.0f) && bestRange(0.0f, 100.0f, 0.35f) == 0.0f && close(bestRange(0.0f, 50.0f, 300.0f), 50.0f));
+    // Whom he can shoot goes before whom he has lost from sight, whatever that one is worth: a tank behind a house is no target.
+    CHECK(goesBefore(true, 0.7f, false, 42.0f) && !goesBefore(false, 42.0f, true, 0.7f));
+    CHECK(goesBefore(true, 2.0f, true, 1.0f) && !goesBefore(true, 1.0f, true, 2.0f) && goesBefore(false, 2.0f, false, 1.0f));
+    // Further than the files of the mod say: from a rest, with a weapon that hits with its round and is made for it.
+    CHECK(close(reaches(100.0f, true, true, 1.5f, 70.0f), 150.0f) && reaches(100.0f, false, true, 1.5f, 70.0f) == 100.0f);
+    CHECK(reaches(100.0f, true, false, 1.5f, 70.0f) == 100.0f && reaches(55.0f, true, true, 1.5f, 70.0f) == 55.0f);
+    CHECK(reaches(100.0f, true, true, 1.0f, 70.0f) == 100.0f && reaches(100.0f, true, true, 0.2f, 70.0f) == 100.0f);
+    CHECK(roundsAt(9, 80.0f, 100.0f, false) == 9 && roundsAt(9, 130.0f, 100.0f, false) == 2 && roundsAt(1, 130.0f, 100.0f, false) == 1);
+    CHECK(roundsAt(9, 130.0f, 100.0f, true) == 4);
+    // At a gun that stands there: a while from when he sat down, or last saw somebody; not when he is being shot to pieces.
+    CHECK(staysAtGun(3.0, -1.0, 12.0f, 0.0f) && !staysAtGun(13.0, -1.0, 12.0f, 0.0f) && staysAtGun(60.0, 4.0, 12.0f, 0.0f));
+    CHECK(!staysAtGun(60.0, 30.0, 12.0f, 0.0f) && !staysAtGun(3.0, -1.0, 12.0f, 0.9f) && !staysAtGun(0.0, 0.0, 0.0f, 0.0f));
     CHECK(close(stopsWithin(90.0f, 20.0f), 24.0f) && stopsWithin(90.0f, 0.0f) == 90.0f && stopsWithin(90.0f, 200.0f) == 90.0f);
     CHECK(rangeSuits(30.0f, 0.0f) == 1.0f && rangeSuits(40.0f, 50.0f) == 1.0f && rangeSuits(100.0f, 50.0f) == 0.0f && rangeSuits(5.0f, 100.0f) < 0.05f);
     Spot spot;
@@ -588,6 +601,23 @@ static Objective flagAt(int id, float x, bool ours)
     return one;
 }
 
+static void homes()
+{
+    std::vector<Objective> all;
+    for (int i = 0; i < 4; ++i)
+        all.push_back(flagAt(i, 200.0f * i, true));
+    findHomes(all, {2, 1, 1, 0});                                       // Dalian_plant of AIX: one begins with a carrier whose flag can be taken, the other with all of the land
+    CHECK(all[0].home == 2 && all[1].home == 0 && all[2].home == 0 && all[3].home == 0);
+    all[1].state = ObjectiveLocked;                                     // a base that nobody can take is one, whatever else the side has
+    findHomes(all, {2, 1, 1, 0});
+    CHECK(all[0].home == 2 && all[1].home == 1 && all[2].home == 0);
+    findHomes(all, {2, 1, 2, 0});
+    CHECK(all[0].home == 0 && all[1].home == 1 && all[2].home == 0);
+    all[0].action = ObjectiveReach;                                     // a mere place is nobody's
+    findHomes(all, {2, 1});
+    CHECK(all[0].home == 0 && all[1].home == 1 && all[3].home == 0);
+}
+
 static void objectives()
 {
     std::vector<Objective> all;
@@ -736,6 +766,47 @@ static void driving()
     CHECK(driverMove(facts, mind) == DriverStands);
     facts.time = 1.0;                                           // another game
     CHECK(driverMove(facts, mind) == DriverStands && mind.stood == 1.0);
+    facts.vain = true;                                          // it sees what its gun does not reach
+    CHECK(driverMove(facts, mind) == DriverGoesOn);
+    facts.vain = false;
+    facts.time += 1.0;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);             // and does not stop for the same one at once
+    facts.time += 6.0;
+    CHECK(driverMove(facts, mind) == DriverStands);
+    facts.must = true;                                          // it falls back, or comes from where it was caught
+    CHECK(driverMove(facts, mind) == DriverGoesOn);
+    facts.sent = false;
+    CHECK(driverMove(facts, mind) == DriverStands);
+}
+
+static void workingFree()
+{
+    float throttle = 0.0f, turn = 0.0f;
+    freeKeys(1, 1.0, true, throttle, turn);
+    CHECK(throttle < 0.0f && turn == 0.0f);                     // back the way it came
+    freeKeys(1, 1.0, false, throttle, turn);
+    CHECK(throttle > 0.0f);                                     // it was going backwards
+    float left = 0.0f, right = 0.0f;
+    freeKeys(2, 0.5, true, throttle, left);
+    freeKeys(2, kFrees - 0.5, true, throttle, right);
+    CHECK(throttle < 0.0f && left * right < 0.0f);              // to one side, then to the other
+    float first = 0.0f, then = 0.0f;
+    freeKeys(3, 0.5, true, first, turn);
+    freeKeys(3, 1.7, true, then, turn);
+    CHECK(first * then < 0.0f);                                 // to and fro
+    freeKeys(3, kFrees + 0.1, true, throttle, turn);
+    CHECK(throttle == 0.0f && turn == 0.0f);                    // over
+
+    std::vector<Vec3> trail;
+    for (int i = 0; i < 20; ++i)
+    {
+        const Vec3 at = {4.0f * i, 0.0f, 0.0f};
+        trail.push_back(at);
+    }
+    const Vec3 caught = {78.0f, 0.0f, 0.0f};
+    CHECK(backAlong(trail, caught, 20.0f) == 14);               // 56: the first that is so far away
+    CHECK(backAlong(trail, caught, 500.0f) == 0);               // as far as it knows
+    CHECK(backAlong(std::vector<Vec3>(), caught, 20.0f) == -1);
 }
 
 static void boarding()
@@ -1206,8 +1277,82 @@ static void straying()
     CHECK(!strays(here, from, to));
 }
 
+// Over the water: what of a way on foot is swum, whether a boat is worth it, and what a squad does before it.
+static void crossings()
+{
+    const auto near = [](float a, float b, float off) { return std::fabs(a - b) <= off; };
+    std::vector<Vec3> way;
+    way.push_back(Vec3{0.0f, 5.0f, 0.0f});
+    way.push_back(Vec3{100.0f, 1.0f, 0.0f});        // the shore
+    way.push_back(Vec3{400.0f, 1.0f, 0.0f});        // the foot of a ladder
+    way.push_back(Vec3{400.0f, 20.0f, 4.0f});
+    way.push_back(Vec3{460.0f, 20.0f, 4.0f});       // the deck
+    const auto sea = [](const Vec3& at) { return at.x > 100.0f && at.y < 1.5f; };
+    const Swim swim = swimOf(way, sea);
+    CHECK(near(swim.longest, 300.0f, 8.0f) && near(swim.metres, 300.0f, 8.0f));
+    CHECK(near(swim.from, 100.0f, 4.0f) && near(swim.last, 400.0f, 6.0f));
+    // Two arms of the sea: the longer one counts, and the last place where he comes out.
+    way.clear();
+    way.push_back(Vec3{0.0f, 1.0f, 0.0f});
+    way.push_back(Vec3{500.0f, 1.0f, 0.0f});
+    const auto arms = [](const Vec3& at) { return (at.x > 50.0f && at.x < 90.0f) || (at.x > 200.0f && at.x < 320.0f); };
+    const Swim two = swimOf(way, arms);
+    CHECK(near(two.longest, 120.0f, 6.0f) && near(two.metres, 160.0f, 8.0f) && near(two.from, 200.0f, 4.0f) && near(two.last, 320.0f, 5.0f));
+    const Swim dry = swimOf(way, [](const Vec3&) { return false; });
+    CHECK(dry.longest == 0.0f && dry.metres == 0.0f && dry.last < 0.0f);
+    CHECK(swimOf(std::vector<Vec3>(), sea).last < 0.0f);
+
+    SailFacts sail;                                 // a flag on a ship 600 m off the docks, a boat 80 m away
+    sail.swum = 600.0f;
+    sail.walked = 150.0f;
+    sail.toBoat = 80.0f;
+    sail.sailed = 650.0f;
+    sail.after = 60.0f;
+    CHECK(sailGain(sail) > 200.0f);
+    sail.toBoat = 1500.0f;                          // the boat lies at the other end of the map
+    CHECK(sailGain(sail) < sailGain(SailFacts{600.0f, 150.0f, 80.0f, 650.0f, 60.0f}));
+    CHECK(sailGain(SailFacts{25.0f, 60.0f, 120.0f, 200.0f, 60.0f}) < 0.0f);     // a creek is swum
+
+    FordFacts ford;
+    ford.longest = 40.0f;
+    CHECK(fordBy(ford) == FordSwims);
+    ford.longest = 200.0f;
+    CHECK(fordBy(ford) == FordWaits);
+    ford.waited = 61.0;                             // no boat has come: that far he swims
+    CHECK(fordBy(ford) == FordSwims);
+    ford.longest = 600.0f;
+    CHECK(fordBy(ford) == FordGivesUp);
+    ford.waited = 5.0;
+    CHECK(fordBy(ford) == FordWaits);
+    ford.afloat = true;                             // he is in the water already: on, to the nearest place where he comes out
+    CHECK(fordBy(ford) == FordSwims);
+    ford = FordFacts();
+    ford.longest = 100.0f;
+    ford.boats = false;                             // nothing ever lay near here: what is there to wait for
+    CHECK(fordBy(ford) == FordSwims);
+    ford.longest = 600.0f;
+    CHECK(fordBy(ford) == FordWaits);               // he thinks about it before he says that it cannot be done
+    ford.waited = 21.0;
+    CHECK(fordBy(ford) == FordGivesUp);
+}
+
+// A sniper with somebody at his door: the pistol (4 against 5, as the mods have it), and the rifle again when the other is gone.
+static void handyWeapons()
+{
+    const float pistol = 4.0f, rifle = 5.0f;
+    CHECK(handy(6.0f, false, false) * pistol > handy(6.0f, true, true) * rifle);
+    CHECK(handy(14.0f, false, false) * pistol > handy(14.0f, true, true) * rifle);
+    CHECK(handy(30.0f, false, true) * pistol < handy(30.0f, true, false) * rifle);
+    CHECK(handy(19.5f, false, true) * pistol > handy(19.5f, true, false) * rifle);      // with it in his hand he goes on with it
+    CHECK(handy(19.5f, true, true) * rifle > handy(19.5f, false, false) * pistol);
+    CHECK(handy(6.0f, false, true) * rifle > handy(6.0f, false, false) * pistol);       // nobody puts an assault rifle away for a pistol
+    CHECK(handy(200.0f, false, false) == 1.0f && handy(200.0f, true, false) == 1.0f);
+    CHECK(isPrecise(true, 90.0f, 30) && isPrecise(false, 180.0f, 5) && !isPrecise(false, 110.0f, 5) && !isPrecise(false, 150.0f, 100));
+}
+
 int main()
 {
+    handyWeapons();
     scores();
     arbiter();
     pressure();
@@ -1219,6 +1364,7 @@ int main()
     cover();
     squad();
     openGround();
+    homes();
     objectives();
     weaponSays();
     rides();
@@ -1231,6 +1377,7 @@ int main()
     weapons();
     vehicles();
     driving();
+    workingFree();
     boarding();
     detours();
     traps();
@@ -1244,6 +1391,7 @@ int main()
     givingWay();
     meetings();
     struggling();
+    crossings();
     std::printf("bot_brain_rules: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

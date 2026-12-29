@@ -81,14 +81,20 @@ Home::Home(Rml::Context& context, Game& game, Text text, std::function<void()> o
               found = m_context.GetDocument(i)->GetElementById(id);
           return found;
       }),
-      m_record(game, m_text), m_squad(game, m_card, m_record, m_text),
+      m_record(game, m_text), m_menu([this](const char* id) {
+          Rml::Element* found = nullptr;
+          for (int i = 0; !found && i < m_context.GetNumDocuments(); ++i)
+              found = m_context.GetDocument(i)->GetElementById(id);
+          return found;
+      }),
+      m_squad(game, m_card, m_record, m_menu, m_text, [this] { return m_context.GetDimensions(); }),
       m_arsenal(game, m_text, [this](const char* id) {
           Rml::Element* found = nullptr;
           for (int i = 0; !found && i < m_context.GetNumDocuments(); ++i)
               found = m_context.GetDocument(i)->GetElementById(id);
           return found;
       }),
-      m_command(game, m_card, m_record, m_text, [this] { return m_context.GetDimensions(); }, [this](const char* id) {
+      m_command(game, m_card, m_record, m_menu, m_text, [this] { return m_context.GetDimensions(); }, [this](const char* id) {
           Rml::Element* found = nullptr;
           for (int i = 0; !found && i < m_context.GetNumDocuments(); ++i)
               found = m_context.GetDocument(i)->GetElementById(id);
@@ -115,8 +121,10 @@ void Home::bind()
     }
     model.RegisterArray<std::vector<Named>>();
     m_card.bind(model);
+    m_menu.bind(model);
     m_spawn.bind(model);
     m_squad.bind(model);
+    m_spawn.without([this](const std::string& key) { return m_page == Page::Squad ? m_squad.takes(key) : m_page == Page::Command && m_command.takes(key); });
     m_arsenal.bind(model);
     m_command.bind(model);
     model.Bind("tabbed", &m_tabbed);
@@ -133,8 +141,9 @@ void Home::bind()
             loud(percent);
     });
     model.Bind("camMuted", &m_cameraMuted);
+    model.Bind("camBroken", &m_cameraBroken);
     model.BindEventCallback("camMute", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         const int now = m_game.cameraVolume(-1);
         loud(now > 0 ? 0 : std::max(5, m_cameraBefore));
         if (now > 0)
@@ -151,13 +160,13 @@ void Home::bind()
     model.Bind("tabCommand", &m_tabCommand);
     m_rules.bind(model, [this](bool click) {
         if (click)
-            m_game.sound("buttonPress");
+            m_game.say("slide");
         m_next = 0.0;
     });
     m_drops.rides([this](bool& done) -> const std::vector<CardRide>& { return m_game.ridesOfMod(done); });
     m_drops.bind(model, [this](bool click) {
         if (click)
-            m_game.sound("buttonPress");
+            m_game.say("slide");
         m_next = 0.0;
     });
     if (auto server = model.RegisterStruct<ShownServer>())
@@ -185,6 +194,20 @@ void Home::bind()
         player.RegisterMember("commander", &ShownPlayer::commander);
     }
     model.RegisterArray<std::vector<ShownPlayer>>();
+
+    if (auto mod = model.RegisterStruct<ShownMod>())
+    {
+        mod.RegisterMember("name", &ShownMod::name);
+        mod.RegisterMember("about", &ShownMod::about);
+        mod.RegisterMember("version", &ShownMod::version);
+        mod.RegisterMember("folder", &ShownMod::folder);
+        mod.RegisterMember("now", &ShownMod::now);
+    }
+    model.RegisterArray<std::vector<ShownMod>>();
+    model.Bind("mods", &m_mods);
+    model.Bind("modPicked", &m_modPick);
+    model.Bind("modsThere", &m_modsThere);
+    model.Bind("modOther", &m_modOther);
 
     model.Bind("view", &m_view);
     model.Bind("player", &m_player);
@@ -266,7 +289,6 @@ void Home::bind()
     model.Bind("roundAuto", &m_roundAuto);
     model.BindEventCallback("roundReady", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { roundReady(); });
     model.BindEventCallback("roundByItself", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
         m_game.setRoundAuto(!m_roundAuto);
     });
     model.Bind("team0", &m_team0);
@@ -276,7 +298,6 @@ void Home::bind()
 
     const auto on = [&](const char* name, std::function<void(const Rml::VariantList&)> action) {
         model.BindEventCallback(name, [this, action](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& with) {
-            m_game.sound("buttonPress");
             action(with);
             m_next = 0.0;                       // the answer in this very frame
             m_turns = true;
@@ -284,6 +305,11 @@ void Home::bind()
     };
     on("go", [this](const Rml::VariantList& with) { go(word(with, 0)); });
     on("act", [this](const Rml::VariantList& with) { act(word(with, 0)); });
+    on("modPick", [this](const Rml::VariantList& with) { pickMod(number(with, 0)); });
+    on("modStart", [this](const Rml::VariantList&) {
+        if (m_modOther && !m_running)
+            m_game.startMod(m_modsHere[m_modPick].path);
+    });
     on("arrange", [this](const Rml::VariantList&) { m_arrange(); });
     on("pageAct", [this](const Rml::VariantList& with) { m_game.pageAct(word(with, 0)); });
 
@@ -407,6 +433,7 @@ void Home::bind()
     m_rules.use(m_model);
     m_drops.use(m_model);
     m_spawn.use(m_model);
+    m_menu.use(m_model);
     m_squad.use(m_model);
     m_arsenal.use(m_model);
     m_command.use(m_model);
@@ -421,6 +448,8 @@ void Home::loud(int percent)
 
 // ---- moving about ----
 
+void Home::opens() { m_card.begins(); }
+
 void Home::opened(Page page)
 {
     if (m_page == Page::Squad && page != Page::Squad)
@@ -430,6 +459,7 @@ void Home::opened(Page page)
     if (m_page == Page::Command && page != Page::Command)
         m_command.leaves();
     m_page = page;
+    m_card.loaded();
     m_turns = false;
     m_roundTold = m_roundWasOver = m_roundSent = false;
     m_roundSince = Rml::GetSystemInterface()->GetElapsedTime();
@@ -615,6 +645,34 @@ void Home::go(const std::string& where)
     put(m_view, Rml::String(view), "view");
 }
 
+void Home::readMods()
+{
+    m_modsRead = true;
+    m_modsHere = m_game.mods();
+    m_mods.clear();
+    for (const ModChoice& one : m_modsHere)
+    {
+        ShownMod shown;
+        shown.name = one.name;
+        shown.about = one.about;
+        shown.version = one.version;
+        shown.folder = one.folder;
+        shown.now = one.now;
+        m_mods.push_back(shown);
+    }
+    m_model.DirtyVariable("mods");
+    put(m_modsThere, m_mods.size() > 1, "modsThere");
+    pickMod(0);
+}
+
+void Home::pickMod(int at)
+{
+    if (at < 0 || at >= static_cast<int>(m_modsHere.size()))
+        at = -1;
+    put(m_modPick, at, "modPicked");
+    put(m_modOther, at >= 0 && !m_modsHere[at].now, "modOther");
+}
+
 // Once the page has the rows.
 void Home::findMap()
 {
@@ -675,7 +733,7 @@ bool Home::back()
     if (m_page == Page::Squad)
         return m_spawn.back() || m_squad.back();
     if (m_page == Page::Command)
-        return m_command.back() || m_spawn.back();
+        return (m_spawn.talks() && m_spawn.back()) || m_command.back() || m_spawn.back();
     if (m_creating || m_deleting || m_renaming || m_asksPassword)
     {
         put(m_creating, false, "creating");
@@ -691,7 +749,7 @@ bool Home::back()
         closeEntry();
         return true;
     }
-    if (m_view == "play" || m_view == "servers" || m_view == "career")
+    if (m_view == "play" || m_view == "servers" || m_view == "career" || m_view == "mods")
     {
         put(m_view, Rml::String("home"), "view");
         return true;
@@ -715,11 +773,13 @@ void Home::touched()
 
 bool Home::talkKey(int virtualKey)
 {
-    if (m_page == Page::Command && virtualKey >= '1' && virtualKey <= '9')
-        return m_command.number(virtualKey - '0');
-    if (m_page == Page::Command)
-        return m_command.pressed(virtualKey);
-    const int to = comesIn(m_page) && m_page != Page::Arsenal && m_page != Page::Command && !m_spawn.talks() ? m_game.talkKey(virtualKey) : -1;
+    if (m_page == Page::Command && !m_spawn.talks()
+        && (virtualKey >= '1' && virtualKey <= '9' ? m_command.number(virtualKey - '0') : m_command.pressed(virtualKey)))
+        return true;
+    if (m_page == Page::Squad && !m_spawn.talks() && m_squad.pressed(virtualKey))
+        return true;
+    // On the page of the commander most letters do something of their own; what is left of these three writes.
+    const int to = comesIn(m_page) && m_page != Page::Arsenal && !m_spawn.talks() ? m_game.talkKey(virtualKey) : -1;
     if (to < 0)
         return false;
     m_spawn.talk(to);
@@ -744,7 +804,7 @@ void Home::accept()
     else if (m_page == Page::Round)
         roundReady();
     else if (comesIn(m_page))
-        (m_page == Page::Command && m_command.departs()) || m_spawn.sends() ? void() : m_spawn.go(true);
+        m_spawn.sends() || (m_page == Page::Command && m_command.departs()) ? void() : m_spawn.go(true);
     else if (m_page != Page::Home)
         return;
     else if (m_view == "login")
@@ -778,6 +838,7 @@ void Home::giveKeyboard()
 void Home::refresh(Page page, bool still)
 {
     giveKeyboard();
+    put(m_cameraBroken, m_game.cameraBroken(), "camBroken");
     if (m_findsMap && page == Page::Home && m_view == "play")
         findMap();
     const double now = Rml::GetSystemInterface()->GetElapsedTime();
@@ -860,6 +921,10 @@ void Home::refresh(Page page, bool still)
     }
     if (m_view == "home" && !m_againRead && !m_running)
         readLastMatch();
+    if (m_view == "home" && !m_modsRead && !m_running)
+        readMods();
+    if (m_view == "mods" && m_running)
+        go("home");
     if ((m_view == "home" || m_view == "career") && !m_career.refresh(m_model, m_player) && m_view == "career")
         go("home");
     if (m_view == "login")
@@ -1484,7 +1549,7 @@ void Home::readTips()
 
 void Home::roundReady()
 {
-    m_game.sound("buttonPress");
+    m_game.say("play");
     m_roundSent = true;
     m_game.roundReady();
 }

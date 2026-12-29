@@ -88,6 +88,8 @@ struct OwnState { int asset = 0; int left = 0, whole = 0, charges = -1; std::str
 // map, why not now. And what a squad would like to have when it asks for one.
 struct DropState { int place = 0; int left = 0, whole = 0, remain = -1, there = 0; std::string why; };
 struct WishState { int squad = 0; std::string vehicle; };
+// What a squad wants of a commander who is a player, and for which the game itself has no request: by the name of the asset, and where (docs/squads.md).
+struct WantState { int squad = 0; std::string what; bool placed = false; int x = 0, z = 0; };
 struct SquadState
 {
     int squad = 0;
@@ -96,7 +98,8 @@ struct SquadState
     int metres = 0, seconds = 0;
     std::string why;
 };
-struct BotState { int player = -1; int stance = StanceFree; int role = -1; int job = JobNone, progress = ProgressGoing; };
+// own: he has been told so himself, and not with his squad
+struct BotState { int player = -1; int stance = StanceFree; int role = -1; int job = JobNone, progress = ProgressGoing; std::string target; int metres = 0; std::string why; bool own = false; };
 struct AdviceState { int number = 0, squad = 0; int job = JobNone; std::string target, why; int left = 0; };
 struct RepairState { int post = PostGuns; int player = -1, metres = 0, seconds = 0; };
 struct DownState { int player = -1, seconds = 0; };         // who lies there, and for how long he can be helped up
@@ -110,12 +113,17 @@ struct JamState { bool map = false, lock = false, camera = false; };
 // A jammed place, for who commands, and for the whole side that jams. other: it is the enemy's, and as wide as he is known to be about; left: seconds, -1: not known.
 // mode: how what looks does so, "sweep", "cone", "pulse" or "steady"; heading: of a cone, degrees from north.
 struct ZoneState { int id = 0; bool other = false; int x = 0, z = 0, radius = 0, left = -1; std::string effect; int squad = 0; std::string mode; int heading = 0;
+    std::string look;                       // how its circle is drawn, when the mod says so: lookOf() of AssetBook.h
     std::string end; std::vector<route::Place> way;         // the way that it flies along, and what it does at the end of it (Route.h)
 };
+
+// The beam of a zone that looks: since which tick of the server it goes round, and how many milliseconds a turn takes. The marks of those whom it finds come where it is.
+struct BeamState { int id = 0; int tick = 0; int period = 0; };
 
 // The drone of the game on the small map of the game, which knows circles alone: where it looks now, and how wide. A cone is the smallest circle around it. False: it is
 // where the game has it.
 const float kConeHalf = 35.0f;              // degrees to either side: Flights.cpp
+const float kPulseWave = 0.45f;             // of the time from one pulse to the next: so long its wave takes to the edge
 const int kDroneZone = 900000 + AssetDrone; // its number among the zones: beyond those that are counted, and small enough for link::whole
 inline bool droneCircle(const std::vector<ZoneState>& zones, float& x, float& z, float& metres)
 {
@@ -154,6 +162,7 @@ struct State
     bool measured = false;                  // what the drone of his side sees comes as measurements of the server (docs/ability-radar.md): the map marks nobody by itself
     JamState jam;
     std::vector<ZoneState> zones;
+    std::vector<BeamState> beams;           // also of the drone of the game over one place, which is no zone
     std::vector<LandingState> landings;
     std::vector<ShipState> ships;
     std::vector<PostState> posts;
@@ -161,6 +170,7 @@ struct State
     std::vector<OwnState> owns;
     std::vector<DropState> drops;
     std::vector<WishState> wishes;
+    std::vector<WantState> wants;
     std::vector<SquadState> squads;
     std::vector<BotState> bots;
     std::vector<AdviceState> advice;
@@ -172,20 +182,16 @@ struct State
 // docs/cameras.md: how torn what comes over the satellite dish of a side is, 0 to 1, for the picture of a camera and for its sound alike. Where there is no dish, or the server
 // does not say how it is, both are whole.
 const float kWorn = 0.45f;
-inline float torn(const State& state)
+// How well an installation of his side serves it, in per cent: 0 when none of them stands, 100 where the level has none or the server does not say.
+inline int serves(const State& state, int post)
 {
-    if (state.jam.camera)
-        return 1.0f;
     for (std::size_t i = 0; i < state.posts.size(); ++i)
-    {
-        const PostState& post = state.posts[i];
-        if (post.post != PostSatellite || post.total <= 0)
-            continue;
-        const int health = post.standing > 0 ? post.health : 0;
-        return health < 25 ? 1.0f : health < 60 ? kWorn : 0.0f;
-    }
-    return 0.0f;
+        if (state.posts[i].post == post && state.posts[i].total > 0)
+            return state.posts[i].standing > 0 ? state.posts[i].health : 0;
+    return 100;
 }
+inline float torn(int health) { return health < 25 ? 1.0f : health < 60 ? kWorn : 0.0f; }
+inline float torn(const State& state) { return state.jam.camera ? 1.0f : torn(serves(state, PostSatellite)); }
 
 inline std::string write(const State& state)
 {
@@ -207,8 +213,12 @@ inline std::string write(const State& state)
             out << ' ' << word(one.mode) << ' ' << one.heading;
         if (!one.way.empty())
             out << ' ' << word(one.end) << ' ' << route::write(one.way);
+        if (!one.look.empty())
+            out << " l=" << word(one.look);          // the last one, so that a client that does not know it reads the others as before
         out << '\n';
     }
+    for (std::size_t i = 0; i < state.beams.size(); ++i)
+        out << "beam " << state.beams[i].id << ' ' << state.beams[i].tick << ' ' << state.beams[i].period << '\n';
     for (std::size_t i = 0; i < state.landings.size(); ++i)
     {
         const LandingState& one = state.landings[i];
@@ -236,6 +246,13 @@ inline std::string write(const State& state)
             << word(state.drops[i].why) << '\n';
     for (std::size_t i = 0; i < state.wishes.size(); ++i)
         out << "wish " << state.wishes[i].squad << ' ' << word(state.wishes[i].vehicle) << '\n';
+    for (std::size_t i = 0; i < state.wants.size(); ++i)
+    {
+        out << "want " << state.wants[i].squad << ' ' << word(state.wants[i].what);
+        if (state.wants[i].placed)
+            out << ' ' << state.wants[i].x << ' ' << state.wants[i].z;
+        out << '\n';
+    }
     for (std::size_t i = 0; i < state.squads.size(); ++i)
     {
         const SquadState& one = state.squads[i];
@@ -246,7 +263,7 @@ inline std::string write(const State& state)
     {
         const BotState& one = state.bots[i];
         out << "bot " << one.player << ' ' << stanceName(one.stance) << ' ' << one.role << ' ' << jobName(one.job) << ' '
-            << progressName(one.progress) << '\n';
+            << progressName(one.progress) << ' ' << word(one.target) << ' ' << one.metres << ' ' << word(one.why) << ' ' << (one.own ? 1 : 0) << '\n';
     }
     for (std::size_t i = 0; i < state.advice.size(); ++i)
     {
@@ -265,6 +282,17 @@ inline std::string write(const State& state)
 }
 
 namespace link {
+
+const std::size_t kAssetName = 40;         // letters of what a mod adds: that of its template, JammerControlObject. AssetBook.cpp takes no longer ones
+inline bool isName(const std::string& text)
+{
+    if (text.empty() || text.size() > kAssetName)
+        return false;
+    for (std::size_t i = 0; i < text.size(); ++i)
+        if (!((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= '0' && text[i] <= '9') || text[i] == '_' || text[i] == '-' || text[i] == '.'))
+            return false;
+    return true;
+}
 
 inline std::vector<std::string> wordsOf(const std::string& line)
 {
@@ -299,6 +327,41 @@ inline bool wholes(const std::vector<std::string>& words, std::size_t from, int*
         if (!whole(words[from + i], *values[i]))
             return false;
     return true;
+}
+
+// What a server names is a file of the mod. The manager of the files takes a name with a drive in it as it is, and that way also one on another computer (docs/command-assets.md, "What a
+// client takes"). A picture in Menu/Pages of the mod: nothing but what such a name is made of, and no way out of there. The lines of a mod are read by the same rule.
+inline bool isPlain(const std::string& name)
+{
+    if (name.empty() || name.size() > 80 || name[0] == '/' || name[0] == '.' || name.find("..") != std::string::npos)
+        return false;
+    for (const char one : name)
+        if (!((one >= 'a' && one <= 'z') || (one >= 'A' && one <= 'Z') || (one >= '0' && one <= '9') || one == '_' || one == '-' || one == '.' || one == '/'))
+            return false;
+    return true;
+}
+// The same, or "game:" and any picture of the archives of the mod.
+inline bool isPicture(const std::string& name)
+{
+    const std::string::size_type from = name.compare(0, 5, "game:") == 0 ? 5 : 0;
+    if (name.size() <= from || name.size() > 125 || name.find("..") != std::string::npos || name.find_first_of(":\"", from) != std::string::npos)
+        return false;
+    for (const char one : name)
+        if (static_cast<unsigned char>(one) < 32)
+            return false;
+    return true;
+}
+// "snow,#b28cff,1,12", as lookOf() of AssetBook.h writes it. A word that this client does not know is one, too.
+inline bool isLook(const std::string& text)
+{
+    std::vector<std::string> parts(1);
+    for (const char one : text)
+        if (one == ',')
+            parts.push_back(std::string());
+        else
+            parts.back() += one;
+    return parts.size() == 4 && isPlain(parts[0]) && (parts[1] == "-" || (parts[1].size() == 7 && parts[1][0] == '#' && parts[1].find_first_not_of("0123456789abcdef", 1) == std::string::npos))
+        && !parts[2].empty() && !parts[3].empty() && (parts[2] + parts[3]).find_first_not_of("0123456789.") == std::string::npos;
 }
 
 } // namespace link
@@ -340,15 +403,33 @@ inline bool read(const std::string& text, State& state)
         {
             ZoneState one;
             int* const values[] = {&one.x, &one.z, &one.radius, &one.left};
+            std::size_t told = words.size();
+            if (told > 9 && words[told - 1].compare(0, 2, "l=") == 0)
+            {
+                const std::string look = words[--told].substr(2);
+                if (link::isLook(look))
+                    one.look = look;
+            }
             one.other = words[2] == "other";
             one.effect = words[7] == "-" ? std::string() : words[7];
             if (link::whole(words[1], one.id) && link::wholes(words, 3, values, 4) && link::whole(words[8], one.squad) && one.radius > 0 && next.zones.size() < 8)
             {
-                if (words.size() >= 11 && link::whole(words[10], one.heading))
+                if (told >= 11 && link::whole(words[10], one.heading))
                     one.mode = words[9] == "-" ? std::string() : words[9];
-                if (words.size() >= 13 && route::read(words[12], one.way))
+                if (told >= 13 && route::read(words[12], one.way))
                     one.end = words[11];
                 next.zones.push_back(one);
+            }
+        }
+        else if (what == "beam" && words.size() >= 4)
+        {
+            BeamState one;
+            char* end = 0;
+            const long tick = std::strtol(words[2].c_str(), &end, 10);         // a server that runs for days has more of them than whole() takes
+            if (*end == 0 && end != words[2].c_str() && link::whole(words[1], one.id) && link::whole(words[3], one.period) && one.period > 0 && next.beams.size() < 8)
+            {
+                one.tick = static_cast<int>(tick);
+                next.beams.push_back(one);
             }
         }
         else if (what == "land" && words.size() >= 8)
@@ -429,6 +510,15 @@ inline bool read(const std::string& text, State& state)
             if (link::whole(words[1], one.squad) && one.squad > 0 && one.squad < 10 && drops::isVehicle(one.vehicle) && next.wishes.size() < 9)
                 next.wishes.push_back(one);
         }
+        else if (what == "want" && (words.size() == 3 || words.size() >= 5))
+        {
+            WantState one;
+            one.what = words[2];
+            int* const values[] = {&one.x, &one.z};
+            one.placed = words.size() >= 5;
+            if (link::whole(words[1], one.squad) && one.squad > 0 && one.squad < 10 && link::isName(one.what) && (!one.placed || link::wholes(words, 3, values, 2)) && next.wants.size() < 40)
+                next.wants.push_back(one);
+        }
         else if (what == "squad" && words.size() >= 8)
         {
             SquadState one;
@@ -446,6 +536,12 @@ inline bool read(const std::string& text, State& state)
             one.stance = numberOf(stanceName, kStances, words[2]);
             one.job = numberOf(jobName, kJobs, words[4]);
             one.progress = numberOf(progressName, kProgresses, words[5]);
+            if (words.size() >= 10 && link::whole(words[7], one.metres))        // a server that is older does not say where
+            {
+                one.target = words[6] == "-" ? std::string() : words[6];
+                one.why = words[8] == "-" ? std::string() : words[8];
+                one.own = words[9] == "1";
+            }
             if (link::whole(words[1], one.player) && link::whole(words[3], one.role) && one.stance >= 0 && one.job >= 0 && one.progress >= 0)
                 next.bots.push_back(one);
         }
@@ -488,7 +584,7 @@ inline bool read(const std::string& text, State& state)
 
 // ---- an order, client to server
 
-enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset, OrderWish };
+enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset, OrderWish, OrderHere, OrderAsk, OrderDeny };         // OrderHere: he looks at his page, and nothing else
 const int kEveryone = -1;
 
 struct Order
@@ -543,15 +639,6 @@ inline bool target(const std::string& text, Order& order)
     order.object = object;
     return true;
 }
-inline bool isName(const std::string& text)
-{
-    if (text.empty() || text.size() > 16)
-        return false;
-    for (std::size_t i = 0; i < text.size(); ++i)
-        if (!((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= '0' && text[i] <= '9') || text[i] == '_' || text[i] == '-' || text[i] == '.'))
-            return false;
-    return true;
-}
 // "s3"
 inline bool squad(const std::string& text, int& number)
 {
@@ -594,6 +681,15 @@ inline bool read(const std::string& line, Order& order)
     Order next;
     const std::vector<std::string> words = link::wordsOf(line);
     const std::size_t count = words.size();
+    if (count >= 1 && count <= 2 && words[0] == "here")       // with a number: the asset that he has in his hand, by its place among them, from 1 on
+    {
+        int holds = 0;
+        if (count == 2 && (!link::whole(words[1], holds) || holds < 1 || holds > 99))
+            return false;
+        order.kind = OrderHere;
+        order.number = holds;
+        return true;
+    }
     if (count < 2)
         return false;
     const std::string& what = words[0];
@@ -655,6 +751,22 @@ inline bool read(const std::string& line, Order& order)
                && (told < 4 || (next.hasPlace && link::squad(words[3], next.follows))) && (!dials || link::notches(words[count - 1], next.notches))
                && (!picks || (next.asset == AssetVehicle && drops::isVehicle(next.pick)));
     }
+    else if (what == "ask" && count == 3)       // a leader, of his commander: any of the assets, by its name
+    {
+        next.kind = OrderAsk;
+        next.asset = numberOf(assetName, kAssets, words[1]);
+        if (next.asset < 0 && link::isName(words[1]))
+            next.own = words[1];
+        good = (next.asset >= 0 || !next.own.empty()) && link::place(words[2], next);
+    }
+    else if (what == "deny" && count == 3)      // the commander, to a squad that has asked for it
+    {
+        next.kind = OrderDeny;
+        next.asset = numberOf(assetName, kAssets, words[2]);
+        if (next.asset < 0 && link::isName(words[2]))
+            next.own = words[2];
+        good = (next.asset >= 0 || !next.own.empty()) && link::whole(words[1], next.who) && next.who > 0 && next.who < 10;
+    }
     else if (what == "wish")
     {
         next.kind = OrderWish;
@@ -694,6 +806,11 @@ inline std::string write(const Order& order)
         break;
     case OrderAdvice: out << "advice " << order.number << (order.yes ? " yes" : " no"); break;
     case OrderKeep: out << "keep " << who.str() << (order.yes ? " yes" : " no"); break;
+    case OrderHere:
+        out << "here";
+        if (order.number > 0)
+            out << ' ' << order.number;
+        break;
     case OrderFirst: out << "first " << postName(order.post); break;
     case OrderAsset:
         out << "asset " << (order.own.empty() ? std::string(assetName(order.asset)) : order.own) << at.str();
@@ -709,6 +826,8 @@ inline std::string write(const Order& order)
             out << (i ? "," : " ") << order.notches[i];
         break;
     case OrderWish: out << "wish " << word(order.pick); break;
+    case OrderAsk: out << "ask " << (order.own.empty() ? std::string(assetName(order.asset)) : order.own) << at.str(); break;
+    case OrderDeny: out << "deny " << order.who << ' ' << (order.own.empty() ? std::string(assetName(order.asset)) : order.own); break;
     }
     return out.str();
 }
@@ -716,8 +835,14 @@ inline std::string write(const Order& order)
 // What an order is called in a refusal.
 inline const char* orderName(int kind)
 {
-    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset", "wish"};
-    return kind >= 0 && kind < 10 ? names[kind] : "nothing";
+    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset", "wish", "here", "ask", "deny"};
+    return kind >= 0 && kind < 13 ? names[kind] : "nothing";
+}
+
+// Of a wish: which asset it was about, for he may have asked for more than one.
+inline std::string refusedName(const Order& order)
+{
+    return order.kind != OrderAsk ? std::string(orderName(order.kind)) : order.own.empty() ? std::string(assetName(order.asset)) : order.own;
 }
 
 // ---- how many orders a player may give: `rate` a second, `most` in a row

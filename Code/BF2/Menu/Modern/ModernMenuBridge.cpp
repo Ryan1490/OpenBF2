@@ -1,12 +1,13 @@
 // [CHOSEN, not recovered] See ModernMenuBridge.h and docs/graphics-settings.md.
 
+#include "../HudExtended/HudExtended.h"
 #include "../../Core/BuildConfig.h"
 #include "../../Core/FrameClock.h"
 #if !DEDICATED && defined(_WIN32)
 
 #include "ModernMenuBridge.h"
 #include "../../Game/Functions/ModLog.h"
-#include "ModernMenuBots.h"
+#include "ModernMenuShake.h"
 #include "ModernMenuGame.h"
 #include "ModernMenuGameEngine.h"
 #include "ModernMenuPlayer.h"
@@ -34,6 +35,8 @@
 #include "../../Game/IModInfo.h"
 #include "../../Game/MapPictures.h"
 #include "../../Game/Functions/FunctionEngine.h"
+#include "../../Sound/SoundPolicy.h"
+#include "../../Game/GameClient/ViewField.h"
 #include "../../Game/Pages/PageContents.h"
 #include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Main/BF2ClientSeams.h"
@@ -116,6 +119,8 @@ WPARAM keyNamed(const std::string& name)
     return VK_PAUSE;
 }
 
+} // namespace
+
 // As the keyboard of this machine calls it, in UTF-8.
 std::string keyLabel(WPARAM key)
 {
@@ -134,6 +139,8 @@ std::string keyLabel(WPARAM key)
         return keyName(key);
     return text;
 }
+
+namespace {
 
 // ---- state ----
 
@@ -196,6 +203,7 @@ public:
     bool onOwnPage() const { return !shown && m_page >= static_cast<int>(modernmenu::Page::Home); }
     bool comesIn() const { return m_page == static_cast<int>(modernmenu::Page::Spawn) || m_page == static_cast<int>(modernmenu::Page::Squad)
                                         || m_page == static_cast<int>(modernmenu::Page::Arsenal) || m_page == static_cast<int>(modernmenu::Page::Command); }
+    bool fades() const { return m_fade > 0.0f; }
     bool leavesConsole() const { return spawns && !shown && !paused && !waited && !(m_ui && m_ui->writes()); }
 
     // The page that has the screen in this frame, or -1.
@@ -204,6 +212,8 @@ public:
         using modernmenu::Page;
         if (modern::pageLeaves())
             return static_cast<int>(Page::Leaving);         // from the pause page on, over the game and the menu that opens for it
+        if (modern::levelChanges())
+            return static_cast<int>(Page::Loading);
         if (shown)
             return static_cast<int>(Page::Settings);
         if (frame.world && modern::pageWaits())
@@ -293,7 +303,12 @@ public:
         const bool comes = spawns && spawning::waits(army);
         music::frame(modern::pageLeaves(), comes, army, comes ? modern::levelNamed() : std::string());     // docs/music.md
         const int page = pageOf(frame);
-        commanding::frame(page == static_cast<int>(modernmenu::Page::Command));     // before what comes back early: his picture from above goes with his page
+        player::walks(comesIn() && m_ui && !m_ui->writes() && !m_ui->arranging());
+        const POINT pointed = m_pointed;
+        GetCursorPos(&m_pointed);
+        commanding::frame(page == static_cast<int>(modernmenu::Page::Command),
+                          page == static_cast<int>(modernmenu::Page::Command) || page == static_cast<int>(modernmenu::Page::Squad) || page == static_cast<int>(modernmenu::Page::Spawn),
+                          pointed.x != m_pointed.x || pointed.y != m_pointed.y);     // before what comes back early: his picture from above goes with his page
         if (frame.world && mappictures::taking())
             mappictures::take(frame.save, frame.read, frame.height);
         const bool waits = frame.world && modern::pageWaits();
@@ -318,7 +333,7 @@ public:
         m_page = -1;
         // Another page, or the game, takes the place of a page: that one once more, and this picture fades out over what comes.
         // A load that is on its way already gets its page at once: its next picture may be long in coming.
-        if (moves && m_ui && before >= 0 && page != before && (!loading || frame.world || modern::pageBegins()))
+        if (moves && m_ui && before >= 0 && page != before && (!loading || frame.world || modern::pageBegins() || modern::levelChanges()))
         {
             ground(frame, before);
             const bool again = m_ui->drawAgain(frame.device, frame.width, frame.height);
@@ -495,7 +510,7 @@ public:
     {
         const bool menu = menuLogic && menuLogic->getClassId() == CID_MainMenuLogic && (shown || m_page == static_cast<int>(modernmenu::Page::Home));
         if (!menu || !m_window || IsIconic(m_window))
-            return wanted;
+            return m_inWorld && m_window ? (std::max)(wanted, limited()) : wanted;
         if (!graphics::ownsScreen() && m_slowWaits < 3)
         {
             // Windows puts every window together once for each picture of the screen, and tells when.
@@ -508,6 +523,24 @@ public:
                 return 0.0;
             }
         }
+        const int rate = screenRate();
+        return rate > 1 ? 1.0 / rate : wanted;              // 0 and 1: "that of the screen", which says nothing
+    }
+
+    // How long a picture of a match has to last at least, for the player wants no more of them: docs/graphics-settings.md, "Pictures a second".
+    double limited()
+    {
+        if (GetTickCount64() >= m_limitAt)
+        {
+            m_limitAt = GetTickCount64() + 250;
+            const std::string chosen = graphics::value(graphics::settingNamed("screen.frameLimit"));
+            m_limit = chosen == "screen" ? screenRate() : std::atoi(chosen.c_str());
+        }
+        return m_limit > 1 ? 1.0 / m_limit : 0.0;
+    }
+
+    int screenRate()
+    {
         if (GetTickCount64() >= m_rateAt)
         {
             m_rateAt = GetTickCount64() + 2000;
@@ -518,7 +551,7 @@ public:
             m_rate = GetMonitorInfoA(MonitorFromWindow(m_window, MONITOR_DEFAULTTONEAREST), &monitor)
                      && EnumDisplaySettingsA(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode) ? static_cast<int>(mode.dmDisplayFrequency) : 0;
         }
-        return m_rate > 1 ? 1.0 / m_rate : wanted;          // 0 and 1: "that of the screen", which says nothing
+        return m_rate;
     }
 
     // The menu key in a running game. False when the original menu is to answer it.
@@ -658,12 +691,15 @@ public:
         case WM_KEYUP:
             if (wParam == m_scoresKey)
                 m_scoresKey = 0;
+            if (m_inWorld && !keyName(wParam).empty())          // one without a name is none of the HUD's; empty would mean all of them
+                hud::extended::released(keyName(wParam));
             return false;
         case WM_ACTIVATEAPP:
             if (!wParam)
             {
                 m_waitsForKey.clear();
                 m_scoresKey = 0;
+                hud::extended::released(std::string());
             }
             return false;
         default:
@@ -715,7 +751,11 @@ public:
         {
             const graphics::Setting& one = graphics::setting(i);
             const std::string group = one.group;
-            if (!onTab(tab, group, one.name) || !player::offers(group) || !graphics::available(i) || (group == "bots" && !bots::isShown()))
+            // [CHOSEN, not recovered] #15. Saved values stay in the profile.
+            if (group == "volume" && !soundpolicy::session().active &&
+                (!std::strcmp(one.name, "sound.spotted") || !std::strcmp(one.name, "sound.spottedRepeat")))
+                continue;
+            if (!onTab(tab, group, one.name) || !player::offers(group) || !graphics::available(i))
                 continue;
             modernmenu::SettingRow row;
             row.name = one.name;
@@ -731,7 +771,7 @@ public:
             if (row.kind == modernmenu::Kind::Choice && places.size() <= 3)
                 row.all = places;
             row.when = one.when == graphics::AtOnce ? modernmenu::AtOnce
-                     : one.when == graphics::NextLevel ? modernmenu::NextLevel : modernmenu::AtMenu;
+                     : one.when == graphics::NextLevel ? modernmenu::NextLevel : one.when == graphics::AtStart ? modernmenu::NextStart : modernmenu::AtMenu;
             row.cpu = one.cpu;
             row.gpu = one.gpu;
             row.memory = one.memory;
@@ -753,15 +793,21 @@ public:
                 row.value = "0";                    // whatever was chosen with the other renderer: it does nothing here
                 row.why = "screen.renderer.needed";
             }
+            if (ofLamps(row.name) && !row.off && (graphics::rendererInUse() != "dx12" || !modHasLamps(row.name)))
+            {
+                row.off = true;
+                row.value = "0";
+                row.why = graphics::rendererInUse() != "dx12" ? "screen.renderer.needed" : "light.lamps.ofMod";
+            }
             // below the others of its heading
             auto after = rows.end();
             while (after != rows.begin() && (after - 1)->group != group)
                 --after;
             rows.insert(after == rows.begin() ? rows.end() : after, row);
         }
-        if (tab == "maps" && dice::hfe::pages::contents().lists("options.maps", "bots"))
-            bots::add(rows);
-        if (tab == "display" && dice::hfe::pages::contents().lists("options.display", "renderer"))
+        if (tab == "game" && dice::hfe::pages::contents().lists("options.game", "shaking"))
+            shaking::add(rows);
+        if (dice::hfe::pages::contents().lists("options." + tab, "renderer"))
             shaders::add(rows, m_inWorld);
         const std::vector<std::string>& headings = dice::hfe::pages::contents().list("options." + tab);
         const auto place = [&headings](const modernmenu::SettingRow& one) { return std::find(headings.begin(), headings.end(), one.group) - headings.begin(); };
@@ -771,6 +817,13 @@ public:
 
     // Drawn from the depth of the picture, which the game's own Direct3D 9 does not hand out.
     static bool readsDepth(const std::string& name) { return name == "shadows.contact" || name == "light.sunRays"; }
+
+    // Worked out by the graphics card with Direct3D 12 alone, and only where the mod has it: docs/lamps.md.
+    static bool ofLamps(const std::string& name) { return name == "light.lamps" || name == "light.bounce"; }
+    static bool modHasLamps(const std::string& name)
+    {
+        return dice::hfe::functions::on(name == "light.lamps" ? dice::hfe::functions::LampsMany : dice::hfe::functions::LampsBounce);
+    }
 
     // Whether that tab has the heading, and the mod does not hide the setting: contents.con.
     static bool onTab(const std::string& tab, const std::string& group, const std::string& name)
@@ -795,6 +848,9 @@ public:
     void slide(const std::string& name, float fraction, bool done) override
     {
         const int index = graphics::settingNamed(name);
+        bool      shows = false;
+        if (index < 0 && shaking::slide(name, fraction, done, shows))
+            return shows ? showGame() : void();
         if (index < 0)
             return player::slide(name, fraction, done);
         const std::vector<std::string> places = placesOf(index);
@@ -817,7 +873,8 @@ public:
         if (!keys.empty())
             return keys;
         const std::string made = shaders::notice(about);
-        return made.empty() ? bots::notice(about) : made;
+        const std::string set = made.empty() ? shaking::notice(about) : made;
+        return set;
     }
     bool canExchange() override { return player::canExchange(); }
     void exchange() override { player::exchange(); }
@@ -918,8 +975,11 @@ public:
     void step(const std::string& name, int direction) override
     {
         const int index = graphics::settingNamed(name);
+        bool      shows = false;
+        if (index < 0 && shaking::step(name, direction, shows))
+            return shows ? showGame() : void();
         if (index < 0)
-            return shaders::step(name, m_inWorld) || bots::step(name, direction) ? void() : player::step(name, direction);
+            return shaders::step(name, m_inWorld) ? void() : player::step(name, direction);
         showGame(index);
         const std::vector<std::string> places = placesOf(index);
         if (places.empty())
@@ -1108,6 +1168,15 @@ private:
             }
             return true;
         }
+        if (!repeated && m_inWorld && !menuLogic && !shown && !paused && !spawns && !writing() && squading::roams())       // docs/controls.md, "The free camera"
+        {
+            if (keyName(key) == dice::hfe::pages::contents().word("roam.hide"))
+                hud::extended::putAway(!hud::extended::hides());
+            else if (keyName(key) == dice::hfe::pages::contents().word("roam.glide"))
+                viewfield::glide(!viewfield::glides());
+        }
+        if (!repeated && m_inWorld && !menuLogic && !shown && !paused && !spawns && !writing())
+            hud::extended::pressed(keyName(key));   // docs/hud-extended.md; the match gets the key, too
         if (!repeated && m_inWorld && !menuLogic && !shown && !paused && !spawns && !writing() && keyName(key) == graphics::value(graphics::settingNamed("field.key"))
             && !keyName(key).empty())
             m_fieldHidden = !m_fieldHidden;         // the match gets the key, too
@@ -1176,7 +1245,7 @@ private:
             else if (paused)
                 closePause();
             else if (!m_ui->back() && comesIn())
-                spawning::lookedIn() ? spawning::dismiss() : openPause();      // out of the match he has only looked in: back to it
+                openPause();                    // from every page, as from the game itself; its own key, its cross and Enter lead back into the match
             return true;
         }
         if (key == VK_RETURN && repeated)
@@ -1197,6 +1266,8 @@ private:
             commanding::leadersKey();
             return true;
         }
+        if (comesIn() && !m_ui->writes() && !m_ui->arranging() && !(GetKeyState(VK_CONTROL) & 0x8000) && player::walksWith(static_cast<unsigned int>(key)))
+            return true;                            // the map goes with it for as long as it is down: player::walks
         m_ui->keyDown(static_cast<int>(key), (GetKeyState(VK_SHIFT) & 0x8000) != 0, (GetKeyState(VK_CONTROL) & 0x8000) != 0);
         return true;
     }
@@ -1310,8 +1381,9 @@ private:
     WPARAM          m_scoresKey = 0;            // held on the page of the spawn
     ULONGLONG       m_heldUntil = 0;
     ULONGLONG       m_usedAt = 0;
-    int             m_slowWaits = 0, m_rate = 0;    // pace()
-    ULONGLONG       m_rateAt = 0;
+    int             m_slowWaits = 0, m_rate = 0, m_limit = 0;       // pace()
+    POINT           m_pointed = {};                                 // where the pointer was with the last picture
+    ULONGLONG       m_rateAt = 0, m_limitAt = 0;
 };
 
 Overlay& overlay()
@@ -1371,10 +1443,25 @@ void* arrow(void* original)
 }
 
 bool replacesMenu() { return overlay().replacesMenu(); }
+bool pageFades() { return overlay().started && overlay().fades(); }
 bool loadsLevel() { return overlay().loadsLevel(); }
 void readLoadingInput() { overlay().readLoadingInput(); }
 bool loadingInUse() { return overlay().loadingInUse(); }
 double pace(double wanted) { return overlay().started ? overlay().pace(wanted) : wanted; }
+
+// Retail turns round and round until it is time for the next picture, which keeps a thread of the processor busy. A timer of Windows that is exact to half a
+// millisecond waits for the most of it; the rest is as ever, so that the picture is not late.
+void rest(double seconds)
+{
+    const double kExact = 0.0015;
+    static const HANDLE s_timer = CreateWaitableTimerExA(0, 0, 0x00000002, TIMER_ALL_ACCESS);      // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, Windows 10 1803
+    if (!s_timer || !(seconds > 2.0 * kExact))
+        return YieldProcessor();
+    LARGE_INTEGER due;
+    due.QuadPart = -static_cast<LONGLONG>(((std::min)(seconds, 0.1) - kExact) * 1.0e7);
+    if (SetWaitableTimer(s_timer, &due, 0, 0, 0, FALSE))
+        WaitForSingleObject(s_timer, 200);
+}
 bool openPause() { return overlay().openPause(); }
 void closePause() { overlay().closePause(); }
 

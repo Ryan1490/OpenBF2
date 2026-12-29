@@ -16,7 +16,8 @@ is `Menu/Modern/ModernMenuArsenal.cpp` and `pages/arsenal.rml`.
 | Rounds in a magazine, magazines | `ammo.magSize`, `ammo.nrOfMags`, the one in the weapon counted; a rocket or a grenade has its number alone |
 | Spread at 100 m, standing and aiming | `deviation`: a part of the velocity, so metres at a distance; shown in centimetres |
 | Recoil | the middle of the two bounds of `recoil.recoilForceUp` |
-| Muzzle velocity, time to aim, reload | their own lines |
+| Muzzle velocity | its own line, called that of the rocket or of the throw where it is one; a mine and a blade have none |
+| Time to aim, reload | their own lines |
 | Bots hear it at | `soundSphereRadius` of its AI template; a silencer has its own |
 
 The bars are drawn against the weakest and the strongest weapon of the same slot in this mod, so they say something in any mod. For a bar that fills up, more is always better:
@@ -27,6 +28,9 @@ What a mod does not say is not shown. Battlefield 2 knows no weight, so there is
 The weapon stands there while he lives as well: before his own eyes, and what he has in his hands is not drawn for so long (`spawncamera::handsAway`). Things stand there as large as they are beside each other: what is a
 metre long fills the place, a pistol is smaller and a grenade smaller still, though not quite as small as it would be (`WeaponStand`). A pull with the mouse takes the side that one sees along with it.
 
+The classes stand above the list, as on the first tab: another one can be equipped without going back there. A slot has the picture of the weapon as it is chosen, with the names of its sight and of its colours
+below it and their pictures beside it. What is put on the weapon that he has already is on it at once; another weapon waits for *Equip*.
+
 ## What it does not do
 
 It gives nothing. A weapon that is still locked, or that the class may not carry, can be looked at and compared, and says why it cannot be taken; what a player comes in with
@@ -36,6 +40,11 @@ goes the same way as on the first tab, and the server checks it ([the kits](kits
 
 The tab is there with `openbf2.pages.arsenal 1`, [a line of the mod](mod-functions.md). The page can be replaced or styled as any other ([the pages](pages.md)). Nothing has to be written for a new weapon: it is
 read out of its own templates.
+
+A weapon that the mod has with a sight or a silencer from the start (`WeaponTemplate.variant`) is shown with both of them on it, and keeps them when he gives it other colours.
+
+**To look at all of them:** start the game with `OPENBF2_ARSENAL_TOUR=3` in its environment and open the tab. The page goes by itself through every weapon of that place of the kit, bare and
+in each of its colours, for three seconds each, and the error stream says which one it is.
 
 | Setting | Values | |
 |---|---|---|

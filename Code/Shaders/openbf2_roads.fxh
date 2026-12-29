@@ -10,12 +10,16 @@ float RoadGrain(float3 here, float3 broad)
 }
 
 // What a road looks like: `paint` in the light of the ground under it, `light` as that wrote it, sun in a; `grain`: RoadGrain.
-float3 RoadIn(float3 paint, float4 light, float3 sunColor, float3 world, float3 eye, DropPlace place, float3 normal, float3 bent, float grain)
+float3 RoadIn(float3 paint, float4 light, float3 sunColor, float3 world, float3 eye, DropPlace place, float3 normal, float3 bent, float grain LAMPS_FILTER_TAKEN)
 {
 	float3 sun = sunColor * light.a;
 	OpenSurface s;
 	s.paint = paint;
 	s.sky = light.rgb;
+	#if OPENBF2_LAMPS
+		s.sky = bf2_lampsRound(world, bent, normalize(eye - world), s.sky, LAMPS_SHARE, lampsFilter);
+		s.sky += bf2_lamps(world, bent, 0.0, 1.0, 0.0, 1.0, LAMPS_OF_MAPPED);
+	#endif
 	s.sun = sun;
 	s.position = world;
 	s.smooth = normal;

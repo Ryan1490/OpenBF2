@@ -44,6 +44,7 @@ struct Match
     std::vector<Planned> maps;
     int   at = -1;              // in maps
     std::string password, before;       // of a match that is not open; what the server's own file says
+    std::vector<std::string> left;      // to be undone for the bots, who are not there just now: the next level with bots
 };
 Match s_match;
 std::string (*s_lineOf)(const std::string& rule) = 0;
@@ -73,7 +74,7 @@ std::string anyPassword()
     return word;
 }
 
-void run(const std::vector<std::string>& lines)
+void run(const std::vector<std::string>& lines, std::vector<std::string>* left = 0)
 {
     if (!io::mainConsole)
         return;
@@ -81,6 +82,11 @@ void run(const std::vector<std::string>& lines)
     {
         std::string answer;
         io::mainConsole->executeLine(line + "\n", answer, false, false, false, false, true);
+        if (left && line.compare(0, 11, "aiSettings.") == 0 && answer.compare(0, 14, "Unknown object") == 0)
+        {
+            left->push_back(line);
+            continue;
+        }
         if (!answer.empty())
         {
             if (answer[answer.size() - 1] == '!')           // the console's own words when a line did nothing
@@ -296,8 +302,11 @@ void levelBegins(bool server)
 {
     if (!server)
         forget();
-    if (s_match.spoken)
-        run(linesToUndo());
+    std::vector<std::string> undo = s_match.spoken ? linesToUndo() : std::vector<std::string>();
+    if (!s_match.spoken)
+        undo.swap(s_match.left);
+    s_match.left.clear();
+    run(undo, &s_match.left);
     nextOfList();
     s_match.spoken = false;
     s_match.leftOut = s_match.delays = 0;

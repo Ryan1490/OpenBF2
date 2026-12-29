@@ -191,6 +191,39 @@ inline float bestRange(float least, float most, float percentage)
 // From how far he stops on his way for a few shots: `most`, less with a weapon that is no good from there.
 inline float stopsWithin(float most, float best) { return best > 0.0f && best * 1.2f < most ? best * 1.2f : most; }
 
+// Of two targets the one he can shoot now goes first, whatever the other is worth: nobody hits what he has lost from sight.
+inline bool goesBefore(bool can, float score, bool otherCan, float other) { return can != otherCan ? can : score > other; }
+
+// How far he shoots with a weapon that reaches `most` metres by the files of the mod. From a rest an aimed shot goes further: `beyond`
+// times, with a weapon that hits with its round (`straight`: no blast, nothing thrown) and reaches `from` metres at least.
+inline float reaches(float most, bool rests, bool straight, float beyond, float from)
+{
+    return rests && straight && most >= from && beyond > 1.0f ? most * beyond : most;
+}
+
+// Out there he fires a round or two, a few from a belt.
+inline int roundsAt(int rounds, float away, float most, bool belt)
+{
+    const int few = belt ? 4 : 2;
+    return away > most && rounds > few ? few : rounds;
+}
+
+// Whether he stays at a gun that stands there: `sat` seconds since he sat down, `seen` since he saw an enemy from it (negative: nobody).
+inline bool staysAtGun(double sat, double seen, float stay, float pressure)
+{
+    return pressure < 0.7f && (sat < stay || (seen >= 0.0 && seen < stay));
+}
+
+// What a weapon is worth to him now against a man on foot, times what the mod says: a scope is in his way at a few steps, and he does not
+// change his mind with every step of the other.
+inline float handy(float distance, bool precise, bool inHand)
+{
+    return (precise ? 0.45f + 0.55f * curve(distance, 10.0f, 24.0f) : 1.0f) * (inHand ? 1.12f : 1.0f);
+}
+
+// Whether it is one for aimed shots from afar: the mod says so, or it reaches far and has few rounds.
+inline bool isPrecise(bool declared, float reach, int magazine) { return declared || (reach >= 130.0f && magazine > 0 && magazine < 30); }
+
 // 0..1: how well the distance of a place from the enemy suits his weapon.
 inline float rangeSuits(float distance, float best)
 {
@@ -280,6 +313,8 @@ struct DriverFacts
     bool sent = false;                      // he has somewhere to go, and is not there yet
     bool man = true;                        // the target is a soldier
     bool duels = false;                     // he sees it, and his gun reaches it
+    bool vain = false;                      // he has seen it for a while and not fired: it stands too low, too high, or behind something
+    bool must = false;                      // he falls back, or away from where he was caught: nothing stops him
 };
 
 struct DriverMind                           // kept from one target to the next: they change every other second
@@ -298,7 +333,12 @@ inline DriverMove driverMove(const DriverFacts& in, DriverMind& mind)
     const double kLeast = 3.0, kLongest = 12.0, kOnward = 6.0;
     if (in.time < mind.stood || in.time < mind.passes - kOnward)
         mind = DriverMind();                // another game
-    const bool duels = in.duels && !in.man;
+    const bool duels = in.duels && !in.man && !in.vain && !in.must;
+    if (in.vain || in.must)
+    {
+        mind.stands = false;
+        mind.passes = in.time + kOnward;
+    }
     if (mind.stands && in.time - mind.stood >= (duels ? kLongest : kLeast))
     {
         mind.stands = false;
@@ -361,7 +401,7 @@ inline float sweep(unsigned int who, double time, float every, float wide)
 
 // ---- tactical points
 
-enum Purpose { PurposeRefuge, PurposeBound, PurposeHold, PurposeFire };
+enum Purpose { PurposeRefuge, PurposeBound, PurposeHold, PurposeFire, PurposeFlank };
 
 struct Spot
 {
@@ -379,6 +419,7 @@ struct Spot
     float exposedWay = 0.0f;                // 0..1 of the way in the threats' sight
     float height = 0.0f;                    // metres above the threat
     float suits = 1.0f;                     // 0..1: whether his weapon is good from there, rangeSuits
+    float aside = 1.0f;                     // PurposeFlank: 0 = from where he comes, 1 = a right angle to it, or more
 };
 
 // Hidden from each of the threats, crouched 1, lying 0.5, not at all 0, the most pressing first: the second counts for
@@ -426,11 +467,22 @@ inline float spotScore(const Spot& spot, Purpose purpose)
         const float s[] = {hides, gain, 0.3f + 0.7f * detour, spacing, covered, solid, spot.view ? 1.0f : 0.8f};
         return together(s);
     }
+    if (purpose == PurposeFlank)
+    {
+        // Beside somebody who hides: it is there to see him.
+        if (!spot.view)
+            return 0.0f;
+        const float near = 0.25f + 0.75f * curve(way, 90.0f, 15.0f);
+        const float reach = spot.threat < 14.0f ? curve(spot.threat, 5.0f, 10.0f) : 1.0f - 0.6f * curve(spot.threat, 14.0f, 34.0f);
+        const float s[] = {0.55f + 0.45f * hides, near, reach, spacing, covered};
+        return together(s) * (0.4f + 0.6f * clamp01(spot.aside));
+    }
     // To hold or to shoot from: it must see, and the closer the better.
     const float near = 0.35f + 0.65f * curve(way, purpose == PurposeFire ? 30.0f : 45.0f, 3.0f);
     const float high = 0.8f + 0.2f * curve(spot.height, 0.0f, 6.0f);
     const float s[] = {hides, spot.view ? 1.0f : 0.25f, near, spacing, high, solid};
-    return together(s) * (0.7f + 0.3f * clamp01(spot.suits));
+    // However near and however good the view: in the open it is where he falls.
+    return together(s) * (0.7f + 0.3f * clamp01(spot.suits)) * (0.6f + 0.4f * clamp01(cover * 1.6f));
 }
 
 // ---- noticing: an enemy in a clear line is seen sooner or later, and the less he shows the later

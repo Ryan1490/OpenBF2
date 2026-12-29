@@ -82,6 +82,7 @@ spawn   | weight.fill           | .spawnFill                        |
 spawn   | map                   | #spawnMap                         | the map; its height follows from its width | right top
 spawn   | places                | #spawnWhere                       | where he can come in, and a hint | right bottom
 spawn   | places.title          | #spawnWhere .spawnCaption         |
+spawn   | places.kind           | .spawnPlaceCaption                |
 spawn   | places.item           | .spawnPlace                       |
 spawn   | places.item.hover     | .spawnPlace:hover                 |
 spawn   | places.item.chosen    | .spawnPlace.chosen                |

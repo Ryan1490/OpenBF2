@@ -582,7 +582,7 @@ void EditSession::planNavmesh(SavePlan& plan, bool force)
     const std::string folder = folderOnDisk();
     const std::string inGame = (dice::hfe::settings ? dice::hfe::settings->stringGet("GSLevelDirectory", "Levels/") : std::string("Levels/"))
                              + m_level.name() + "/AI/Navmesh";
-    const std::string lines = folder + "AI/Navmesh.ai", mesh = folder + "AI/Navmesh.bin";
+    const std::string lines = folder + "AI/Navmesh.ai", mesh = folder + "AIPathFinding/Navmesh.bin";
     if (folder.empty())
     {
         part.refuse("the navigation mesh is NOT saved: the level has no folder of its own in this mod");
@@ -625,7 +625,7 @@ void EditSession::planNavmesh(SavePlan& plan, bool force)
         char text[400];
         if (!saved.changed())
             return std::string("the navigation mesh is saved as it is already");
-        std::snprintf(text, sizeof(text), withMesh ? "navigation mesh saved: %u changes by hand (%sAI/Navmesh.ai) and the mesh, %.1f MB (Navmesh.bin)"
+        std::snprintf(text, sizeof(text), withMesh ? "navigation mesh saved: %u changes by hand (%sAI/Navmesh.ai) and the mesh, %.1f MB (AIPathFinding/Navmesh.bin)"
                       : "navigation mesh: %u changes by hand saved (%sAI/Navmesh.ai); no mesh was made, so none is saved",
                       static_cast<unsigned>(changes), folder.c_str(), size);
         return std::string(text);

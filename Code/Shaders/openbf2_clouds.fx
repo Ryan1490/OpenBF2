@@ -439,7 +439,7 @@ FloorOut FloorPixel(SkyVertex input, uniform bool volume)
 	FloorOut output;
 	output.color = float4(color, alpha);
 	float metres = CloudFloor.x / down * dot(way, WeatherRays[2].xyz);
-	#if OPENBF2_LOG_DEPTH
+	#if OPENBF2_DEPTH == 1
 		output.depth = SurfaceDepth(metres + 1.0);
 	#else
 		output.depth = min(CloudFloor.y + CloudFloor.z / max(metres, 0.1), 0.99999);
@@ -470,20 +470,28 @@ technique CloudManyBelow { PLAIN_PASS(PartVertex(), CloudsMany(-1.0)) }
 technique CloudShade { PLAIN_PASS(PieceVertex(), ShadePixel()) }
 
 // Only where the sky was drawn: the engine marks it. The dome of a map leaves a depth there that is closer than many of the clouds below
-// who flies: it is put as far away as there is.
+// who flies: it is put as far away as there is. With a reversed depth it is there from the start, and nothing else is (RenderView.cpp).
+#if OPENBF2_DEPTH == 2
+	#define SKY_ZFUNC LESSEQUAL
+	#define SKY_STENCIL FALSE
+#else
+	#define SKY_ZFUNC ALWAYS
+	#define SKY_STENCIL TRUE
+#endif
+
 #define SKY_PASS(VOLUME) \
 	pass P0 \
 	{ \
 		CullMode = NONE; \
 		ZEnable = TRUE; \
 		ZWriteEnable = TRUE; \
-		ZFunc = ALWAYS; \
+		ZFunc = SKY_ZFUNC; \
 		AlphaTestEnable = FALSE; \
 		AlphaBlendEnable = TRUE; \
 		SrcBlend = ONE; \
 		DestBlend = INVSRCALPHA; \
 		FogEnable = FALSE; \
-		StencilEnable = TRUE; \
+		StencilEnable = SKY_STENCIL; \
 		StencilFunc = EQUAL; \
 		StencilRef = 128; \
 		StencilMask = 128; \

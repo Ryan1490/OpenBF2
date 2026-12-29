@@ -22,6 +22,8 @@
 #include "../../RendDX9/Texture.h"                    // EngineTexture, textureDims, textureAddRef
 #include "../../RendDX9/TextureAtlas/TextureAtlas.h"  // TextureAtlasEntry
 #include "../FontSystem/HiDpiFontTexture.h"
+#include "SharpIcons.h"
+#include "SharpIconsTexture.h"
 #include <algorithm>
 #include <cmath>
 #if !defined(_MSC_VER) || !defined(_M_IX86)
@@ -81,6 +83,9 @@ public:
     void  fillCanvas(unsigned char color);                           // +0x6C
     void  beginShape(unsigned char clearValue);                      // +0x74
     void  applyCanvas(short mode);                                   // +0x78
+    bool  setPixels(int width, int height, const unsigned char* dots);          // [CHOSEN, not recovered] docs/hud-extended.md
+    bool  putPixels(int x, int y, int width, int height, const unsigned char* dots, int pitch);
+    bool  makeTarget(int width, int height);                                    // [CHOSEN, not recovered] docs/screens.md
     void  onDeviceLost();                                            // listener +0x00  0x10088920
     void  onDeviceReset();                                           // listener +0x04  0x10088940
     // The listener thunks receive the subobject (shipped this + 4).
@@ -147,6 +152,8 @@ private:
     std::string m_hidpiFontPath;
     dx9rend::EngineTexture* m_hidpiFontAtlas = nullptr;
     int m_hidpiFontScale = 0;
+    void sharpen(const std::string& path, float left, float top);
+    dx9rend::EngineTexture* m_sharpIcon = nullptr;      // [CHOSEN, not recovered] openbf2.hud.sharpIcons: in place of m_texture
 };
 
 
@@ -417,6 +424,18 @@ void* MemeTexture::queryInterface(unsigned int iid) const
 {
     if (iid == RD9_IID_IBASE || iid == IID_IMemeTexture)
         return const_cast<MemeTexture*>(this);
+    if (iid == 0x4F425058u)                     // [CHOSEN, not recovered] IMemeTexture.h, kPixelsQuery
+    {
+        static const struct
+        {
+            bool (*set)(void*, int, int, const unsigned char*);
+            bool (*target)(void*, int, int);
+            bool (*part)(void*, int, int, int, int, const unsigned char*, int);
+        } s_pixels = { [](void* picture, int width, int height, const unsigned char* dots) { return static_cast<MemeTexture*>(picture)->setPixels(width, height, dots); },
+                       [](void* picture, int width, int height) { return static_cast<MemeTexture*>(picture)->makeTarget(width, height); },
+                       [](void* picture, int x, int y, int width, int height, const unsigned char* dots, int pitch) { return static_cast<MemeTexture*>(picture)->putPixels(x, y, width, height, dots, pitch); } };
+        return const_cast<void*>(static_cast<const void*>(&s_pixels));
+    }
     return 0;
 }
 
@@ -498,7 +517,10 @@ void MemeTexture::setTexture(const char* name, const char* prefix, int flags)
             m_pixelHeight  = static_cast<int>(static_cast<double>(m_pageHeight) * m_uvHeight);
 
             if (rec->page)                                      // the shipped `if (v11[4]) return`
+            {
+                sharpen(full, m_uOffset, m_vOffset);
                 return;
+            }
         }
     }
 
@@ -525,6 +547,26 @@ void MemeTexture::setTexture(const char* name, const char* prefix, int flags)
     ::renddx9abi::logf("Meme::Texture::setTexture(\"%s%s\"): loader path -> 0x%p %dx%d",
                        prefix, name, m_texture, m_pixelWidth, m_pixelHeight);
     configureHiDpiFont(full);
+    sharpen(full, 0.0f, 0.0f);
+}
+
+// [CHOSEN, not recovered] docs/mod-functions.md, openbf2.hud.sharpIcons. The HUD goes on counting with the dots that the file has: only what is drawn is finer.
+void MemeTexture::sharpen(const std::string& path, float left, float top)
+{
+    if (!sharpicons::on() || !m_texture)
+        return;
+    std::string plain;
+    dx9rend::pathStripExtension(plain, path);
+    std::replace(plain.begin(), plain.end(), '\\', '/');
+    dx9rend::pathToLower(plain);
+    if (!sharpicons::isMapIcon(plain))
+        return;
+    m_sharpIcon = sharpicons::sharpened(static_cast<dx9rend::EngineTexture*>(m_texture), static_cast<int>(left * m_pageWidth + 0.5f), static_cast<int>(top * m_pageHeight + 0.5f),
+                                        m_pixelWidth, m_pixelHeight);
+    if (!m_sharpIcon)
+        return;
+    m_uOffset = m_vOffset = 0.0f;               // it has a texture of its own now, also where it was a part of a larger one
+    m_uvWidth = m_uvHeight = m_uvWidthCopy = m_uvHeightCopy = 1.0f;
 }
 
 // [CHOSEN, not recovered] Rebuild the font pages used by HudElementsSpawn.con
@@ -582,6 +624,9 @@ void MemeTexture::refreshHiDpiFont()
 
 void MemeTexture::clearHiDpiFont()
 {
+    if (m_sharpIcon)
+        dx9rend::textureReleaseRef(m_sharpIcon);
+    m_sharpIcon = nullptr;
     if (m_hidpiFontPath.empty())
         return;
     hidpiRemovePending(this);
@@ -592,6 +637,8 @@ void MemeTexture::clearHiDpiFont()
 
 void* MemeTexture::engineTexture() const
 {
+    if (m_sharpIcon)
+        return m_sharpIcon;
     if (m_hidpiFontAtlas)
         return m_hidpiFontAtlas;
     return m_texture;
@@ -599,6 +646,8 @@ void* MemeTexture::engineTexture() const
 
 int MemeTexture::getPageWidth() const
 {
+    if (m_sharpIcon)
+        return static_cast<int>(dx9rend::textureDims(m_sharpIcon)[0]);
     if (m_hidpiFontAtlas)
         return static_cast<int>(dx9rend::textureDims(m_hidpiFontAtlas)[0]);
     return m_pageWidth;
@@ -606,6 +655,8 @@ int MemeTexture::getPageWidth() const
 
 int MemeTexture::getPageHeight() const
 {
+    if (m_sharpIcon)
+        return static_cast<int>(dx9rend::textureDims(m_sharpIcon)[1]);
     if (m_hidpiFontAtlas)
         return static_cast<int>(dx9rend::textureDims(m_hidpiFontAtlas)[1]);
     return m_pageHeight;
@@ -699,6 +750,65 @@ bool MemeTexture::drawOther(MemeTexture* other, void* request)
 // Drops this texture reference and evicts surviving textures from the manager cache; destroys unreferenced textures.
 
 // PE 0x10089280
+// [CHOSEN, not recovered] docs/hud-extended.md. In memory that outlasts a reset of the device, as the pictures of files are.
+bool MemeTexture::setPixels(int width, int height, const unsigned char* dots)
+{
+    if (!m_texture || m_pixelWidth != width || m_pixelHeight != height)
+    {
+        releaseTexture();
+        const int savedClass   = ::dice::hfe::dx9rend::textureManagerSwapDefaultMipClass(1);
+        const int savedManaged = ::dice::hfe::dx9rend::textureManagerSwapManaged(1);
+        m_texture = ::dice::hfe::dx9rend::textureManagerCreateEmpty(static_cast<unsigned int>(width), static_cast<unsigned int>(height), 21, 1, 0, 0);
+        ::dice::hfe::dx9rend::textureManagerSwapManaged(savedManaged);
+        ::dice::hfe::dx9rend::textureManagerSwapDefaultMipClass(savedClass);
+        if (!m_texture)
+            return false;
+        m_pixelWidth = m_pageWidth = width;
+        m_pixelHeight = m_pageHeight = height;
+        m_uOffset = m_vOffset = 0.0f;
+        m_uvWidth = m_uvHeight = m_uvWidthCopy = m_uvHeightCopy = 1.0f;
+    }
+    IDirect3DTexture9* const texture = static_cast<IDirect3DTexture9*>(static_cast<::dice::hfe::dx9rend::EngineTexture*>(m_texture)->baseTexture);
+    D3DLOCKED_RECT           locked = {};
+    if (!texture || FAILED(texture->LockRect(0, &locked, 0, 0)))
+        return false;
+    for (int y = 0; y < height; ++y)
+        ::memcpy(static_cast<unsigned char*>(locked.pBits) + y * locked.Pitch, dots + static_cast<size_t>(y) * width * 4, static_cast<size_t>(width) * 4);
+    texture->UnlockRect(0);
+    return true;
+}
+
+bool MemeTexture::putPixels(int x, int y, int width, int height, const unsigned char* dots, int pitch)
+{
+    IDirect3DTexture9* const texture = m_texture ? static_cast<IDirect3DTexture9*>(static_cast<::dice::hfe::dx9rend::EngineTexture*>(m_texture)->baseTexture) : 0;
+    const RECT               place = { x, y, x + width, y + height };
+    D3DLOCKED_RECT           locked = {};
+    if (!texture || x < 0 || y < 0 || x + width > m_pixelWidth || y + height > m_pixelHeight || FAILED(texture->LockRect(0, &locked, &place, 0)))
+        return false;
+    for (int row = 0; row < height; ++row)
+        ::memcpy(static_cast<unsigned char*>(locked.pBits) + row * locked.Pitch, dots + static_cast<size_t>(row) * pitch, static_cast<size_t>(width) * 4);
+    texture->UnlockRect(0);
+    return true;
+}
+
+bool MemeTexture::makeTarget(int width, int height)
+{
+    releaseTexture();
+    const int savedClass = ::dice::hfe::dx9rend::textureManagerSwapDefaultMipClass(1), savedManaged = ::dice::hfe::dx9rend::textureManagerSwapManaged(0),
+              savedRecreate = ::dice::hfe::dx9rend::textureManagerSwapRecreateMode(1);
+    m_texture = ::dice::hfe::dx9rend::textureManagerCreateEmpty(static_cast<unsigned int>(width), static_cast<unsigned int>(height), 21, 1, 1, 0);
+    ::dice::hfe::dx9rend::textureManagerSwapManaged(savedManaged);
+    ::dice::hfe::dx9rend::textureManagerSwapRecreateMode(savedRecreate);
+    ::dice::hfe::dx9rend::textureManagerSwapDefaultMipClass(savedClass);
+    if (!m_texture)
+        return false;
+    m_pixelWidth = m_pageWidth = width;
+    m_pixelHeight = m_pageHeight = height;
+    m_uOffset = m_vOffset = 0.0f;
+    m_uvWidth = m_uvHeight = m_uvWidthCopy = m_uvHeightCopy = 1.0f;
+    return true;
+}
+
 void MemeTexture::releaseTexture()
 {
     clearHiDpiFont();

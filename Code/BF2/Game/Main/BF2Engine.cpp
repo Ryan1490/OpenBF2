@@ -55,6 +55,9 @@
 #include "../../Scene/Object/GridSearch.h"
 #include "../../Scene/Object/LineBatch.h"
 #include "../Functions/FunctionEngine.h"
+#include "../Functions/ModFolder.h"
+#include "../Functions/ModLog.h"
+#include "../Lamps/LampsEngine.h"
 #include "../Weather/WeatherEngine.h"
 #include "../GameServer/ServerSettings.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -982,6 +985,7 @@ bool BF2Engine::init(const std::string& commandLine)
     if (!isDedicated())
     {
         io::mainConsole->run("Settings/Sound.con", "", "", "", "", "", "", "", "", io::Console::ignoredString_);
+        modfolder::run(modfolder::Sound);       // [CHOSEN, not recovered] docs/mod-functions.md
         io::mainConsole->run("Menu/MenuSounds.con", "", "", "", "", "", "", "", "", io::Console::ignoredString_);
     }
 
@@ -1154,6 +1158,7 @@ void BF2Engine::initDefaultSettings()
 #if !DEDICATED
     sm->registerUserVar("GSShadersAtMenu",              true,  io::VariableSet(0));  // bool. [CHOSEN, not recovered] docs/loading.md: 0 in the file of a
                                                                                      // mod, which keeps it; absent it is not written
+    sm->registerUserVar("GSReversedDepth",              true,  io::VariableSet(0));  // bool. [CHOSEN, not recovered] docs/direct3d-12.md, "Depth": the same
 #endif
     sm->registerUserVar("GSInterpolationTime",          true,  io::VariableSet(0));  // 100
     sm->registerUserVar("GSExtrapolationTime",          true,  io::VariableSet(0));  // 1200
@@ -1298,6 +1303,7 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
         // [CHOSEN, not recovered] OpenBF2 option: the renderer (Platform/Gfx11/Switch.h).
         parser.add( 96, "dx11",                   "Render with Direct3D 11 (1) or Direct3D 9 (0, default)");
         parser.add( 97, "dx12",                   "Render with Direct3D 12 (1); wins over +dx11");
+        parser.add( 98, "renderer",               "Render with dx9, dx11 or dx12, whatever the options say");
 #endif
         parser.add( 93, "engineShaders",          "Use the engine's own shaders before the mod's (0 or 1; default: 1)");
 #endif
@@ -1553,6 +1559,15 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
                     break;
                 case 97: // +dx12 0|1 - as +dx11
                     SetEnvironmentVariableA("BF2_GFX_DX12", value == "1" ? "1" : "0");
+                    break;
+                case 98: // +renderer dx9|dx11|dx12 - both of them in one word, and the only one that says Direct3D 9
+                    if (value != "dx9" && value != "d3d9" && value != "dx11" && value != "dx12") {
+                        std::fprintf(stderr, "+renderer: expected dx9, dx11 or dx12\n");
+                        std::fflush(stderr);
+                        return false;
+                    }
+                    SetEnvironmentVariableA("BF2_GFX_DX11", value == "dx11" ? "1" : "0");
+                    SetEnvironmentVariableA("BF2_GFX_DX12", value == "dx12" ? "1" : "0");
                     break;
 #endif
                 case 93: // +engineShaders 0|1 - [CHOSEN, not recovered] docs/engine-shaders.md
@@ -2027,6 +2042,18 @@ static io::IArchive* mountOfMod(const char* name, const char* where, bool first)
     return files->getBaseSystem()->fileExists(file) ? files->mountArchiveFile(file, where, first) : 0;
 }
 
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#22. A mod with its own
+// stock content manifest uses only its supplied archives. Decide before
+// mounting optional files, on both hosts and clients. The engine's
+// original content verification and the mod's manifest are untouched.
+static bool modOwnsArchives()
+{
+    const std::string mod = settings->stringGet("GSModDirectory", "");
+    io::FileManager* const files = static_cast<io::FileManager*>(io::fileManager);
+    return mod.empty() || !files || !files->getBaseSystem() ||
+           files->getBaseSystem()->fileExists(mod + "/std_archive_mod.md5");
+}
+
 #if !DEDICATED
 // What openbf2_version.txt says of the shaders of this archive.
 static std::string shaderVersion(io::IArchive& from)
@@ -2046,6 +2073,9 @@ static std::string shaderVersion(io::IArchive& from)
 // file, or with +engineShaders 0 or OPENBF2_SHADERS=0, every shader comes from the mod's own archives.
 static void mountEngineShaders()
 {
+    // Also called when leaving a night map.
+    if (modOwnsArchives())
+        return;
     const char* const variable = std::getenv("OPENBF2_SHADERS");
     if (!settings->boolGet("GSEngineShaders", !variable || std::strcmp(variable, "0") != 0))
         return;
@@ -2092,9 +2122,45 @@ void engineShadersForLevel(const std::string& level)
 #endif
 }
 
+// [CHOSEN, not recovered] docs/bot-soldiers.md, "The pose": the clips of ours, which a mod can have its own of.
+static void mountOwnAnimations()
+{
+#if defined(_WIN32)
+    char file[MAX_PATH];
+    const DWORD length = GetModuleFileNameA(0, file, MAX_PATH);
+    if (!length || length >= MAX_PATH)
+        return;
+    std::string path(file, length);
+#elif defined(__linux__)
+    char file[PATH_MAX];
+    const ssize_t length = readlink("/proc/self/exe", file, sizeof(file));
+    if (length <= 0)
+        return;
+    std::string path(file, static_cast<size_t>(length));
+#else
+    std::string path;
+#endif
+    const size_t slash = path.find_last_of("\\/");
+    path = (slash == std::string::npos ? std::string() : path.substr(0, slash + 1)) + "openbf2_animations.zip";
+    io::FileManager* const files = static_cast<io::FileManager*>(io::fileManager);
+    if (std::FILE* const there = std::fopen(path.c_str(), "rb"))
+    {
+        std::fclose(there);
+        files->mountArchiveFile(path, "openbf2_animations", false);
+    }
+}
+
 // [CHOSEN, not recovered] Mounted first, so that its files come before those of the mod: docs/engine-shaders.md.
 void BF2Engine::mountOwnArchives()
 {
+    if (modOwnsArchives())
+    {
+        // In OpenBF2.log too: nobody who starts the game with a double click sees the error output.
+        modlog::wrong("Archives: this mod has a std_archive_mod.md5, so OpenBF2 adds none of its own archives to it: its effects of the picture, its weather "
+                      "and its animations stay off. A copy of the mod without its .md5 files has them");
+        return;
+    }
+    mountOwnAnimations();
 #if !DEDICATED
     if (!isDedicated())
         mountEngineShaders();
@@ -2145,9 +2211,10 @@ bool BF2Engine::initEngine()
                                        io::Console::ignoredString_);
 
     io::fileManager->permitMountArchives(false);
+    modfolder::mountArchives();                         // [CHOSEN, not recovered] docs/mod-functions.md
     weather::modIsThere();                              // [CHOSEN, not recovered] docs/weather.md: before any settings
     if (!isDedicated())                                 // a server reads it where it has always done so: GameServer::init
-        functions::readMod("openbf2.con", false);       // [CHOSEN, not recovered] docs/mod-functions.md
+        functions::readMod(false);                      // [CHOSEN, not recovered] docs/mod-functions.md
 
     if (!initLocalization())
         return false;
@@ -2177,6 +2244,7 @@ bool BF2Engine::initEngine()
     modInfo->init();                            // ModInfo vptr+0x10 = _ZN4dice3hfe7ModInfo4initEv
                                                 // A failed renderer initialization skips console/client setup and proceeds to
                                                 // network initialization. Preserve this behavior for renderer-free dedicated startup.
+    lamps::listen();                            // [CHOSEN, not recovered] docs/lamps.md: the renderer asks when it makes its shaders
     if (bf2EngineSetup->initRenderer())
     {
         if (!isDedicated())
@@ -2188,7 +2256,7 @@ bool BF2Engine::initEngine()
             static_cast<LocalProfileManager*>(static_cast<ILocalProfileManager*>(
                 classManager->getSingleton("LocalProfileManager")))->applyFirstStartVideoDefaults();
             graphics::started();        // [CHOSEN, not recovered] docs/graphics-settings.md
-            functions::readMod("openbf2.con");          // once more: the renderer has brought its own lines
+            functions::readMod();                       // once more: the renderer has brought its own lines
             graphics::modIsRead();
             modern::start();
 #endif
@@ -2438,7 +2506,12 @@ bool BF2Engine::mainLoop()
     {
         double target = frameStartWallClock + preferredFrameTime - lastWallDelta;
         while (target > wallNow)                                    //  (jbe exits)
+        {
+#if !DEDICATED
+            modern::rest(target - wallNow);                         // [CHOSEN, not recovered] docs/graphics-settings.md, "Pictures a second"
+#endif
             wallNow = g_system->getWallClockTime();                 //  vcall +0x1C
+        }
     }
 
     // mainLoopDeltaTime (+0x34), 0x81373F0-0x8137428. Same clamp as frameTime below, but fed by
@@ -3706,6 +3779,14 @@ void BF2Engine::restartBF2()
     // "open", buf, commandLine, 0, SW_SHOWNORMAL); a result <= 32 leaves the game running.
     char fileName[MAX_PATH];
     GetModuleFileNameA(0, fileName, MAX_PATH);
+#if defined(_WIN32)
+    // [CHOSEN, not recovered] docs/direct3d-12.md. The new process gets these with the rest of ours, and they win over the options: it would draw with what this one began with.
+    if (graphics::rendererByOptions() || graphics::rendererNow() == graphics::RendererAtNextStart)
+    {
+        SetEnvironmentVariableA("BF2_GFX_DX11", 0);
+        SetEnvironmentVariableA("BF2_GFX_DX12", 0);
+    }
+#endif
     if (reinterpret_cast<INT_PTR>(ShellExecuteA(0, "open", fileName, commandLine.c_str(), 0, SW_SHOWNORMAL)) <= 32)
         return;
 #endif

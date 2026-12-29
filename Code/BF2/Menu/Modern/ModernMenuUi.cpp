@@ -13,6 +13,7 @@
 #include "ModernMenuField.h"
 #include "ModernMenuHome.h"
 #include "ModernMenuRenderer.h"
+#include "ModernMenuSounds.h"
 #include "ModernMenuStyle.h"
 #include "../MenuViewport.h"
 #include "../../Game/Pages/PageContents.h"
@@ -171,6 +172,9 @@ public:
     }
     Rml::FileHandle Open(const Rml::String& path) override
     {
+        // A page has nothing from outside the folders of the pages, the mod and its archives. A drive in the name, and that way also another computer, comes from a server.
+        if (path.find(':', path.compare(0, 5, "game:") == 0 || path.compare(0, 5, "page:") == 0 ? 5 : 0) != std::string::npos)
+            return 0;
         std::unique_ptr<Opened> opened(new Opened());
         if (path.compare(0, 5, "game:") == 0)       // a mod names a picture as hudBuilder does, or with its whole path
             return m_game.readFile(path.substr(5), opened->data) || m_game.readFile("Menu/HUD/Texture/" + path.substr(5), opened->data)
@@ -404,6 +408,8 @@ public:
             m_backend.log("no font to write with");
             return false;
         }
+        m_sounds.reset(new Sounds(m_game));
+        m_sounds->listen(*m_context);
         m_files.arrange([this](const std::string& name, std::string& rml) { arrangePage(name, rml); });
         takeBook();
         readNames();
@@ -435,6 +441,7 @@ public:
         Rml::Element* const kept = page == Page::Settings && ratio != m_context->GetDensityIndependentPixelRatio() ? chosenRow() : nullptr;
         const float top = kept ? kept->GetAbsoluteTop() : 0.0f;
         m_context->SetDensityIndependentPixelRatio(ratio);
+        m_game.at.clear();                              // of a button that kept the end of its press for itself
         readAgain();
         if (m_arranger && m_arranger->open())
             arranged();
@@ -509,7 +516,30 @@ public:
                           1000.0 * (ended - begun), 1000.0 * (told - begun), 1000.0 * (laid - told), 1000.0 * (ended - laid));
             m_backend.log(line);
         }
+        if (page == Page::Loading)
+            readAhead();
         return drawn;
+    }
+
+    // While a level loads, the pages of the match are read once, one with each picture, and closed again: their sheets are kept (External/rmlui, StyleSheetFactory).
+    // The first page to open in the match waited for them, 40 ms more than when it opens again.
+    void readAhead()
+    {
+        static const char* const files[] = { "spawn.rml", "squad.rml", "arsenal.rml", "command.rml", "pause.rml" };
+        if (m_aheadOf != m_dressed)             // other colours, another size: they are read anew
+        {
+            m_aheadOf = m_dressed;
+            m_ahead = -3;                       // the page of the load itself comes first
+        }
+        if (m_ahead >= static_cast<int>(sizeof(files) / sizeof(files[0])) || m_ahead++ < 0)
+            return;
+        const std::string file = files[m_ahead - 1];
+        if (m_files.find(file).empty())
+            return;
+        m_home->opens();
+        if (Rml::ElementDocument* const one = m_context->LoadDocument("page:/" + file))
+            one->Close();
+        m_context->Update();
     }
 
     // OPENBF2_MENU_TRACE: how evenly the pictures of a page follow each other, once a second.
@@ -1054,7 +1084,7 @@ private:
     }
 
     static bool isKey(const std::string& setting) { return setting == "page.key" || setting == "field.key" || setting == "field.killerKey" || setting.compare(0, 6, "radio.") == 0
-                                                                     || setting.compare(0, 12, "command.key.") == 0; }
+                                                                     || setting.find(".key.") != std::string::npos; }      // hud.key.page, vision.key.next, command.key.go
 
     // A value as the player reads it: its own text, or the number in the setting's unit.
     std::string shownValue(const SettingRow& row) const
@@ -1756,6 +1786,7 @@ private:
         const std::string file = kFiles[static_cast<int>(page)];
         if (m_backend.language() != m_language)
             loadTexts();
+        m_home->opens();
         m_document = m_context->LoadDocument("page:/" + file);
         if (m_document)
         {
@@ -1929,6 +1960,8 @@ private:
     std::unique_ptr<Field>             m_field;             // over the match
     bool                               m_fieldFailed = false;
     unsigned                           m_dressed = 0, m_fieldWears = 0;      // how often the sheets or the words have changed
+    unsigned                           m_aheadOf = 0;                        // readAhead()
+    int                                m_ahead = 0;
     Rml::ElementDocument*              m_document = nullptr;
     Page                               m_page = Page::Settings;
     bool                               m_missing = false;
@@ -1938,6 +1971,7 @@ private:
     double                             m_paceSince = 0.0, m_paceLast = 0.0, m_paceLongest = 0.0, m_paceDrawn = 0.0, m_paceParts[3] = { 0.0, 0.0, 0.0 };
     Rml::DataModelHandle               m_model;
     std::unique_ptr<Home>              m_home;
+    std::unique_ptr<Sounds>            m_sounds;
     std::unique_ptr<Arranger>          m_arranger;
     bool                               m_arranges = false;      // the page that is made next is arranged
     bool                               m_arrangeNext = false;   // he has pressed the button on it

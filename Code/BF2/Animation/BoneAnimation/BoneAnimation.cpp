@@ -1,6 +1,7 @@
 // Bone-animation loading, frame storage, and pose sampling.
 
 #include "BoneAnimation.h"
+#include "FramesInside.h"             // [CHOSEN, not recovered]
 #include "AnimationSampleArithmetic.h"
 #include "AnimationManager.h"
 #include "Skeleton.h"
@@ -89,12 +90,29 @@ void BoneAnimation::setLength(float length_)
 
 // Version-4 .baf loader: quantized quaternion/translation channels at 24 frames per second.
 // Shared file/cursor storage makes loading non-reentrant. Already-loaded animations return true.
-// Missing files report a fatal error; a rejected version retains the allocated file buffer.
+// Missing files report a fatal error; the default path retains the buffer on a rejected version.
 // The file flags are [UNRESOLVED]. This implementation bounds channel copies, unlike retail.
 namespace {
 // Shared parser cursors; loading is not reentrant.
 unsigned char* s_fileBase = 0;
 unsigned char* s_cursor   = 0;
+
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_BAF_CLEANUP) && BF2_ANIM_BAF_CLEANUP
+#define BF2_BAF_SCOPE 1
+// [CHOSEN, not recovered] docs/retail-fixes.md: rejected BAF versions (Ryan1490/OpenBF2#8).
+struct BafBuffer
+{
+    unsigned char* data;
+    ~BafBuffer()
+    {
+        delete[] data;
+        s_fileBase = nullptr;
+        s_cursor = nullptr;
+    }
+};
+#else
+#define BF2_BAF_SCOPE 0
+#endif
 
 template <typename T> T readField()
 {
@@ -104,6 +122,10 @@ template <typename T> T readField()
     return v;
 }
 } // namespace
+
+#ifdef BF2_BAF_CHECK
+bool testBafBufferReleased() { return !s_fileBase && !s_cursor; }
+#endif
 
 bool BoneAnimation::load(const std::string& path)
 {
@@ -122,12 +144,21 @@ bool BoneAnimation::load(const std::string& path)
 
     hfe::io::IStream* stream = file.getStream();
     const unsigned int size = static_cast<unsigned int>(file.getSize());
+#if BF2_BAF_SCOPE
+    if (size < sizeof(int))
+        return false;
+    BafBuffer storage{new unsigned char[size]};
+    s_fileBase = s_cursor = storage.data;
+    if (stream->read(s_cursor, size) != size)
+        return false;
+#else
     s_fileBase = new unsigned char[size];
     s_cursor   = s_fileBase;
     stream->read(s_cursor, size);          // the whole file, one call
+#endif
 
     if (readField<int>() != 4)
-        return false;                      // s_fileBase leaks here - dice's
+        return false;
 
     // The bone id list
     m_boneCount = readField<unsigned short>();
@@ -192,8 +223,10 @@ bool BoneAnimation::load(const std::string& path)
         }
     }
 
+#if !BF2_BAF_SCOPE
     if (s_fileBase)
         operator delete[](s_fileBase);
+#endif
 
     // The length
     // twenty-four frames PER second, and the file's length only becomes the active length when
@@ -219,8 +252,13 @@ bool BoneAnimation::reload(const std::string& path)
 
     cleanup();
     m_loaded = false;
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_BAF_RELOAD) && BF2_ANIM_BAF_RELOAD
+    // [CHOSEN, not recovered] docs/retail-fixes.md: BAF reload result (Ryan1490/OpenBF2#8).
+    return load(path);
+#else
     load(path);                            // result discarded
     return true;
+#endif
 }
 
 // seven bytes - empty on this build. The per-bone form below it is the real work.
@@ -274,6 +312,7 @@ void BoneAnimation::applyOnSkeletonBone(Skeleton& skeleton, int bone,
             m_frameB = m_frameA + 1;
             if (m_frameB >= frameCount) m_frameB = 0;
         }
+        keepFramesInside(frameCount, m_frameA, m_frameFraction, m_frameB);      // [CHOSEN, not recovered]
     }
 #else
     // [CHOSEN, not recovered] MSVC uses the existing native frame-cache evaluation.
@@ -407,6 +446,7 @@ void BoneAnimation::updateFrameCache(float time)
     m_lastTime = time;
     framesAt(time, m_invLength, m_compressed.frameCount, looping, m_frameA, m_frameFraction, m_frameB);
 #endif
+    keepFramesInside(m_compressed.frameCount, m_frameA, m_frameFraction, m_frameB);     // [CHOSEN, not recovered]
 }
 
 
@@ -468,6 +508,7 @@ void BoneAnimation::getValue(int bone, float time, hfe::Quat& rotation, hfe::Vec
         {
             framesAt(time, m_invLength, m_compressed.frameCount, looping,
                      entry.frameA, entry.frameFraction, entry.frameB);
+            keepFramesInside(m_compressed.frameCount, entry.frameA, entry.frameFraction, entry.frameB);
             entry.animation = this;
             entry.time = time;
         }

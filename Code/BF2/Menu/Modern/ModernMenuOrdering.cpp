@@ -14,6 +14,7 @@
 #include "../../Game/Command/CommandEngine.h"
 #include "../../Game/Command/DropVehicles.h"
 #include "ModernMenuCommanding.h"
+#include "ModernMenuRadio.h"
 #include "../../Game/GameEvents/SquadRights.h"
 #include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
 #include "../../Game/GameLogic/SquadManager/ISquadManager.h"
@@ -241,8 +242,11 @@ std::string ridePicked()
 
 void send(world::IPlayer& player, const orders::Act& act, const orders::Aim& aim)
 {
-    const Vec3 own = player.getVehicle()->getAbsolutePosition(), there = { aim.x, aim.y, aim.z };
-    const Vec3& at = act.where == orders::Act::AtHimself ? own : there;
+    const Vec3 there = { aim.x, aim.y, aim.z };
+    world::IObject* const body = act.where == orders::Act::AtHimself ? player.getVehicle() : 0;
+    if (act.where == orders::Act::AtHimself && !body)
+        return;                                 // he waits to come in: there is no place where he is
+    const Vec3 at = body ? body->getAbsolutePosition() : there;
     if (act.kind == orders::Act::ToSquad || act.kind == orders::Act::FromCommander || act.kind == orders::Act::Request)
     {
         SquadOrder order;
@@ -262,6 +266,9 @@ void send(world::IPlayer& player, const orders::Act& act, const orders::Aim& aim
                 wish.pick = ridePicked();
                 command::send(wish);
             }
+            static const char* const kAsked[4] = { "artillery", "drone", "vehicle", "crate" };         // by GameOrder
+            if (act.order >= 0 && act.order < 4)
+                radio::asked(kAsked[act.order], at);
             hudManager->requestAt(act.order, at);           // with what the game asks first: a commander, whether the place will do
             return;
         }
@@ -405,7 +412,8 @@ void begins()
 bool gives(const orders::Aim& aim, int deed, int means, int who)
 {
     world::IPlayer* const player = self();
-    const orders::Chair chair = chairOf(player);
+    // From his page a commander orders also while he waits to come in: every server takes that of him (0x53CD60 asks who has the post, and no more).
+    const orders::Chair chair = player && player->getIsCommander() ? orders::Commander : chairOf(player);
     if (chair == orders::Member || !manager() || !hudManager)
         return false;
     std::vector<int> bots, squads;
@@ -418,6 +426,47 @@ bool gives(const orders::Aim& aim, int deed, int means, int who)
     for (const orders::Act& act : acts)
         send(*player, act, aim);
     return !acts.empty();
+}
+
+// From the map of his squad: a leader sends all of it there, or some of its bots.
+bool gives(double x, double z, int deed, int means, const std::vector<int>& bots, const modernmenu::MapCard* card)
+{
+    world::IPlayer* const player = self();
+    if (chairOf(player) != orders::Leader || !manager() || !hudManager)
+        return false;
+    orders::Aim aim;
+    aim.kind = orders::Aim::Ground;
+    double nearest = 45.0;
+    if (card)
+        for (const modernmenu::CardFlag& flag : card->flags)
+            if (std::hypot(flag.told.x - x, flag.told.z - z) < nearest)     // whoever presses on a flag means the flag
+            {
+                nearest = std::hypot(flag.told.x - x, flag.told.z - z);
+                aim.kind = orders::Aim::Flag;
+                aim.side = sideOf(flag.team);
+                aim.x = static_cast<float>(flag.told.x);
+                aim.z = static_cast<float>(flag.told.z);
+            }
+    if (aim.kind == orders::Aim::Ground)
+    {
+        aim.x = static_cast<float>(x);
+        aim.z = static_cast<float>(z);
+    }
+    aim.y = spawning::groundAt(aim.x, aim.z);
+    const std::vector<orders::Act> acts = means >= 0 ? orders::actsOf(orders::Leader, static_cast<orders::Means>(means), aim)
+        : deed >= 0 ? orders::actsOf(orders::Leader, static_cast<orders::Deed>(deed), aim, bots, std::vector<int>()) : std::vector<orders::Act>();
+    for (const orders::Act& act : acts)
+        send(*player, act, aim);
+    return !acts.empty();
+}
+
+bool asks(int means)
+{
+    world::IPlayer* const player = self();
+    if (chairOf(player) != orders::Leader || s.wheel.isOpen())
+        return false;
+    look(*player);
+    return gives(s.aim, -1, means, -1);
 }
 
 std::string placeCalled(const std::string& told, const modernmenu::MapCard* card)

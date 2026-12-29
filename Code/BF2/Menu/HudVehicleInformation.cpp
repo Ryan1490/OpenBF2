@@ -4,6 +4,7 @@
 
 // HUD vehicle information. [INFERRED] Class and source placement.
 #include "HudVehicleInformation.h"
+#include "OwnSpawnPage.h"
 #include "../../Instrumentation/Hooks.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
@@ -509,6 +510,12 @@ void HudVehicleInformation::update(float dt)
             assignString(m_squadInfoIconPath, "");
             m_field0bc = -1.0f;
         }
+    }
+    // [CHOSEN, not recovered] docs/controls.md, "The free camera". Who flies about does not wait for anything: retail left the screen of his death over the picture.
+    // over the picture. Nor does he who is dead and has only closed the page to look about; who lies there and can be helped up keeps it.
+    if (ownSpawnPage().roams) {
+        world::IPlayer* const own = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
+        if (!ownSpawnPage().stays || (own && !own->getIsAlive() && !own->getIsManDown())) m_killedState = false;
     }
     OBF2_HEALTH(m_playerHealth, m_playerHealthBlink, m_killedState);
     if (m_field0b4 > 0.0f) {

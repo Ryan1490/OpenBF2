@@ -32,6 +32,7 @@
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Core/ConsoleObjects.h"
 #include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
+#include "Lamps/Lamps.h"                      // [CHOSEN, not recovered] docs/lamps.md
 #include "Weather/WeatherFx.h"                // [CHOSEN, not recovered] docs/weather.md
 
 namespace dice {
@@ -186,6 +187,7 @@ void RD9_THUNK smr_handleEvent(void* self RD9_THUNK_EDX, int category, unsigned 
 
     weatherfx::forgetLevel();                                          // [CHOSEN, not recovered]
     sunshadows::forgetLevel();                                         // [CHOSEN, not recovered]
+    lamps::forgetLevel();                                              // [CHOSEN, not recovered]
 
     StaticMeshRenderer* const renderer = reinterpret_cast<StaticMeshRenderer*>(
         static_cast<unsigned char*>(self) - offsetof(StaticMeshRenderer, m_ehVptr));   // +0x24

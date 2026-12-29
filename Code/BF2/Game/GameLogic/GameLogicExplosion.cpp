@@ -46,6 +46,8 @@
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../AI/AIDLL/AI/Main/CommonSingletonServer.h"   // m_iBFCollisionHandler
+#include "../Feel/ShakeEngine.h"      // [CHOSEN, not recovered] docs/camera-shake.md
+#include "../Feel/FeelEngine.h"       // [CHOSEN, not recovered] docs/stun.md, docs/suppression.md
 
 namespace dice {
 namespace hfe {
@@ -259,7 +261,7 @@ bool isObjectWithinCone(IObject* object, IObject* sourceProjectile)
 // the local-player camera/persistent-effect/tinnitus path. The dedicated image normally has no
 // local human, but this remains the same source body in both shipped dedicated ports.
 void GameLogicExplosion::handleExplosion(const Vec3& position, float radius, int /*material*/,
-                                         float damage, IPlayer* /*player*/,
+                                         float damage, IPlayer* player,
                                          IArmorGLComp* /*ignoredArmor*/, int /*team*/,
                                          IObject* weapon, IObject* /*vehicle*/, float force,
                                          IObject* sourceProjectile, IObject* affectedObject,
@@ -285,7 +287,8 @@ void GameLogicExplosion::handleExplosion(const Vec3& position, float radius, int
                  it != pcos->end(); ++it)
             {
                 IPlayer* const occupant = it->second->getOccupingPlayer();
-                if (occupant && occupant->getIsRemote())
+                if (occupant && occupant->getIsRemote()
+                    && !feel::spares(*occupant, sourceProjectile))      // [CHOSEN, not recovered] docs/camera-shake.md
                     occupant->updateCameraShake(shake);
             }
         }
@@ -324,6 +327,17 @@ void GameLogicExplosion::handleExplosion(const Vec3& position, float radius, int
     bool ownObject = getRootParent(affectedObject) == controlledObject;
     if (insideMineBox)
         ownObject = true;
+
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/camera-shake.md: what has CameraShakeComp has nothing to do with the shaking below, nor with the sound and the blur after a blast.
+    // docs/stun.md: neither has what has ExplosionStunComp.
+    const bool shakes = feel::blast(position, sourceProjectile, affectedObject, controlledObject, ownObject);
+    if (feel::stuns(position, sourceProjectile, player) || shakes)
+    {
+        explosionEffectManager->handleExplosionEffect(localPlayer, position, sourceProjectile);
+        return;
+    }
+#endif
 
     const Vec3& controlledPosition = controlledObject->getAbsolutePosition();
     Vec3 delta;
@@ -809,7 +823,16 @@ bool GameLogicExplosion::serverHandleExplosion(
     // [CHOSEN, not recovered] docs/bot-brain.md: bots notice what bursts close to them.
     if (ai::IBFCollisionHandler* const bots =
             static_cast<ai::IBFCollisionHandler*>(ai::CommonSingletonServer::m_iBFCollisionHandler))
+    {
         bots->handleExplosion(position, radius);
+        // docs/bot-soldiers.md: what blinds a player blinds a bot, as long and as far off.
+        GenericProjectile* const flash = sourceProjectile ? projectileFromObject(sourceProjectile) : 0;
+        if (flash && flash->getExplosionType() == 1)
+            bots->handleFlash(position, flash->getExplosionRadius(),
+                              flash->getFlashbangBillboardMinHoldTime() + 0.4f * flash->getFlashbangBillboardMinHealTime(),
+                              flash->getFlashbangBillboardMaxHoldTime() + 0.4f * flash->getFlashbangBillboardMaxHealTime());
+    }
+    feel::serverBlast(position, radius, sourceProjectile, player);      // [CHOSEN, not recovered] docs/stun.md, docs/suppression.md
     if (material != -1)
     {
         handleExplosion(position, radius, material, damage, player, ignoredArmor, team,

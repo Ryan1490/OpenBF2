@@ -114,10 +114,14 @@ server says. A client of the original game still gets the enemies in it, as befo
 - **Along a way.** `.path once`, `back` or `loop`: it flies along a way that the commander draws on the map, from place to place, up to twelve of them, and around the corners in a curve. At the end it stays there, turns back, or goes on
   to the first place and around again. `.path still`, as delivered, is one place. A dial of the `drone` and of the jammer: `ObjectTemplate.asset.choice path back x1.3`; one that flies along a way takes 1.3 times as long until
   the next one, and nobody pays for a way that he has not drawn. `.speed 22`: metres a second, 3 to 200, along a way and behind a squad. A cone looks where it goes.
+- **How fast it searches.** `.pace 100`, 10 to 400: how fast the beam goes round, a cone swings or one pulse comes after the other, in percent of the usual. Whom it finds is told when the beam, or the wave of the
+  pulse, comes to him, so a slow one tells later again where he is. A dial: `ObjectTemplate.asset.range pace 25 200 25 x1 x1`. `steady` has none.
 - **How it searches.** `.mode sweep`, a beam that goes round, as in the original; `cone`, 70 degrees ahead of the place and twice as far, which the commander turns with a second click, or which looks where the
-  squad does that it goes along with; `pulse`, everybody in the circle at once every four seconds, and nobody in between; `steady`, everybody all the time. A dial of the `drone` as delivered; `steady` takes twice as
+  squad does that it goes along with; `pulse`, a wave from the middle to the edge every four seconds, that finds each when it comes to him, and nobody in between; `steady`, everybody all the time. A dial of the `drone` as delivered; `steady` takes twice as
   long until the next one. A `.radar` line goes before it.
 - **What it looks for.** `.targets all`, or some of `foot`, `ground`, `air`, `sea`; `.share team`, `squad` (the one that it goes along with) or `commander`. Both can be dials.
+- **What is heard** when it finds somebody new: `ObjectTemplate.asset.radar radarSound <name>`, a sound of `GameSounds.con`, at most every `radarSoundCooldown` seconds (0.5). Without a line it is
+  `HUD_Satellite_target`, as in retail; `none` is silent. Everybody hears it whose map shows it.
 - **Its sensor.** `.radar <key> <value>` takes any line of `docs/ability-radar.md` that says how something is measured: `ObjectTemplate.asset.radar radarDetectProne 0`.
 - **One in the air.** `.group <word>`: no more than one asset of a group flies for a side at a time. `drone` and `jammer` are both of the group `uav`, for there is one trailer: one looks or one blinds.
 - **Its craft.** That of `UAVControlObject` in the mod, or `.object <side 1> [<side 2>]`, a `UAVVehicle`; `none`: nothing that one could see. Whoever shoots it down ends it, also for the server, which in
@@ -141,24 +145,62 @@ ObjectTemplate.asset.radar radarSweepTime 4
 
 [JammerControlObject.con and .tweak](../ModKit/Objects/Weapons/common/RemoteControlledObjects/JammerControlObject.tweak) of ModKit. Whoever makes a match can switch it off, like everything that a commander has: *Commander* of *Create a match*.
 
-| `.effect` | For whom | What |
-|---|---|---|
-| `map` | the enemy in the circle | Nobody tells him where ours are: not the drone, not the scan, no radar of his side, nobody by voice. What stands in the circle is not seen by their drones, scans and radars either |
-| `lock` | the enemy in the circle | His missiles find no target |
-| `both` | the enemy in the circle | Map and missiles |
-| `cover` | ours in the circle | No missile of the enemy finds them, from wherever it comes |
-| `decoys` | the other side | Its maps show five men who walk about in the circle and are not there |
+| `.effect` | What |
+|---|---|
+| `blind` | The circle is a hole in the maps of the enemy: neither his own people nor vehicles, contacts, flags or marks. What stands in it is not seen by his drones, scans and radars, and nobody tells his side of it. Whoever of his side stands in it has nothing left of his map but his own arrow, and the cameras of men in it are snow |
+| `shield` | No missile of the enemy finds a target in the circle, nor out of it |
+| `both` | `blind` and `shield` |
+| `decoys` | The maps of the enemy show five men who walk about in the circle and are not there |
+
+Older files say `map` for `blind`, `lock` or `cover` for `shield`; those words still work. Two notches of a dial that mean the same are one, with the price of the later one.
 
 - The circle reaches from the ground to `.top` metres (300). `.targets` says whom it touches, `.radius` and `.duration` how far and how long, `.follow` as above. Nearer than `.burn` metres (40) everything works.
 - **Never touched**: orders, the spawn, the chat, what a player or a bot sees with his eyes, missiles that somebody steers himself (wire, camera) and those that a commander sends to a place.
 - **Ways out**: leave the circle, shoot the craft down, destroy the trailer, go near.
-- The commander of the other side sees that something jams: a wide circle beside the true one, that closes in on it within ten seconds. Decoys do not tell on themselves. His view from above and the cameras of men in the circle are snow.
+- The whole side that is blinded or whose missiles find nothing is told where that is, how wide, and how long it lasts. Of decoys nobody tells them.
 - The page never says how many it touches. The server refuses the target only after it has tested everything else, so that a refusal tells nothing about what stands behind a hill.
 - It cannot be ready again before it has been away for 15 seconds, whatever its notches cost.
+- The page of the commander has three things to set: what it does, how far (the wheel), how long; and he clicks a place or a squad. `command.quiet` of `contents.con` hides the others that a mod may have, `jam:path jam:targets`: the kind of the asset, a colon and the dial.
 
-Snow over the maps and the words *jammed* and *lock jammed* are for the eye alone: the server has not sent what they hide. The small map has the word in the letters
-that the mod has for the names of its flags; both words are texts of the pages (`jam.told.map`, `jam.told.lock`). A client of the original game has no snow. It is told that the drone is gone as long as it
+### How it looks
+
+The circle of a drone and of a jammer on the maps of the pages is the mod's to say, in the file of that asset (`JammerControlObject.tweak`, `UAVControlObject.con`):
+
+```
+ObjectTemplate.asset.look beam lost
+ObjectTemplate.asset.lookColor #b28cff #ff5048
+```
+
+The first word is for its own side, the second one for the enemy. One word alone leaves the enemy's as it is; the enemy is told nothing of a drone. Colours are `#rrggbb` or `178/140/255`.
+
+Whatever the look, where the enemy is blind there is a hole in his map, with *signal lost* and the time that is left as far as there is room for that, and its own side sees all that goes on there: `lost`, `snow`, `glitch` and `dead` are a plain
+circle for that side.
+
+| Look | |
+|---|---|
+| `lost` | Short lines that jump: of a hole, as delivered |
+| `snow` | It crackles like the map of whoever stands in it; a hole is as with `lost`, for that is what older files mean |
+| `waves` | Waves in pieces go out from the craft |
+| `glitch` | The map itself jumps about in stripes |
+| `dead` | The map goes out: dark, with a torn edge that moves |
+| `beam` | A plain circle whose edge empties with its time: of a drone and of a jammer for its own side, as delivered. The beam of a drone goes round over any look, in the colour given here |
+| `rings` | Rings of dashes with a label, as before December 2026 |
+| `images/my_jam.png` | A picture of the mod in `Menu/Pages`, over the whole circle, in that colour (`#ffffff`: as it is). `ObjectTemplate.asset.lookFrames 8 12`: eight frames side by side, twelve a second |
+
+Where the asset says nothing the pages have a look for each: `map.jammer.own`, `map.jammer.enemy`, `map.drone` and their `.colour` in [`contents.con`](pages.md). The server reads the lines and tells each side its own
+(`l=` at the end of a `zone` line), so everybody in a match sees the same. All of it is drawn by one element, `Jam` in `Menu/Modern/ModernMenuArc.cpp`, fourteen times a second.
+The small map in the match has the same hole, over all that it draws, in the colours above (`Menu/MapHoles.h`, `Code/Tests/map_holes.cpp`); of the other circles it has none.
+
+### What a client takes
+
+A server tells which pictures to draw: `.icon` of an asset, and its look. A client takes only pictures of its own copy of the mod: a name in `Menu/Pages`, or `game:` and a path in the archives. A name with `..`, a drive, another
+computer or a quote in it is left out, and the asset is drawn with the picture of the engine. The pages refuse a drive in any name that they open, wherever it comes from. Checked by `Code/Tests/asset_book.cpp`.
+
+The server does not send what his side would find of the enemy in a circle that blinds. The hole over his own people, over the flags and over the marks is drawn by the client, and so are the words *signal lost* and *lock jammed*. The small map has the word in the letters
+that the mod has for the names of its flags; both words are texts of the pages (`jam.told.map`, `jam.told.lock`). A client of the original game has neither hole nor snow. It is told that the drone is gone as long as it
 stands in the circle, and its missiles find nothing; enemies near enough to be in its world anyway may still show on its map.
+
+What it does to a player is heard: a click, a loop of noise for as long as it lasts, and its end (`sounds.jamOn`, `sounds.jam`, `sounds.jamOff` of `contents.con`, [pages.md](pages.md#what-is-heard); `shaders/openbf2_jam*` of the engine).
 
 ## Men out of the sky
 
@@ -272,11 +314,13 @@ state). An order names the vehicle, `asset vehicle 120/14/-300 v=ustnk_m1a2`, an
 | `.radius` | drone, artillery, strike, recon, jam, reinforce, aircraft | Metres |
 | `.targets`, `.follow`, `.group` | drone, recon, jam (`.group`: all) | Whom it looks for or jams; along with a squad; one of a group at a time |
 | `.path`, `.speed` | drone, recon, jam | Along a way, and how fast. See *Drones* |
+| `.pace` | drone, recon | How fast it searches, in percent |
 | `.share`, `.measure`, `.radar` | drone, recon | See *Drones* |
 | `.effect`, `.burn`, `.top` | jam | See *The jammer* |
+| `.look`, `.lookColor`, `.lookFrames` | drone, recon, jam | See *How it looks* |
 | `.height`, `.places`, `.who`, `.clear`, `.glide` | reinforce | See *Men out of the sky* |
 | `.body`, `.orbit`, `.speed`, `.health`, `.gun`, `.nogun`, `.gunner` | aircraft | See *The gunship* |
-| `.shells` | artillery, strike | How many, of all guns together; a gun that is destroyed takes its share with it |
+| `.shells` | artillery, strike | How many, of all guns together; a gun that is destroyed takes its share with it. With fewer shells than guns only so many guns fire |
 | `.rhythm` | artillery, strike | Seconds from one shell to the next, of each gun |
 | `.delay` | artillery, strike, aircraft | Seconds until the first one |
 | `.projectile`, `.speed`, `.angle`, `.height`, `.rhythm` | strike | What falls, metres a second (150), degrees against the ground (75), from how high (400), seconds between two (0.4) |

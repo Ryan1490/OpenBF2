@@ -62,6 +62,11 @@ namespace brain {
     X(Detour, furthest, 30, 5, 80)          /* and when there is no way within that */                               \
     X(Detour, perFrame, 480, 20, 5000)      /* questions to the collision a frame, all soldiers together */          \
     X(Detour, steepest, 0.8f, 0.2f, 3)      /* metres up per metre on, over open ground: no soldier climbs more */   \
+    X(Hear, active, 1, 0, 1)                /* 0: a noise means no more to them than in retail */                    \
+    X(Hear, reach, 1, 0, 3)                 /* times as far as the mod says that a noise carries */                  \
+    X(Hear, near, 22, 0, 100)               /* metres to a noise from which he walks, and turns round for it */      \
+    X(Hear, keeps, 5, 1, 30)                /* seconds he has it in mind */                                          \
+    X(Hear, radar, 1, 0, 1)                 /* 0: what the radars of the mod tell them turns no head */              \
     X(Eyes, aside, 40, 0, 90)               /* degrees off his way at most, walking */                               \
     X(Eyes, every, 3.5f, 0.5f, 60)          /* seconds between two looks aside */                                    \
     X(Board, furthest, 110, 0, 400)         /* metres to a vehicle worth the walk */                                 \
@@ -76,6 +81,17 @@ namespace brain {
     X(Cover, there, 0.4f, 0.2f, 3)          /* metres from his place that will do */                                 \
     X(Cover, worst, 0.22f, 0, 1)            /* score below which a place is refused */                               \
     X(Cover, patience, 1.8f, 0, 60)         /* seconds in their sight on the way before he takes the nearest one */  \
+    X(Cover, peeks, 1, 0, 1)                /* 0: he waits behind it until somebody shows himself, as before */        \
+    X(Blind, gas, 6, 0, 60)                 /* metres he sees in tear gas */                                         \
+    X(Cover, corners, 1, 0, 1)              /* 1: the corners of walls that the mesh knows are looked at as well */  \
+    X(Cover, eyes, 1, 0, 1)                 /* 0: he looks towards them also when a wall is all he sees, as before */  \
+    X(Cover, poses, 1, 0, 1)                /* 0: he does not lean, nor stand with his back to a wall */              \
+    X(Blind, longest, 8, 0, 30)             /* seconds a flash blinds a bot at most; 0: not at all */                \
+    X(Stun, longest, 8, 0, 30)              /* seconds a bomb of the mod stuns a bot at most; 0: not at all */       \
+    X(Hit, unsteady, 0.3f, 0, 3)            /* seconds after a hit in which he aims badly; 0: a hit does not matter */ \
+    X(Hit, loses, 0.6f, 0, 1)               /* and how much of his skill is gone meanwhile */                        \
+    X(Suppress, active, 1, 0, 1)            /* 0: nobody fires at where he no longer sees anybody */                 \
+    X(Suppress, weight, 1, 0, 5)            /* times what a round that passes close presses */                       \
     X(Fight, expose, 3.5f, 0.5f, 30)        /* seconds shooting from a cover before ducking */                       \
     X(Fight, duck, 1.6f, 0, 15)             /* seconds out of sight */                                               \
     X(Fight, lostAfter, 2.5f, 0.3f, 20)     /* seconds aiming at an enemy that went out of sight */                  \
@@ -84,7 +100,17 @@ namespace brain {
     X(Fight, close, 22, 0, 100)             /* metres: closer, he steps aside while he shoots */                     \
     X(Fight, stop, 90, 0, 300)              /* metres: on his way he stops for a few shots at an enemy this close */ \
     X(Fight, burst, 3, 0.5f, 30)            /* seconds he stands in the open for that */                             \
+    X(Fight, beyond, 1.5f, 1, 4)            /* times maxRange he shoots from a rest, a round or two; 1: never further */    \
+    X(Fight, beyondFrom, 70, 0, 1000)       /* metres: not with a weapon that reaches less */                             \
+    X(Fight, gunStay, 12, 0, 120)           /* seconds he stays at a gun that stands there with nobody to shoot at */     \
     X(Fight, keepGun, 1, 0, 1)              /* his gun back in his hands after a medikit, a charge, a launcher */    \
+    X(Hunt, active, 1, 0, 1)                /* 0: nobody goes after whoever hides near the place they hold or take */     \
+    X(Hunt, within, 45, 5, 200)             /* metres to where he was seen last */                                        \
+    X(Hunt, after, 6, 1, 60)                /* seconds without him before one goes; the bold sooner */                    \
+    X(Hunt, longest, 40, 5, 60)             /* seconds after which he is not looked for any more */                       \
+    X(Hunt, search, 5.0f, 0.0f, 60.0f)                 /* seconds the flag does not turn and nobody is in sight before they look for one, 0 = never */ \
+    X(Hunt, grenade, 2.5f, 0, 30)           /* seconds without him before a grenade goes there; 0: none */                \
+    X(Hunt, most, 2, 0, 8)                  /* of ours after the same man */                                              \
     X(Squad, boundMetres, 28, 5, 80)        /* from one cover to the next; shorter when pressed */                   \
     X(Squad, boundLongest, 7, 2, 60)        /* seconds one half waits for the other at most */                       \
     X(Squad, boundShortest, 1, 0, 30)                                                                                \
@@ -101,9 +127,23 @@ namespace brain {
     X(Squad, settles, 10, 0, 120)           /* seconds another order has to stand before the squad turns round for it */ \
     X(Squad, together, 1, 0, 1)             /* 0: each comes back to life where the original sends him */            \
     X(Squad, tactics, 1, 0, 1)              /* 0: straight on, each for himself */                                   \
+    X(Squad, lookouts, 1, 0, 1)             /* 0: while they hold a place nobody goes up to see who comes */         \
     X(Squad, door, 55, 20, 150)             /* metres from a defended place where they gather before they go */      \
     X(Squad, gather, 12, 0, 60)             /* seconds the first ones wait there for the others */                   \
     X(Squad, support, 25, 0, 120)           /* seconds one half shoots from there while the other goes */            \
+    X(Sniper, perSide, 3, 0, 32)            /* of a side of 32 men, in proportion below: as many take the kit and a nest; 0: none */ \
+    X(Sniper, nearest, 60, 20, 400)         /* metres from what his squad is after to his nest, at least */          \
+    X(Sniper, furthest, 200, 40, 600)       /* and at most */                                                        \
+    X(Sniper, shots, 4, 1, 50)              /* from one nest before he changes it */                                 \
+    X(Sniper, stays, 90, 10, 1800)          /* seconds there without anybody to shoot at */                          \
+    X(Sniper, close, 18, 0, 100)            /* metres: nearer than that he fights as any other, with his pistol */   \
+    X(Sniper, trap, 1, 0, 1)                /* 0: no claymore where one comes up to him */                           \
+    X(Sniper, rope, 1, 0, 1)                /* 0: no hook thrown up to a nest, no line down from it */               \
+    X(Sniper, scopeSees, 2.6f, 1, 6)        /* times as far he makes out a man through his scope */                  \
+    X(Gear, active, 1, 0, 1)                /* 0: no mines, no traps, no glasses, whatever he carries */             \
+    X(Rope, active, 1, 0, 1)                /* 0: they leave ropes and lines alone */                                 \
+    X(Rope, throws, 1, 0, 1)                /* 0: they use those that hang, a player's above all, and throw none */   \
+    X(Rope, follows, 1, 0, 2)               /* up and down after their leader: 1 = a player, 2 = a bot too, 0 = no */ \
     X(Supply, active, 1, 0, 1)              /* who runs short goes to a crate, a bag or a vehicle that has some */   \
     X(Supply, ammo, 0.25, 0, 1)             /* below that part of what his gun can have */                           \
     X(Supply, health, 0.4, 0, 1)            /* or below that health */                                               \
@@ -118,35 +158,54 @@ namespace brain {
     X(Crew, dismount, 60, 10, 200)          /* metres before a flag to take where they get off */                    \
     X(Crew, room, 12, 0, 40)                /* metres from wall to wall where a vehicle may be left: less is a passage */ \
     X(Crew, detour, 200, 0, 2000)           /* metres the way round may be longer before it clears what stops a passage up */ \
+    X(Crew, mends, 0.35, 0, 0.9)            /* the share of its health below which armour falls back to be mended, 0: never */ \
+    X(Crew, stays, 0.08, 0, 0.5)            /* as long as it drives nobody gets out of armour above this share, 0: by the line of the mod alone */ \
     X(Crew, danger, 60, 0, 200)             /* metres from the way at which an enemy in sight stops a car */         \
     X(Crew, daring, 150, 0, 2000)           /* metres to go from which it drives past him all the same */            \
     X(Crew, patrol, 60, 10, 900)            /* seconds armour stays at a post while there is nothing to take */      \
+    X(Cross, active, 1, 0, 1)               /* 0: each for himself over the water, by the shipped choice */          \
+    X(Cross, swims, 60, 0, 1000)            /* metres at a stretch that a squad swims without a second thought */    \
+    X(Cross, most, 300, 0, 5000)            /* and at the most, when no boat has come */                             \
+    X(Cross, patience, 60, 0, 600)          /* seconds they wait for one on the shore */                             \
+    X(Cross, reach, 700, 50, 3000)          /* metres to a boat that is worth the walk */                            \
+    X(Cross, wait, 40, 5, 180)              /* seconds the one at its wheel waits for the others of his squad */     \
     X(Command, side, 0, 0, 2)               /* 1 or 2: only that side has a commander of ours, to compare */         \
     X(Command, seat, 1, 0, 1)               /* 0: no bot takes the post of commander; the side is led all the same */ \
     X(Command, seatFrom, 12, 2, 64)         /* men of the side from which one can be spared for it */                \
     X(Command, wait, 20, 0, 600)            /* seconds the post is free before a bot takes it */                     \
     X(Command, assist, 2, 0, 3)             /* a player at the post: 0 nothing, 1 proposes, 2 fills in, 3 decides */ \
     X(Command, takes, 60, 10, 3600)         /* seconds without a sign of him from which 2 does everything */         \
+    X(Command, leaves, 45, 0, 600)          /* seconds from which 2 uses what is ready and the player has left */    \
     X(Command, leader, 30, 5, 600)          /* seconds a leader who is a player is gone before his bots go on */     \
+    X(Command, offers, 45, 0, 600)          /* seconds an order waits for a leader who is a player; 0: he gets none */ \
+    X(Command, promise, 90, 0, 600)         /* seconds such a leader is let wait for what is not ready, instead of a no */ \
     X(Command, style, 0.5f, 0, 1)           /* 0 careful, 1 daring */                                                \
     X(Command, sabotage, 1, 0, 1)           /* 0: nobody goes for their installations; in between, less often */     \
     X(Command, engineer, 350, 0, 5000)      /* metres from which one with a wrench is sent to a broken installation; 0: nobody */ \
     X(Command, think, 4, 1, 60)             /* seconds between two plans */                                          \
-    X(Command, guns, 60, 0, 600)            /* seconds between two salvos he decides on himself, as in retail */     \
+    X(Command, guns, 100, -1, 600)          /* seconds between two salvos he decides on himself, 60 in retail; -1: none */ \
+    X(Command, again, 0.5f, 0, 1)           /* what a place is worth where shells came down in the last three minutes */ \
     X(Command, settles, 40, 0, 300)         /* seconds a mission stands before another one takes its place */        \
     X(Command, longest, 420, 60, 3600)      /* seconds for a mission of his own */                                   \
     X(Command, holds, 75, 10, 1800)         /* seconds a quiet place is held before the squad is free again */       \
     X(Command, knows, 25, 5, 120)           /* seconds an enemy who was seen counts for the plan */                  \
-    X(Command, strike, 1.8f, 0.3f, 20)      /* what a place has to be worth for artillery: 0.9 a man at a flag, 0.6 a vehicle */ \
+    X(Command, strike, 2.4f, 0.3f, 20)      /* what a place has to be worth for artillery: 0.9 a man at a flag, 0.6 a vehicle */ \
     X(Command, safe, 60, 10, 200)           /* metres of ours from where the shells come down (measured: up to 55) */ \
     X(Command, blast, 30, 5, 100)           /* metres round the middle that count */                                 \
+    X(Command, spares, 150, 0, 1000)        /* metres round the flag where the other side comes in from the beginning: no shells of his own there and no gunship; 0: there too */ \
     X(Command, flight, 48, 0, 120)          /* seconds from the word to the last shell (measured: 16 to 46) */       \
-    X(Command, scan, 45, 0, 600)            /* seconds between two scans */                                          \
+    X(Command, scan, 45, -1, 600)           /* seconds between two scans; -1: none */                                \
+    X(Command, drones, 0, -1, 600)          /* seconds between two drones besides their own time; -1: none */        \
+    X(Command, men, 0, -1, 600)             /* seconds between two groups of men out of the sky, likewise */         \
+    X(Command, ships, 0, -1, 600)           /* seconds between two gunships, likewise */                             \
     X(Command, drop, 260, 50, 5000)         /* metres to go from which a squad on foot asks for a vehicle */         \
     X(Command, jams, 40, -1, 600)           /* seconds between two drones that jam; -1: he uses none */              \
     X(Log, every, 1, 0, 1)                  /* 1: each choice in BotBrain.log; 0: only tasks and refusals */         \
     X(Log, follow, -1, -1, 1000)            /* a bot whose every decision is written; 1000: all, -1: nobody */       \
-    X(Observer, active, 0, 0, 1)            /* BotStats.log: how bots behave, under either system */
+    X(Observer, active, 0, 0, 1)            /* BotStats.log: how bots behave, under either system */ \
+    X(Observer, holds, -1, -1, 255)         /* to look at one: the bot with this player id keeps the place where he is now */ \
+    X(Observer, looksX, 0, -20000, 20000)   /* and watches this one */ \
+    X(Observer, looksZ, 0, -20000, 20000)
 
 struct Tuning
 {

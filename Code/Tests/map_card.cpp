@@ -200,6 +200,182 @@ int main()
         check(apart(labels) && inside(labels, 1144, 874), "wherever eight of them are");
     }
 
+    // A flag and its name stay in sight.
+    const auto boxAt = [](double x, double y, double wide, double high) { MapLabel one; one.x = x; one.y = y; one.wide = wide; one.high = high; return one; };
+    const std::vector<MapLabel> flag = { boxAt(340, 306, 36, 36), boxAt(382, 314, 90, 20) };
+    labels = { labelAt(200, 310, 260, true) };
+    settle(labels, 1144, 874, 0, flag);
+    check(labels[0].x == 200 && labels[0].y == 306 - 24 - 3, "it goes to the side of the flag that is nearer: above it");
+    labels = { labelAt(200, 330, 260, true) };
+    settle(labels, 1144, 874, 0, flag);
+    check(labels[0].y == 342 + 3, "or below it");
+    labels = { labelAt(600, 310, 200, true) };
+    settle(labels, 1144, 874, 0, flag);
+    check(labels[0].x == 600 && labels[0].y == 310, "beside it, it stays");
+    std::vector<MapLabel> many;
+    for (int i = 0; i < 30; ++i)
+        many.push_back(boxAt(340, 30.0 * i, 36, 30));
+    labels = { labelAt(200, 310, 260, true) };
+    settle(labels, 1144, 874, 0, many);
+    check(labels[0].y == 310, "where there is no room beside the flags it rather covers one than being far from its zone");
+
+    // The numbers of the squads: none on another, each as near to its place as can be.
+    const auto discAt = [](double x, double y, double size) { MapDisc one; one.x = x; one.y = y; one.size = size; return one; };
+    const auto far = [](const MapDisc& one, const MapDisc& other) { return std::sqrt((one.x - other.x) * (one.x - other.x) + (one.y - other.y) * (one.y - other.y)); };
+    std::vector<MapDisc> discs = { discAt(100, 100, 30), discAt(200, 100, 30) };
+    spread(discs);
+    check(discs[0].x == 100 && discs[1].x == 200 && discs[0].y == 100 && discs[1].y == 100, "those with room stay in their places");
+    discs = { discAt(100, 100, 30), discAt(100, 100, 30) };
+    spread(discs);
+    check(std::fabs(discs[0].x - 85) < 0.6 && std::fabs(discs[1].x - 115) < 0.6 && std::fabs(discs[0].y - 100) < 0.01, "two in one place stand side by side, the first of them to the left");
+    discs = { discAt(100, 100, 30), discAt(101, 99, 30), discAt(99, 100, 30) };
+    spread(discs);
+    check(far(discs[0], discs[1]) > 29 && far(discs[0], discs[2]) > 29 && far(discs[1], discs[2]) > 29, "three in one boat can all be read");
+    check(std::fabs((discs[0].x + discs[1].x + discs[2].x) / 3 - 100) < 1 && std::fabs((discs[0].y + discs[1].y + discs[2].y) / 3 - 99.7) < 1, "and are about their boat");
+    const std::vector<MapDisc> pole = { discAt(100, 100, 40) };
+    discs = { discAt(100, 100, 30) };
+    spread(discs, pole);
+    check(far(discs[0], pole[0]) > 24 && far(discs[0], pole[0]) < 36 && discs[0].y > 100, "who stands at the flag lets it be seen, and has his number below it");
+    const std::vector<MapLabel> told = { boxAt(125, 90, 80, 20), boxAt(82, 56, 36, 20) };
+    for (const double x : { 95.0, 104.0, 120.0, 150.0, 190.0 })
+        for (const double y : { 70.0, 88.0, 99.0, 104.0, 118.0 })
+        {
+            discs = { discAt(x, y, 30), discAt(x + 3, y, 30) };
+            spread(discs, pole, told);
+            for (const MapDisc& one : discs)
+                for (const MapLabel& box : told)
+                    check(one.x + 13 < box.x || one.x - 13 > box.x + box.wide || one.y + 13 < box.y || one.y - 13 > box.y + box.high
+                              || std::hypot(one.x - std::max(box.x, std::min(one.x, box.x + box.wide)), one.y - std::max(box.y, std::min(one.y, box.y + box.high))) > 12.0,
+                          "the name of the flag and what has been ordered there can be read");
+            check(far(discs[0], discs[1]) > 27 && far(discs[0], pole[0]) > 23 && far(discs[1], pole[0]) > 23, "and so can the two and the flag");
+        }
+    for (int round = 0; round < 400; ++round)
+    {
+        const auto next = [&dice](int below) { dice = dice * 1103515245u + 12345u; return static_cast<double>((dice >> 16) % below); };
+        discs.clear();
+        for (int i = 0; i < 9; ++i)
+            discs.push_back(discAt(300 + next(120), 300 + next(120), 30));
+        const std::vector<MapDisc> before = discs;
+        spread(discs);
+        double least = 1000, most = 0;
+        for (std::size_t i = 0; i < discs.size(); ++i)
+        {
+            most = std::max(most, far(discs[i], before[i]));
+            for (std::size_t k = i + 1; k < discs.size(); ++k)
+                least = std::min(least, far(discs[i], discs[k]));
+        }
+        check(least > 24 && most < 60, "nine of them in a crowd");
+        // Where they have moved by a hair, nobody jumps.
+        std::vector<MapDisc> later = before;
+        for (MapDisc& one : later)
+            one.x += 0.05;
+        spread(later);
+        double jump = 0;
+        for (std::size_t i = 0; i < discs.size(); ++i)
+            jump = std::max(jump, far(discs[i], later[i]));
+        check(jump < 1.0, "all of them moved together");
+    }
+
+    // Whoever runs is seen to run: his mark is with him all the way, at any number of pictures a second, and whether his place is new with each of them or not.
+    for (const int pictures : { 30, 60, 144, 300 })
+        for (const int ticks : { 0, 30, 5, 1 })             // how often he has a new place in a second; 0: with every picture
+        {
+            MapMotion mark;
+            const double speed = 6.0, step = 1.0 / pictures;                // metres in a second
+            double behind = 0.0, most = 0.0, before = 0.0;
+            for (int i = 1; i <= 6 * pictures; ++i)
+            {
+                const double clock = i * step, known = ticks ? std::floor(clock * ticks + 1e-9) / ticks : clock;
+                const double where[4] = { speed * known, 0.0, 0.0, 0.0 };
+                mark.heads(where, clock, 60.0);
+                mark.goes(clock);
+                if (clock > 3.0)
+                {
+                    behind = std::max(behind, speed * clock - mark.now[0]);
+                    most = std::max(most, mark.now[0] - before);
+                }
+                before = mark.now[0];
+            }
+            char what[128];
+            std::snprintf(what, sizeof what, "he runs, %d pictures, %d places a second: %.2f m behind, %.2f m at most in a picture", pictures, ticks, behind, most);
+            check(behind < speed * (0.12 + (ticks ? 2.0 / ticks : 0.0)), what);
+            check(most < 2.5 * speed * step + 0.01, what);
+        }
+
+    // He has stood for a while and gets into a vehicle twenty metres away: his mark is there at once, too.
+    {
+        MapMotion mark;
+        double where[4] = { 0.0, 0.0, 0.0, 0.0 };
+        for (int i = 0; i < 600; ++i)
+            mark.heads(where, i / 120.0, 60.0, 0.1), mark.goes(i / 120.0);
+        where[0] = 20.0;
+        for (int i = 600; i < 615; ++i)
+            mark.heads(where, i / 120.0, 60.0, 0.1), mark.goes(i / 120.0);
+        check(mark.now[0] > 19.9, "who has stood for long is followed as fast as anybody");
+    }
+
+    // The leader stands or walks by the flag, over it and round it: his number stays with him, and does not go from one side of it to the other at every step.
+    const auto shown = [](const MapDisc& one, const MapAside& by) { MapDisc is = one; is.x += by.x; is.y += by.y; return is; };
+    const auto stirs = [&dice]() { dice = dice * 1103515245u + 12345u; return ((dice >> 16) % 61) / 100.0 - 0.3; };
+    for (const bool keeps : { false, true })
+    {
+        double rests = 0.0, walks = 0.0;
+        int crossings = 0;
+        for (double x = 30; x <= 210; x += 7.5)
+            for (double y = 30; y <= 170; y += 7.5)
+            {
+                std::vector<MapAside> by(1);
+                std::vector<MapDisc> from;
+                for (int i = 0; i < 480; ++i)               // he only breathes
+                {
+                    discs = { discAt(x + stirs(), y + stirs(), 30) };
+                    std::vector<MapDisc> now = discs;
+                    if (keeps)
+                    {
+                        keepRoom(discs, by, 1.0 / 120, pole, told);
+                        now[0] = shown(discs[0], by[0]);
+                    }
+                    else
+                        spread(now, pole, told);
+                    if (i == 240)
+                        from = now;
+                    if (i > 240)
+                        rests = std::max(rests, far(now[0], from[0]));
+                }
+            }
+        for (int way = 0; way < 24; ++way)
+            for (double off = -30.0; off <= 30.0; off += 7.5)
+            {
+                const double turn = way * 3.14159265 / 12.0, ahead[2] = { std::cos(turn), std::sin(turn) };
+                std::vector<MapAside> by(1);
+                std::vector<MapDisc> last;
+                bool fast = false;
+                for (double along = -90.0; along <= 90.0; along += 0.25)            // 30 pixels in a second
+                {
+                    discs = { discAt(100 + ahead[0] * along - ahead[1] * off, 100 + ahead[1] * along + ahead[0] * off, 30) };
+                    std::vector<MapDisc> now = discs;
+                    if (keeps)
+                    {
+                        keepRoom(discs, by, 1.0 / 120, pole, told);
+                        now[0] = shown(discs[0], by[0]);
+                    }
+                    else
+                        spread(now, pole, told);
+                    if (!last.empty())
+                    {
+                        const double step = far(now[0], last[0]);
+                        walks = std::max(walks, step);
+                        crossings += step > 1.5 && !fast;
+                        fast = step > 1.5;
+                    }
+                    last = now;
+                }
+            }
+        std::printf("   %s: he stands, the number goes %.1f pixels; he walks, %.1f at most in a picture, %d times more than 1.5\n", keeps ? "kept" : "anew", rests, walks, crossings);
+        if (keeps)
+            check(rests < 5.0 && walks < 2.5, "the number of a leader at a flag stays on its side");
+    }
+
     std::printf(s_failed ? "%d FAILED\n" : "map card: all checks passed\n", s_failed);
     return s_failed != 0;
 }

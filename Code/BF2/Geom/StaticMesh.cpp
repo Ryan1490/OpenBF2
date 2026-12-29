@@ -2175,7 +2175,8 @@ int StaticMesh::drawVanilla()
         if (selected != static_cast<int>(m_dword318))
         {
             // [CHOSEN, not recovered] docs/steady-image.md: a mesh that was on screen just now fades.
-            if (dx9rend::rendererFrameOrdinal() - m_dword20 <= 2u && !(op.transparency.value < 1.0f))
+            // Not after a second view of this very picture (docs/screens.md): that had a detail of its own.
+            if (dx9rend::rendererFrameOrdinal() - m_dword20 <= 2u && dx9rend::rendererFrameOrdinal() != m_dword20 && !(op.transparency.value < 1.0f))
                 dx9rend::steady::detailChanged(this, static_cast<int>(m_dword314), static_cast<int>(m_dword318), selected);
             typedef void (__thiscall* SetLodFn)(void*, int);
             reinterpret_cast<SetLodFn>(m_vptr[0x78 / 4])(this, selected);

@@ -24,6 +24,7 @@
 #include "../../../RendDX9Abi/PluginEntry.h"
 #include "../SteadyImage.h"                   // [CHOSEN, not recovered] docs/steady-image.md
 #include "../../Geom/SunShadows.h"            // [CHOSEN, not recovered] docs/sun-shadows.md
+#include "../../Geom/Lamps/Lamps.h"           // [CHOSEN, not recovered] docs/lamps.md
 #include "../../Geom/Weather/WeatherFx.h"     // [CHOSEN, not recovered] docs/weather.md
 
 #include <new>
@@ -1325,8 +1326,8 @@ void RaShader::applyInstanceParameters(RenderQueueEntry* entry)
                                                            reinterpret_cast<const D3DXVECTOR4*>(soaked));
         m_soakedSet = any;
     }
-    // [CHOSEN, not recovered] docs/weather.md: where a building stands. What the mods list for one says nothing of it.
-    if (m_meshWorld && geom::weatherfx::active())
+    // [CHOSEN, not recovered] docs/weather.md, docs/lamps.md: where a building stands. What the mods list for one says nothing of it.
+    if (m_meshWorld && (geom::weatherfx::active() || geom::lamps::shown()))
         static_cast<ID3DXEffect*>(m_effect)->SetMatrix(::renddx9abi::d3dxHandle(m_meshWorld), reinterpret_cast<const D3DXMATRIX*>(
             &static_cast<const RaObjectParameters*>(entry->objectParameters)->world.value));
 

@@ -63,7 +63,7 @@ struct Field                                // what the server sees at this mome
     bool   signal = false;                  // he has given it since the last look
     int    team = 0;
     std::map<int, int> flags;               // whose each control point is
-    struct Squad { bool there = false; Point at; } squads[kSquads + 1];          // where its leader is
+    struct Squad { bool there = false; Point at; bool told = false; Point to; } squads[kSquads + 1];    // where its leader is; what the commander has told it lies at `to`
     std::vector<Point> spotted;             // enemies that his side knows of
 };
 
@@ -88,6 +88,42 @@ private:
     bool   m_there = false;
     int    m_step = -1;
     double m_since = 0.0;
+};
+
+// ---- one order after the other, for one squad: docs/commander.md, "One after the other"
+
+const std::size_t kChain = 4;               // that wait
+
+struct Next
+{
+    Part part;
+    int  flag = -1;                         // the control point that its goal is at; -1: none
+};
+
+// What a squad does now, and what it does then. The next one begins when that is done: the flag is its side's, or its leader has been at the place for a moment, and where it
+// is to hold a position for twenty seconds.
+class Chain
+{
+public:
+    void begins(const Next& now) { m_now = now; m_on = true; m_ours = m_known = m_lay = false; m_there = -1.0; }
+    bool adds(const Next& next)
+    {
+        if (!m_on || m_next.size() >= kChain)
+            return false;
+        m_next.push_back(next);
+        return true;
+    }
+    void clear() { *this = Chain(); }
+    bool on() const { return m_on; }
+    const std::vector<Next>& waiting() const { return m_next; }
+    const Next* look(const Field& now, int squad);          // the one that begins with this look, or 0
+
+private:
+    Next m_now;
+    std::vector<Next> m_next;
+    bool   m_on = false, m_known = false, m_ours = false;   // whose the flag was when it set out
+    bool   m_lay = false;                                   // the order has been seen with the squad: once it is gone from there, they are done with it, or have given up
+    double m_there = -1.0;                                  // since when its leader is there
 };
 
 } // namespace plan

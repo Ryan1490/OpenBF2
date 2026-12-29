@@ -6,6 +6,7 @@
 
 #include "../GameLogicComp/AbilityRadar.h"
 #include "GenericProjectile.h"
+#include "../../Feel/FeelEngine.h"             // [CHOSEN, not recovered] docs/suppression.md
 #include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 #include "../../../Platform/X87Compat.h"
 #include "../../../Platform/FloatPrecision.h"
@@ -52,6 +53,7 @@
 #include "../../../IO/Network/INetworkable.h"
 #include "../../../Physics/IPhysicsNode.h"           // underwater forwarding
 #include "../../../Physics/IResponsePhysics.h"        // ricochet: the response class
+#include "../../Effects/EffectRounds.h"               // [CHOSEN, not recovered] tracer.effect
 #include "../../../Core/StringUtil.h"                // compareIgnoreCase - the tracer name test
 #include "../../../Physics/PointPhysicsNode.h"       // getPositionalSpeed - the ISoundNode face
 #include "../../../Physics/MaterialManager.h"        // the ctor's lazy material resolve
@@ -74,6 +76,13 @@ namespace world {
 extern IBase* materialManager;      // ds:0x8AD2820, defined in Core/Globals.cpp
 
 namespace {
+
+// [CHOSEN, not recovered] docs/bot-soldiers.md: what the game takes for tear gas (determineExplosionType) makes a cloud of it.
+smoke::Settings cloudOf(smoke::Settings settings, int explosionType)
+{
+    settings.gas = settings.gas || explosionType == 3;
+    return settings;
+}
 
 float unitRandom(Random& random)
 {
@@ -377,6 +386,7 @@ GenericProjectile::~GenericProjectile()
 {
     smoke::leave(this, 0);                           // [CHOSEN]
     projectile_armor::targets().erase(this);   // [CHOSEN, not recovered]
+    feel::serverGone(*this);                    // [CHOSEN, not recovered] docs/suppression.md
     dropWeakBlock(m_interpolationProxyWeak);
     dropWeakBlock(m_localPredictedWeak);
     dropWeakBlock(m_associatedTracerWeak);
@@ -551,6 +561,10 @@ void GenericProjectile::enableCachedObject()
 void GenericProjectile::resetProjectile(bool a2)
 {
     projectile_armor::targets().erase(this);   // [CHOSEN, not recovered]
+    feel::serverGone(*this);                    // [CHOSEN, not recovered] docs/suppression.md
+#if !DEDICATED
+    effects::landed(*this);                     // [CHOSEN, not recovered] docs/effects.md, tracer.effect
+#endif
     if (m_localPredictedWeak)
     {
         IObject* const target =
@@ -589,8 +603,8 @@ void GenericProjectile::resetProjectile(bool a2)
     {
         // [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
         smoke::leave(this, &getAbsolutePosition());
-        if (m_template->smoke.fromImpact && gameLogic->isServer() && !getLocalPredict())
-            smoke::burst(getAbsolutePosition(), m_template->smoke);
+        if (m_template->smoke.fromImpact && !m_byte1FC && !getLocalPredict() && (gameLogic->isServer() || smoke::fillsRooms()))
+            smoke::burst(getAbsolutePosition(), cloudOf(m_template->smoke, m_explosionType));
     }
 
     if (m_template->m_addToProjectileList)
@@ -694,7 +708,10 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
         }
     }
 
+    if (smoke::isAnywhere() && !m_template->smoke.used())        // [CHOSEN, not recovered] docs/smoke-volume.md
+        smoke::shot(m_vec210, getAbsolutePosition(), m_associatedTracerWeak != 0);
     m_vec210 = getAbsolutePosition();
+    feel::serverStep(*this);                                    // [CHOSEN, not recovered] docs/suppression.md
     if (m_trailEffectObject)
         m_trailEffectObject->setAbsolutePosition(getAbsolutePosition());
 #if !DEDICATED
@@ -1109,6 +1126,10 @@ bool GenericProjectile::handleCollision(IObject* other,
         : 0;
     if (tracerFace)
     {
+#if !DEDICATED
+        const Vec3& mine = getAbsolutePosition();                   // [CHOSEN, not recovered] docs/effects.md, tracer.ricochet. a: its speed, b: the normal, c: from it to where it struck
+        effects::struck(m_template, Vec3{ mine.x + vecC.x, mine.y + vecC.y, mine.z + vecC.z }, vecB, vecA);
+#endif
         GenericProjectile* const tracer = static_cast<GenericProjectile*>(tracerFace);
         tracer->resetProjectile(false);
         // ..0x828369D / PE 0x5B32AE..0x5B32CD re-resolve after reset.
@@ -1389,6 +1410,7 @@ void GenericProjectile::activate()
     // on the client too: its physics shows the hit, the server decides the damage.
     if (object_detail::LayoutAccess::armorComponent(this))
         projectile_armor::targets().insert(this);
+    feel::serverLaunch(*this, getPlayer());                     // [CHOSEN, not recovered] docs/suppression.md
     // [CHOSEN, not recovered] #13. A pooled projectile can retain its Ability component.
     radar::beginProjectile(this);
     m_playedImpactEffectAtTick = 0;              // the impact-effect throttle, cleared on launch
@@ -1533,9 +1555,9 @@ void GenericProjectile::activate()
     m_ticksForSoundOnly = !(setFlags & 0x800u) && m_soundComp && m_soundComp->hasUpdate();
     if (m_ticksForSoundOnly)
         updateFlags(0x800u, 0);
-    // Smoke hides from bots. The server runs them; the client's predicted copy has no say.
-    if (m_template->smoke.used() && !m_template->smoke.fromImpact && gameLogic->isServer() && !getLocalPredict())
-        smoke::follow(this, m_template->smoke);
+    // Smoke hides from bots. The server runs them; the client's predicted copy has no say. Smoke that fills rooms is worked out by each computer that shows it.
+    if (m_template->smoke.used() && !m_template->smoke.fromImpact && !m_byte1FC && !getLocalPredict() && (gameLogic->isServer() || smoke::fillsRooms()))
+        smoke::follow(this, cloudOf(m_template->smoke, m_explosionType));
 }
 
 // . Every child receives message 68 and then message 0 before the walk
@@ -2268,6 +2290,9 @@ int GenericProjectile::getTracerInterval() const
 
 bool GenericProjectile::hasTracer() const
 {
+#if !DEDICATED
+    if (!m_template->m_tracerTemplate && effects::hasTracer(m_template)) return true;               // [CHOSEN, not recovered] docs/effects.md, tracer.effect
+#endif
     return m_template->m_tracerTemplate != 0;
 }
 

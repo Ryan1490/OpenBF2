@@ -31,6 +31,10 @@ void bind(const std::string& name, bool second);            // the next key, but
 void clear(const std::string& name, bool second);
 bool capturing();                           // the keyboard and the mouse belong to the capture
 std::string keyOf(const std::string& action);       // of a soldier's action, as BindingRow::first
+// The map of a page goes with the keys that he walks with, and with the arrows.
+void walks(bool on);                                // once for each picture; on: a page of the match is there, and nothing is being written
+bool walksWith(unsigned int key);
+void walk(double& across, double& down);            // -1 to 1
 bool offers(const std::string& group);      // whether the settings below that heading belong to the keys that are chosen: those of a soldier on foot, of the commander
 bool canExchange();                         // the action that lost its key can have the one its thief had
 void exchange();

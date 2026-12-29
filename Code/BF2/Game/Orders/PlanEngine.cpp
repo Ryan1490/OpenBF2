@@ -50,6 +50,7 @@ struct Side
     Runner runner;
     double since = 0.0;                     // when the step began
     bool   signal = false, wrong = false;
+    Chain  chains[kSquads + 1];             // what each squad does after what it does now
 };
 
 struct Server
@@ -90,7 +91,13 @@ std::string dueTo(const world::IPlayer& player)
 {
     const int team = player.getTeam();
     std::ostringstream out;
-    out << "plans 1\n";
+    out << "plans 1";
+    if (team == 1 || team == 2)
+        if (player.getIsCommander() || player.getIsSquadLeader())
+            for (int squad = 1; squad <= kSquads; ++squad)
+                for (const Next& next : s.sides[team].chains[squad].waiting())
+                    out << ' ' << squad << ',' << static_cast<int>(next.part.tool) << ',' << static_cast<int>(next.part.goal().x) << ',' << static_cast<int>(next.part.goal().z);
+    out << '\n';
     if (team != 1 && team != 2)
         return out.str();
     const Side& side = s.sides[team];
@@ -117,6 +124,22 @@ void hear(const std::string& text, double since)
     Shown now;
     now.served = true;
     now.number = s_shown.number + 1;
+    std::istringstream chained(line.substr(6));
+    chained >> word;                        // the version
+    for (std::string one; chained >> one && now.then.size() < kSquads * kChain;)
+    {
+        std::replace(one.begin(), one.end(), ',', ' ');
+        std::istringstream each(one);
+        Part part;
+        int tool = 0;
+        Point goal;
+        if (each >> part.squad >> tool >> goal.x >> goal.z && part.squad > 0 && part.squad <= kSquads && (tool == Arrow || tool == Position))
+        {
+            part.tool = static_cast<Tool>(tool);
+            part.path.assign(1, goal);
+            now.then.push_back(part);
+        }
+    }
     if (std::getline(in, line))
     {
         std::istringstream words(line);
@@ -161,6 +184,26 @@ void tellAll(double now)
     }
 }
 
+// The control point that an order to that place is about, and where it stands; -1: none is near.
+int flagAt(const Point& goal, Vec3& at, int& owner)
+{
+    int number = -1;
+    float nearest = kFlagNear;
+    const std::map<unsigned int, world::IObject*>* const points = gameLogic->getControlPointMap();
+    for (const auto& each : points ? *points : std::map<unsigned int, world::IObject*>())
+    {
+        world::IControlPoint* const flag = each.second ? static_cast<world::IControlPoint*>(each.second->queryInterface(world::IID_IControlPoint)) : 0;
+        const float away = flag ? flat(each.second->getAbsolutePosition(), goal.x, goal.z) : nearest;
+        if (away >= nearest)
+            continue;
+        nearest = away;
+        number = static_cast<int>(each.first);
+        at = each.second->getAbsolutePosition();
+        owner = flag->getTeam();
+    }
+    return number;
+}
+
 void order(int team, int squad, const Part& part)
 {
     static_assert(sizeof(SquadOrder) >= 36, "the order of the game");
@@ -169,20 +212,13 @@ void order(int team, int squad, const Part& part)
     std::memset(static_cast<void*>(&one), 0, sizeof one);
     one.orderId = part.tool == Position || part.tool == Watch ? 6 : 4;          // to defend, to go there
     one.points[0] = Vec3{ goal.x, 0.0f, goal.z };
-    const std::map<unsigned int, world::IObject*>* const points = gameLogic->getControlPointMap();
-    float nearest = kFlagNear;
-    for (const auto& each : points ? *points : std::map<unsigned int, world::IObject*>())
+    int owner = 0;
+    if (flagAt(goal, one.points[0], owner) >= 0)
     {
-        world::IControlPoint* const flag = each.second ? static_cast<world::IControlPoint*>(each.second->queryInterface(world::IID_IControlPoint)) : 0;
-        const float away = flag ? flat(each.second->getAbsolutePosition(), goal.x, goal.z) : nearest;
-        if (away >= nearest)
-            continue;
-        nearest = away;
-        one.points[0] = each.second->getAbsolutePosition();
         if (part.tool == Arrow)
-            one.orderId = flag->getTeam() == team ? 6 : 5;                      // to attack, or to help hold it
+            one.orderId = owner == team ? 6 : 5;            // to attack, or to help hold it
     }
-    if (nearest == kFlagNear)
+    else
         if (world::IHeightmapCluster* const ground = static_cast<world::IHeightmapCluster*>(world::heightmapCluster))
             one.points[0].y = static_cast<float>(ground->getHeightInWorldCoords(goal.x, goal.z));
     squads()->issueCommanderOrder(team, squad, one, false);
@@ -221,6 +257,11 @@ Field fieldOf(int team, double now)
             field.flags[static_cast<int>(each.first)] = flag->getTeam();
     for (int squad = 1; squad <= kSquads; ++squad)
     {
+        command::SquadOrders lies;
+        command::desk()->ordersOf(team, squad, lies);
+        field.squads[squad].told = lies.byCommander;
+        field.squads[squad].to.x = lies.commanderPlace.x;
+        field.squads[squad].to.z = lies.commanderPlace.z;
         world::IPlayer* const leader = world::playerManager->getPlayerFromId(squads()->getSquadLeader(team, squad));
         world::IObject* const body = leader && leader->getIsAlive() && !leader->getIsManDown() ? leader->getVehicle() : 0;
         if (!body)
@@ -241,6 +282,53 @@ Field fieldOf(int team, double now)
     return field;
 }
 
+// "then <squad> <tool> <x> <z> [<tool> <x> <z>]": an order for after the one that lies there, which is the second one; "then <squad>": nothing any more.
+void chains(int team, const std::string& text)
+{
+    std::istringstream in(text);
+    std::string what;
+    Part next, lies;
+    int tool = -1, before = -1;
+    Point goal, at;
+    in >> what >> next.squad;
+    if (!in || next.squad < 1 || next.squad > kSquads)
+        return;
+    Chain& chain = s.sides[team].chains[next.squad];
+    if (!(in >> tool >> goal.x >> goal.z))
+    {
+        chain.clear();
+        return;
+    }
+    const auto good = [](int kind, const Point& place) {
+        return (kind == Arrow || kind == Position) && std::fabs(place.x) <= kHalf && std::fabs(place.z) <= kHalf;       // NaN is refused by this, too
+    };
+    if (!good(tool, goal) || world::playerManager->getNrOfPlayersInSquad(team, next.squad) < 1)
+        return;
+    Vec3 pole;
+    int owner = 0;
+    Next one;
+    one.part = next;
+    one.part.tool = static_cast<Tool>(tool);
+    one.part.path.assign(1, goal);
+    one.flag = flagAt(goal, pole, owner);
+    if (!chain.on() && in >> before >> at.x >> at.z && good(before, at))
+    {
+        Next now;
+        now.part.squad = next.squad;
+        now.part.tool = static_cast<Tool>(before);
+        now.part.path.assign(1, at);
+        now.flag = flagAt(at, pole, owner);
+        chain.begins(now);
+    }
+    if (chain.on())
+        chain.adds(one);
+    else
+    {
+        chain.begins(one);
+        order(team, next.squad, one.part);
+    }
+}
+
 // What the commander says: "begin", "signal", "wrong" or "stop", and after "begin" the plan.
 void word(world::IPlayer& player, const std::string& text)
 {
@@ -248,6 +336,13 @@ void word(world::IPlayer& player, const std::string& text)
     if ((team != 1 && team != 2) || !player.getIsCommander() || !squads() || squads()->getCommander(team) != player.getId())
         return;
     const double now = clock();
+    if (text.compare(0, 5, "then ") == 0)
+    {
+        if (isOn() && text.size() < 200)
+            chains(team, text);
+        s.looked = s.told = 0.0;
+        return;
+    }
     double& last = s.heard[player.getId()];
     if (now - last < kAgain && now >= last && last > 0.0)
         return;
@@ -298,12 +393,31 @@ void step()
         for (int team = 1; team <= 2; ++team)
         {
             Side& side = s.sides[team];
-            if (!side.runner.there())
+            const bool chained = std::any_of(side.chains + 1, side.chains + kSquads + 1, [](const Chain& chain) { return !chain.waiting().empty(); });
+            if (!side.runner.there() && !chained)
             {
                 side.signal = side.wrong = false;
                 continue;
             }
             const Field field = fieldOf(team, now);
+            for (int squad = 1; squad <= kSquads && chained; ++squad)
+            {
+                Chain& chain = side.chains[squad];
+                if (world::playerManager->getNrOfPlayersInSquad(team, squad) < 1)
+                    chain.clear();
+                else if (const Next* const next = chain.look(field, squad))
+                {
+                    order(team, squad, next->part);
+                    s.told = 0.0;
+                    if (tells())
+                        std::fprintf(stderr, "Plan: squad %d of side %d goes on to %.0f/%.0f\n", squad, team, next->part.goal().x, next->part.goal().z), std::fflush(stderr);
+                }
+            }
+            if (!side.runner.there())
+            {
+                side.signal = side.wrong = false;
+                continue;
+            }
             const bool other = side.wrong && side.runner.fails(field);
             const int next = other ? side.runner.step() : side.runner.look(field);
             side.signal = side.wrong = false;
@@ -351,11 +465,9 @@ void leaves()
     s.heard.clear();
 }
 
-void send(Word what, const Plan* plan)
-{
 #if !DEDICATED
-    static const char* const kWords[] = { "begin", "signal", "wrong", "stop" };
-    const std::string text = std::string(kWords[what]) + "\n" + (plan ? write(*plan) : std::string());
+static void says(const std::string& text)
+{
     world::IPlayer* const self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
     if (!self || !s_shown.served)
         return;
@@ -363,6 +475,42 @@ void send(Word what, const Plan* plan)
         word(*self, text);
     else if (game)
         static_cast<GameClient*>(game)->sendBlock(kBlock, text.data(), static_cast<int>(text.size()));
+}
+#endif
+
+void then(const Part& next, const Part* now)
+{
+#if !DEDICATED
+    std::ostringstream out;
+    out << "then " << next.squad << ' ' << static_cast<int>(next.tool) << ' ' << next.goal().x << ' ' << next.goal().z;
+    if (now)
+        out << ' ' << static_cast<int>(now->tool) << ' ' << now->goal().x << ' ' << now->goal().z;
+    says(out.str());
+#else
+    (void)next;
+    (void)now;
+#endif
+}
+
+void thenNothing(int squad)
+{
+#if !DEDICATED
+    for (const Part& part : s_shown.then)
+        if (part.squad == squad)
+        {
+            says("then " + std::to_string(squad));
+            return;
+        }
+#else
+    (void)squad;
+#endif
+}
+
+void send(Word what, const Plan* plan)
+{
+#if !DEDICATED
+    static const char* const kWords[] = { "begin", "signal", "wrong", "stop" };
+    says(std::string(kWords[what]) + "\n" + (plan ? write(*plan) : std::string()));
 #else
     (void)what;
     (void)plan;

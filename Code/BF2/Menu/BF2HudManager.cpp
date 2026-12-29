@@ -9,6 +9,7 @@
 #endif
 #if !DEDICATED
 #include "HudBlinker.h"
+#include "HudExtended/HudExtended.h"
 #include "Ref2System.h"
 #include "HudInformationAdapter.h"
 #include "HudChat.h"
@@ -26,6 +27,7 @@
 #include "../Core/System.h"
 #include "../Core/Ids.h"
 #include "../Core/EventManager.h"
+#include "../Game/FlagWords.h"
 #include "../Game/HudInformationLayer.h"
 #include "../Game/Main/BF2ClientSeams.h"
 #include "../Game/Main/SplitStep.h"
@@ -225,8 +227,12 @@ void BF2HudManager::paint() // 74F110, complete21-instruction body
 {
     if (!menuLogic && game && gameLogic) {
         world::playerManager->getLocalHumanPlayer(); // Discarded before testing the paint flag.
-        if (m_field248 && ref2System)
-            ref2System->paint(); // Retail ignores the UI system's bool result.
+        if (m_field248 && ref2System) {
+            extended::painting(true);           // [CHOSEN, not recovered] docs/hud-extended.md, "cost"
+            if (!extended::hides())             // [CHOSEN, not recovered] the player has put it away with a key
+                ref2System->paint(); // Retail ignores the UI system's bool result.
+            extended::painting(false);
+        }
     }
 }
 // BF2.exe 0x00751900
@@ -1305,6 +1311,17 @@ void BF2HudManager::getString(meme::Data* data, std::string& out)
 std::wstring BF2HudManager::getLocalizedString(std::string key)
 {
     std::wstring localized = static_cast<io::ILexicon*>(io::lexicon)->getString(key);
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A flag without a text is called by its key". The lexicon answers with the key where it has no text.
+    if (hudManager && mapinfo::isFlagKey(key) && (localized.empty() || localized == hfe::toWideString(key))) {
+        std::wstring found;
+        const std::string told = mapinfo::flagName(key, [&found](const std::string& one, const std::string& otherwise) {
+            found = static_cast<io::ILexicon*>(io::lexicon)->getString(one);
+            if (found == hfe::toWideString(one))
+                found.clear();
+            return found.empty() ? otherwise : std::string("-");
+        });
+        return found.empty() ? hfe::toWideString(told) : found;
+    }
     if (!localized.empty() && hudManager)
         return localized;
     return hfe::toWideString(key);

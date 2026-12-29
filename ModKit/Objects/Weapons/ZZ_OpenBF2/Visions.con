@@ -1,0 +1,27 @@
+rem Ways to see: night, warmth, both. For a weapon, a seat of a vehicle or a soldier; each on a key that the player chooses (Options, Interface).
+rem Des façons de voir : nuit, chaleur, les deux. Pour une arme, un siège ou un soldat ; chacune sur une touche que le joueur choisit (Options, Interface).
+rem All lines / toutes les lignes : docs/visions.md. Folders are read in the order of their names, so this one comes after those of the vehicles.
+rem
+rem The names below are those of Battlefield 2. Take away the "rem " of what you like, and put in those of your mod.
+rem Les noms sont ceux de Battlefield 2. Retirez les « rem » de ce qui vous plaît, et mettez ceux de votre mod.
+
+rem A tank: the seat at the gun has a day, a thermal and a night sight.
+rem ObjectTemplate.activeSafe PlayerControlObject usaas_m1a2
+rem ObjectTemplate.vision.add day
+rem ObjectTemplate.vision.add thermal PIVision3
+rem ObjectTemplate.vision.add thermalBlack PIVision4
+rem ObjectTemplate.vision.add night PIVision2
+rem ObjectTemplate.vision.transition iris 0.4
+rem ObjectTemplate.vision.range 1200
+rem ObjectTemplate.vision.throughSmoke 1
+rem how warm it is itself: its engine at the back, its gun after each shot, and seconds until it is warm and cold again
+rem ObjectTemplate.heat.engine 0.9 0/0.4/-2.6 1.9
+rem ObjectTemplate.heat.barrel 0.8 0/1.1/3.4 0.7
+rem ObjectTemplate.heat.time 25 180
+
+rem A rifle with a night sight, only while he looks through it, with a battery for two minutes.
+rem ObjectTemplate.activeSafe GenericFireArm USSNI_M24
+rem ObjectTemplate.vision.add day
+rem ObjectTemplate.vision.add night PIVision2
+rem ObjectTemplate.vision.zoomOnly 1
+rem ObjectTemplate.vision.battery 120 40

@@ -47,6 +47,9 @@ struct Ride
     int  remain = -1;                       // how many there still are in this round, this one with them; -1: no end
 };
 
+// What a member of a squad has pointed at. kind 1: danger.
+struct Pointed { int team = 0, squad = 0; Vec3 at = {0.0f, 0.0f, 0.0f}; int kind = 0; };
+
 // What a drop of a mod brings.
 enum DropKind { DropOther, DropSupplies, DropRide, DropWeapon };
 
@@ -54,6 +57,7 @@ enum DropKind { DropOther, DropSupplies, DropRide, DropWeapon };
 struct SquadOrders
 {
     bool byCommander = false, byLeader = false;
+    bool commanderTaken = false;            // the leader has said yes to it
     int commanderOrder = 0, leaderOrder = 0;        // SquadOrder::orderId
     Vec3 commanderPlace = {0.0f, 0.0f, 0.0f}, leaderPlace = {0.0f, 0.0f, 0.0f};
 };
@@ -108,21 +112,25 @@ public:
     virtual bool isElecting(int team) = 0;  // a player has applied, and nobody has the post yet
     virtual bool takePost(int team, int player) = 0;
     virtual void leavePost(int team) = 0;
+    virtual bool holds(int /*team*/, int /*asset*/) { return false; }           // the player at the post sets it or aims with it at this moment
     virtual float quietFor(int team) = 0;   // seconds since the player at the post last did something
 
     virtual void ordersOf(int team, int squad, SquadOrders& orders) = 0;
     virtual void clearCommanderOrder(int team, int squad) = 0;
     virtual void clearLeaderOrder(int team, int squad) = 0;
     virtual bool nextOrder(PlayerOrder& order) = 0;
+    virtual bool nextPoint(Pointed& pointed) = 0;
     // A line as a client would send it. The console has -1 for `player` and is believed: `team` is the side it speaks for.
     virtual const char* order(int player, int team, const std::string& line) = 0;
     virtual void refuse(int player, const char* what, const char* why) = 0;
     virtual void answered(int team, int squad, int asset) = 0;      // the squad's request for it is off everybody's map
+    virtual bool isWanted(int /*team*/, int /*squad*/, int /*asset*/) { return true; }      // that request still stands: the player at the post has not turned it down
     virtual int squadOf(int player) = 0;    // 0 for none
     virtual bool isKept(int player) = 0;    // his leader wants this bot to stay
 
     virtual void publish(int team, const TeamState& state) = 0;
     virtual float roundLeft() = 0;          // seconds, 0 without a limit
+    virtual bool burns(unsigned int object) = 0;            // that vehicle loses what is left of its health by itself (ObjectTemplate.armor.criticalDamage)
 };
 
 } // namespace command

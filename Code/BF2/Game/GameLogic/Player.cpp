@@ -26,6 +26,7 @@
                                                                         // getWeapons - see
                                                                         // getWeaponVehicle
 #include "../Objects/IObject.h"             // queryInterface + the +0x28 parent link
+#include "../Objects/Projectiles/SmokeClouds.h" // [CHOSEN, not recovered] docs/smoke-volume.md
 #include "../Objects/IWeaponObject.h"       // typed firearm state reads
 #include "../Objects/Projectiles/GenericProjectile.h" // typed mine-warning component reads
 #include "../Objects/PlayerControlObjectTemplate.h" // hasGasCloudImmunity's template byte
@@ -80,6 +81,7 @@
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "ActionBuffer.h"                         // sizeof 0x2C - ditto
 #include "GasCloudScan.h"                         // [CHOSEN, not recovered]
+#include "../Feel/FeelEngine.h"                   // [CHOSEN, not recovered]
 #include "../Kits/SpawnCamera.h"                 // [CHOSEN, not recovered] docs/kits.md
 #include "../Objects/Game/ObjectSpawner.h"  // getEngineFromChildsAndSiblings - playerInHelicopter
 #include "../Objects/Game/EngineBase.h"     // getEngineType - playerInHelicopter
@@ -1131,7 +1133,9 @@ void Player::setNetUpdate(io::BitStream& stream, float updateTime, bool ghostAct
         m_isManDown   = c->buff[156] != 0;                    // raw, not setIsManDown
     }
 
-    if (stateMask & 0x200)
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": the bits of the packet
+    // hold teams up to 6 and squads up to 31. The unlocks, the scoreboard and the map have three teams and ten squads.
+    if ((stateMask & 0x200) && slotDword(c, 16) <= 2)
         setTeam(slotDword(c, 16), false);                     // +0xE4, keepVerifyPending = false
 
     if (stateMask & 0x400)
@@ -1157,7 +1161,7 @@ void Player::setNetUpdate(io::BitStream& stream, float updateTime, bool ghostAct
     }
 
     if (stateMask & 0x2000)
-        setSquadId(static_cast<unsigned int>(slotDword(c, 40)));   // +0x108
+        setSquadId(static_cast<unsigned int>(slotDword(c, 40) <= 9 ? slotDword(c, 40) : 0));   // +0x108; [CHOSEN, not recovered] as above
 
     if (stateMask & 0x4000)
         m_scoreData->setRank(static_cast<unsigned int>(slotDword(c, 44)), this);
@@ -2301,6 +2305,20 @@ void Player::handleGasClouds(float deltaTime)
         // damage. Five getTemplate calls per blurring system are preserved.
         setBlurryVision(blurryTime, holdTime, damage);              // PE +0x2B0 / ELF +0x2B4
     }
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/smoke-volume.md: gas that fills a room works where it is, and not behind the wall.
+    float blur = 0.0f, hold = 0.0f, hurts = 0.0f;
+    WeakPtr<world::IObject>::Ctrl* const body = static_cast<WeakPtr<world::IObject>::Ctrl*>(m_defaultVehicleWeak);
+    if (!body || !body->target)
+        return;
+    const Vec3& stands = body->target->getAbsolutePosition();
+    const Vec3  head = { stands.x, stands.y + 0.6f, stands.z };
+    if (world::smoke::gasOn(head, blur, hold, hurts))
+    {
+        m_isNearGasCloud = true;
+        setBlurryVision(blur, hold, hurts);
+    }
+#endif
 }
 
 // Updates gas/blur state, including unconditional default-vehicle lookup and local-only sound/damage effects.
@@ -3368,6 +3386,9 @@ std::atan2
 (horizontal.x, horizontal.z), 6.2831855f);
     m_hitFromDirection = angle;
     m_someHitCounter = 2;
+#if !DEDICATED
+    feel::hitFrom(*this, angle);                                        // [CHOSEN, not recovered] docs/stun.md
+#endif
     return angle;
 }
 
@@ -3890,6 +3911,9 @@ bool Player::setStateSync(io::BitStream* stream, world::IObject* object, double 
         if (firstDirection)
             eventManager->postEvent(ECHud, 52, 0, 0.0f);
         m_someHitCounter = 2;
+#if !DEDICATED
+        feel::hitFrom(*this, m_hitFromDirection);                       // [CHOSEN, not recovered] docs/stun.md
+#endif
     }
     if (m_someHitCounter)
         --m_someHitCounter;

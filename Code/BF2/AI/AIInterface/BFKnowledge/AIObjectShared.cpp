@@ -249,6 +249,8 @@ void AIObjectShared::setObject(world::IObject* object)
 
 bool AIObjectShared::isOfType(InformationType type) const
 {
+    if (type >= ITFirstRole)                // [CHOSEN, not recovered]
+        return ((m_template->m_roles >> (type - ITFirstRole)) & 1) != 0;
     return ((m_template->m_types >> type) & 1) != 0;
 }
 

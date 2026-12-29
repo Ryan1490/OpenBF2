@@ -156,14 +156,15 @@ VertexShader* Device::fixedVertex(const VertexDeclaration& declaration)
     VertexShader*& shader = fixedVertex_[key];
     if (!shader) {
         std::string hlsl = "cbuffer BF2Fixed : register(b0) { row_major float4x4 bf2_transform; "
-                           "float4 bf2_viewport; row_major float4x4 bf2_texture[8]; };\n";
+                           "float4 bf2_viewport; row_major float4x4 bf2_texture[8]; };\n"
+                           "cbuffer BF2Target : register(b1) { float bf2_turned; };\n";      // VertexTarget (Sm5Link.h)
         hlsl += "struct Output {\n" + outputs + "};\n";
         hlsl += "Output main(" + inputs + ")\n{\n    Output o;\n";
         if (transformed) {
             // screen coordinates back to clip space; rhw keeps perspective correct interpolation
             hlsl += "    float w = position.w != 0 ? 1 / position.w : 1;\n"
                     "    float2 n = (position.xy - bf2_viewport.xy) / bf2_viewport.zw;\n"
-                    "    o.position = float4(n.x * 2 - 1, 1 - n.y * 2, position.z, 1) * w;\n";
+                    "    o.position = float4(n.x * 2 - 1, 1 - n.y * 2, position.z + saturate(bf2_turned) * (1 - 2 * position.z), 1) * w;\n";
         } else {
             hlsl += "    o.position = mul(float4(position.xyz, 1), bf2_transform);\n";
         }
@@ -293,7 +294,7 @@ bool Device::blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, 
         "V vs(uint id : SV_VertexID) { V o; float2 c = float2(id & 1, id >> 1);\n"
         "  o.position = float4(c.x * 2 - 1, 1 - c.y * 2, 0, 1); o.uv = uvRect.xy + c * uvRect.zw; return o; }\n"
         "Texture2D t : register(t0); SamplerState s : register(s0);\n"
-        "float4 ps(V i) : SV_Target { return t.SampleLevel(s, i.uv, level.x); }\n";
+        "float4 ps(V i) : SV_Target { float4 c = t.SampleLevel(s, i.uv, level.x); return float4(c.rgb, level.y > 0 ? 1 : c.a); }\n";     // level.y: a target without an alpha
     if (!blitVertex_) {
         bf2fx::Bytes vs, ps;
         std::string error;
@@ -326,7 +327,7 @@ bool Device::blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, 
         static_cast<float>(fromRect.left) / source.width, static_cast<float>(fromRect.top) / source.height,
         static_cast<float>(fromRect.right - fromRect.left) / source.width,
         static_cast<float>(fromRect.bottom - fromRect.top) / source.height,
-        static_cast<float>(fromSub % from->levels), 0, 0, 0 };
+        static_cast<float>(fromSub % from->levels), to.image->d3dFormat == D3DFMT_X8R8G8B8 ? 1.0f : 0.0f, 0, 0 };
     bf2rhi::PassDesc pass;
     pass.colorCount = 1;
     pass.color[0].texture = to.image->texture;

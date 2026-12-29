@@ -413,21 +413,24 @@ double secondsLeft()
     return (std::max)(0.0, whole - past) / 1000.0;
 }
 
-// OPENBF2_MAP_PICTURES: 0 for none at all, or a folder that gets them in place of the mod. For the tools that start the game.
+// OPENBF2_MAP_PICTURES: 1 for the Info folder of the level, or a folder that gets them in place of the mod. A match takes none and writes no file: only a tool that starts the
+// game with this has them made (docs/maps.md).
+bool byTool()
+{
+    const char* const said = std::getenv("OPENBF2_MAP_PICTURES");
+    return said && said[0] && std::strcmp(said, "0") != 0;
+}
+
 std::string placeOf(const std::string& level, const std::string& folder)
 {
     const char* const elsewhere = std::getenv("OPENBF2_MAP_PICTURES");
-    return elsewhere && elsewhere[0] && std::strcmp(elsewhere, "0") != 0 ? std::string(elsewhere) + "/" + level + "/" : folder + "/Info/";
+    return byTool() && std::strcmp(elsewhere, "1") != 0 ? std::string(elsewhere) + "/" + level + "/" : folder + "/Info/";
 }
 
 bool needed(const std::string& level, const std::string& folder)
 {
-    const bool pictures = wanted() && automatic(), minimap = minimapAutomatic();
-    if (s.taking || (!pictures && !minimap) || level.empty())
+    if (s.taking || !byTool() || level.empty())
         return s.taking;
-    const char* const elsewhere = std::getenv("OPENBF2_MAP_PICTURES");
-    if (elsewhere && (!elsewhere[0] || std::strcmp(elsewhere, "0") == 0))
-        return false;
     s = Session();
     s.level = level;
     s.folder = placeOf(level, folder);
@@ -445,10 +448,10 @@ bool needed(const std::string& level, const std::string& folder)
         std::string data;
         return own != s.own.end() && before != s.stamp && whole(s.folder + name, data) && own->second == mix(kEmpty, data.data(), data.size());
     };
-    for (int number = 1; pictures && number <= kPictures; ++number)     // the game itself writes no .png
+    for (int number = 1; number <= kPictures; ++number)     // the game itself writes no .png
         if (!there(s.folder + "loadBackground" + std::to_string(number) + ".png") && missing(nameOf(number)))
             s.numbers.push_back(number);
-    s.minimap = minimap && missing(kMinimap);
+    s.minimap = missing(kMinimap);
     return !s.numbers.empty() || s.minimap;
 }
 

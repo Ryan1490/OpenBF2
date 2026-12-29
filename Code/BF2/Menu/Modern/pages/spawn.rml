@@ -24,10 +24,11 @@
 	</div>
 
 	<!-- his army and the other one; then a way out of this life, or a look around while he is dead -->
+	<div id="spawnSideBar"></div>
 	<div id="spawnHead" data-class-tabbed="tabbed">
 		<div class="spawnCamp own">
 			<div class="spawnBanner" data-style-decorator="spawnBanner"></div>
-			<div class="spawnCampWords"><div class="spawnArmy">{{spawnArmy}}</div><div class="spawnMen">{{spawnMen}}</div></div>
+			<div class="spawnCampWords"><div class="spawnYou">{{ 'spawn.youAre' | t }}<span class="spawnMen">{{spawnMen}}</span></div><div class="spawnArmy">{{spawnArmy}}</div></div>
 		</div>
 		<div class="spawnCamp other" data-if="spawnOther != ''" data-class-asks="spawnAsksSide" data-event-click="spawnSide()">
 			<div class="spawnBanner" data-style-decorator="spawnOtherBanner"></div>
@@ -67,11 +68,11 @@
 
 	<!-- what is said -->
 	<div id="spawnChat" data-class-beside="!tabSquad" data-class-behind="spawnChoosing" data-class-weighed="spawnWeighed">
-		<div class="spawnLine" data-for="one : spawnLines"><div class="spawnSaid" data-class-side="one.from == 1" data-class-enemy="one.from == 2" data-class-squad="one.from == 3">{{one.text}}</div></div>
 		<div id="spawnSay" data-if="spawnTalks">
 			<div class="spawnTo" data-event-click="spawnTalk()">{{spawnTo}}</div><input type="text" id="spawnWords" maxlength="100" data-value="spawnWords"/>
 		</div>
 		<div class="spawnMate act" data-if="!spawnTalks" data-event-click="spawnTalk()"><span>{{spawnTalkKeys}}</span></div>
+		<div class="spawnLine" data-for="one : spawnLines"><div class="spawnSaid" data-class-side="one.from == 1" data-class-enemy="one.from == 2" data-class-squad="one.from == 3">{{one.text}}</div></div>
 	</div>
 
 	<!-- the thing that he has pressed, in three dimensions: the game draws it behind the page -->
@@ -101,6 +102,8 @@
 			<div class="spawnKind">{{one.kind}}</div>
 			<div class="spawnKey" data-if="one.key != ''">{{one.key}}</div>
 			<div class="spawnIcon" data-style-decorator="one.icon"></div>
+			<div class="spawnBadges" data-if="one.badges.size &gt; 0"><div class="spawnBadge" data-for="each : one.badges" data-style-decorator="each"></div></div>
+			<div class="spawnWorn" data-if="one.worn != ''">{{one.worn}}</div>
 			<div class="spawnName" data-class-narrow="one.narrow"><div>{{one.name}}</div></div>
 		</div>
 		<div class="spawnAlways" data-if="spawnAlways != ''"><div class="spawnKind">{{ 'spawn.always' | t }}</div><div class="spawnAlwaysName">{{spawnAlways}}</div></div>
@@ -112,9 +115,14 @@
 	<div id="spawnWhere">
 		<div class="spawnCaption">{{ 'spawn.at' | t }}</div>
 		<div class="spawnPlaces">
-			<div class="spawnPlace" data-for="one : spawnWhere" data-class-chosen="one.chosen" data-class-off="!one.open" data-class-lands="one.lands" data-event-click="spawnAt(it_index)">{{one.name}}</div>
+			<div class="spawnPlaceKind" data-for="kind : spawnWhere">
+				<div class="spawnPlaceCaption">{{kind.name}}</div>
+				<div class="spawnPlaceList">
+					<div class="spawnPlace" data-for="one : kind.places" data-class-chosen="one.chosen" data-class-off="!one.open" data-class-lands="one.lands" data-event-click="spawnAt(one.place)"><div class="spawnPlaceIcon" data-if="one.icon != 'none'" data-style-decorator="one.icon"></div><div>{{one.name}}</div></div>
+				</div>
+			</div>
 		</div>
-		<div class="spawnHint">{{spawnHint}}</div>
+		<div class="spawnHint" data-class-lost="spawnLost" data-if="spawnHint != ''">{{spawnHint}}</div>
 		<div id="spawnByItself" data-event-click="spawnTurnAlone()">
 			<div class="grow"><div class="spawnByName">{{ 'spawn.alone' | t }}</div><div class="spawnByTold"><span data-if="!spawnAlone">{{ 'spawn.alone0' | t }}</span><span data-if="spawnAlone">{{ 'spawn.alone1' | t }}</span></div></div>
 			<div class="switch" data-class-on="spawnAlone"><div class="knob"></div></div>

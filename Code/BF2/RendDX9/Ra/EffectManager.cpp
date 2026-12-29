@@ -35,6 +35,7 @@
 #include "EffectSources.h"     // [CHOSEN] the key of a compiled effect on disk
 #include "../EngineShaderCompiler.h"   // [CHOSEN] what compiles the engine's own shaders
 #include "EffectCompileAhead.h" // [CHOSEN] effects compiled by other threads
+#include "../../Geom/Lamps/Lamps.h"     // [CHOSEN, not recovered] docs/lamps.md
 #include "ShaderPreparation.h"
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native overloads retain declaration order.
@@ -555,8 +556,11 @@ void EffectManager::rebuildShaderDefines()
 
     m_shaderDefines += modShaderRules().logDepth ? "#define OPENBF2_LOG_DEPTH 1\n"      // [CHOSEN, not recovered]
                                                  : "#define OPENBF2_LOG_DEPTH 0\n";
+    m_shaderDefines += std::string("#define OPENBF2_DEPTH ") + depthOfTheShaders() + "\n";
     m_shaderDefines += modShaderRules().thermal ? "#define OPENBF2_THERMAL 1\n" : "#define OPENBF2_THERMAL 0\n";
     m_shaderDefines += shortShaders() ? "#define OPENBF2_SHORT_SHADERS 1\n" : "#define OPENBF2_SHORT_SHADERS 0\n";
+    if (const unsigned int many = geom::lamps::shadersKnow())           // docs/lamps.md
+        m_shaderDefines += "#define OPENBF2_LAMPS " + std::to_string(many) + "\n";
     const std::vector<std::pair<std::string, std::string> > looks = modLooks();
     for (std::size_t i = 0; i < looks.size(); ++i)
         m_shaderDefines += "#define " + looks[i].first + " " + looks[i].second + "\n";
@@ -1544,7 +1548,7 @@ namespace {
 
 // [CHOSEN, not recovered] Part of every cached effect's key. Raise it when the engine generates or
 // compiles an effect differently, or when the file's layout changes.
-const unsigned int kEffectCacheVersion = 1;
+const unsigned int kEffectCacheVersion = 2;
 
 // [CHOSEN, not recovered] What precedes the bytecode in a cached effect. Retail writes the bytecode
 // alone, each byte XORed with its index, and has nothing that tells which sources it came from.

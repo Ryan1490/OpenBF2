@@ -14,6 +14,7 @@
 #include "../SunShadows.h"
 #include "../XpLightManager.h"
 
+#include "../../Core/DepthMode.h"
 #include "../../Game/Objects/IPlayer.h"
 #include "../../Game/Objects/Visual/LightSource.h"
 #include "../../Game/Objects/Visual/LightSourceTemplate.h"
@@ -22,6 +23,7 @@
 #include "../../Game/Weather/WeatherSplashes.h"
 #include "../../Game/Weather/WeatherTracks.h"
 #include "../../Physics/HeightmapCluster.h"
+#include "../../RendDX9/EngineShaderCompiler.h"
 #include "../../RendDX9/PostProductionFrameWork.h"
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/ShaderLoading.h"
@@ -329,6 +331,9 @@ bool makeRoofs()
 
 bool readyEffect()
 {
+    if (!g_draw.effect && !(dx9rend::engineshader::isThere("shaders/openbf2_weather") && dx9rend::engineshader::isThere("shaders/openbf2_clouds")
+                            && dx9rend::engineshader::isThere("shaders/openbf2_air")))
+        return false;
     if (!g_draw.effect)
     {
         g_draw.effect = static_cast<dx9rend::Effect*>(
@@ -1261,6 +1266,8 @@ void markSky(bool begin)
         return;
     }
     dx9rend::stateManagerPush();
+    if (bf2depth::reversed())               // the depth tells the sky from the rest (openbf2_clouds.fx, SKY_PASS)
+        return;
     dx9rend::stateManagerSetRenderState(D3DRS_STENCILENABLE, TRUE);
     dx9rend::stateManagerSetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
     dx9rend::stateManagerSetRenderState(D3DRS_STENCILREF, 128);
@@ -1311,7 +1318,9 @@ void drawSky()
     clouds::drawSky(g_engine, g_look.field, eye, g_look.sun, right, upwards, forward, colours, first, many, width, height);
     if (fliesNear(eye, 0.0f))
     {
-        const float depths[2] = { projection.m[10], projection.m[14] };
+        // as Direct3D 9 counts it: a depth that a pixel shader writes is turned round by the layer (Core/DepthMode.h)
+        const bool turned = bf2depth::reversed();
+        const float depths[2] = { turned ? 1.0f - projection.m[10] : projection.m[10], turned ? -projection.m[14] : projection.m[14] };
         clouds::drawBelow(g_engine, g_look.field, eye, g_look.sun, right, upwards, forward, colours, first, many, width, height, depths);
     }
     dx9rend::stateManagerPop();

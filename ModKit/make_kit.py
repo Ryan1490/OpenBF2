@@ -5,7 +5,8 @@ import html, os, re, sys, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOOK = os.path.join(HERE, '..', 'Code', 'BF2', 'Game', 'Functions', 'FunctionBook.h')
 GROUPS = {'pages': ('Pages', 'Pages'), 'hud': ('Pendant la partie', 'During the match'), 'spawn': ('Apparition', 'The spawn'), 'combat': ('Combat', 'Combat'), 'kits': ('Kits', 'Kits'),
-          'squads': ('Escouades', 'Squads'), 'command': ('Commandant', 'The commander'), 'image': ('Image', 'The picture')}
+          'squads': ('Escouades', 'Squads'), 'command': ('Commandant', 'The commander'), 'feel': ('Sensations', 'What is felt'), 'vision': ('Visions', 'Visions'), 'image': ('Image', 'The picture'), 'effects': ('Effets', 'Effects'),
+          'audio': ('Son', 'Sound'), 'animation': ('Animations', 'Animations'), 'lamps': ('Lumière', 'Light'), 'smoke': ('Fumée', 'Smoke')}
 FRENCH = {
     'pages.menu': 'Notre menu principal, options, chargement, pause et fin de manche, à la place de ceux du mod',
     'pages.options': 'Un bouton dans le menu du mod, qui ouvre nos options',
@@ -17,7 +18,11 @@ FRENCH = {
     'pages.arrange': 'Le joueur dispose les pages à son goût : place, taille, blocs masqués',
     'hud.squadList': "L'escouade au bord de l'écran, les blessés en premier",
     'hud.downScreen': 'À terre : le temps qui reste à un infirmier, et comment abandonner',
+    'audio.mix': "Notre mixage du son : obstacles, ambiances et volume des messages radio, sur un serveur compatible",
+    'animation.bodyStride': "Les jambes vues par le joueur suivent les clips et les vitesses du mod ; sans effet tant que le moteur est livré sans le corps à la première personne",
+    'hud.sharpIcons': 'Les petites icônes de la carte ont des bords nets sur tous les écrans, sans toucher aux fichiers',
     'hud.healthLoss': 'Sur la barre de vie, ce qui vient de partir',
+    'hud.turnToContact': "Une touche tourne l'arme du poste vers le contact du radar que l'on regarde, à sa vitesse et sans tirer",
     'hud.orderWheel': "La roue des ordres d'un chef et d'un commandant, à la place de la rose du mod",
     'hud.radioList': 'Les demandes en attente en liste, avec une touche pour oui et une pour non',
     'hud.orderLine': "Un ordre écrit : deux lettres d'une escouade et d'un lieu suffisent",
@@ -27,6 +32,8 @@ FRENCH = {
     'combat.damageNumbers': 'Les dégâts infligés, au-dessus de la cible ; jamais sans `sv.hitIndicator`',
     'combat.killerPanel': "Un mort lit qui l'a tué, avec quoi, de quelle distance et la vie qui lui reste : c'est une information sur l'ennemi",
     'combat.killerView': "Secondes pendant lesquelles un mort peut regarder qui l'a tué ; -1 : jusqu'à son retour",
+    'combat.hurts': 'Un joueur touché sait comment : balle, souffle, tête. Pour `hudBuilder.setHitEffect`',
+    'combat.missiles': "Dans un véhicule qu'un missile suit, on sait où est le missile : pour les variables `Missile...` d'un HUD",
     'kits.mixing': "Ce qui s'échange dans un kit sans fichier dans `Menu/KitBuilder` : 1 même classe des deux armées, 2 même armée, 3 les deux armées",
     'kits.accessories': "Viseurs, silencieux et camouflages de `Menu/Accessories` ; un fichier là-bas suffit",
     'kits.bots': 'Les bots choisissent parmi les armes permises dans leur kit',
@@ -35,15 +42,31 @@ FRENCH = {
     'squads.nameAgain': 'Un chef peut nommer le suivant, pas plus souvent que toutes les tant de secondes',
     'squads.idleLeader': "L'escouade peut remplacer un chef qui n'a rien fait pendant tant de secondes",
     'squads.spawnAfter': "Personne n'apparaît sur un chef nommé depuis moins de tant de secondes",
-    'squads.cameras': "La caméra d'un coéquipier, pour qui attend de revenir et pour un chef",
+    'squads.cameras': "La caméra d'un coéquipier, pour qui attend de revenir et pour un chef ; 2 : pour toute l'escouade, même en vie",
     'squads.records': 'Un chef lit ce que chacun a fait dans la manche, un commandant tout son camp',
-    'command.plans': 'Le commandant trace un plan en étapes, chaque escouade reçoit sa part',
+    'squads.marks': "Un membre montre quelque chose avec une touche ; son escouade, bots compris, le sait pendant tant de secondes",
+    'feel.shake': "La vue tremble selon les composants d'une arme, d'un projectile ou d'un véhicule, et de celui qui le ressent : `CameraShakeComp`, `VehicleShakeComp`, `CameraResponseComp`",
+    'feel.stun': "Une bombe sonne qui est tout près, bots compris, et qui est à terre a un son à lui : `ExplosionStunComp`, `DownStateComp`",
+    'feel.hits': "Un coup reçu pousse la vue et l'arme d'un soldat, selon d'où il vient et ce qu'il a coûté : `HitReactionComp`",
+    'feel.suppression': "Les balles qui passent près rétrécissent la vue d'un ennemi, et les bots baissent la tête selon les mêmes nombres : `ProjectileSuppressionComp`, `SuppressionMeterComp`",
+    'lamps.many': "Avec DirectX 12, chaque lampe, éclair ou incendie éclaire ce qui l'entoure, autant qu'il y en a, et les murs arrêtent la lumière",
+    'lamps.shots': "Avec lamps.many, mètres qu'un tir éclaire quand la flamme de son arme (un effet dont le nom contient muzz, sans silenced) n'a pas de lampe ; 0 : aucun",
+    'lamps.fires': "Avec lamps.many, mètres qu'un feu qui dure éclaire (un effet dont le nom contient fire, flame ou burning) quand il n'a pas de lampe ; 0 : aucun",
+    'lamps.bounce': "Avec DirectX 12, les murs et le sol renvoient la lumière reçue, avec leur couleur ; une maison sans lightmap s'assombrit à l'intérieur",
+    'vision.darkness': "Une carte de nuit : un bot sans appareil ne voit pas plus loin, sauf qui a une lampe allumée ; dans le `Init.con` de la carte",
+    'vision.bodies': "La chaleur d'un soldat pour qui voit en thermique (`ObjectTemplate.vision.add thermal`), si son modèle ne dit rien",
+    'vision.vehicles': "Celle d'un véhicule qui a roulé, et d'une épave",
+    'command.plans': "Avec Maj, un ordre du commandant attend que l'escouade ait fini le précédent",
     'command.sky': "Sa carte devient la vue du terrain lui-même, d'en haut",
     'command.cameras': "Il regarde par les yeux d'un soldat : 1 tant que son antenne tient, 2 toujours",
     'command.range': "Mètres jusqu'où il commande autour de ses installations ; 0 : partout",
     'command.linkRange': 'Mètres au-delà desquels sa radio se tait ; 0 : deux fois et demie la distance ci-dessus',
     'command.postsNeedFlag': "Une installation près d'un drapeau perdu ne sert plus à personne",
     'image.presets': "Ce qu'OpenBF2 ajoute à l'image se règle selon l'ordinateur, tant que le joueur n'a rien choisi",
+    'image.grass': 'L\'herbe des cartes pousse au hasard et non en rangées',
+    'effects.lines': "Les lignes `ObjectTemplate.fx...` des effets comptent, et un effet peut en remplacer un autre partout : `openbf2.effects.replace`",
+    'effects.hide': "La poussière d'une explosion cache aux bots celui qui est derrière, et son nom aux joueurs, autant que ses particules ; `ObjectTemplate.fx.hides` d'un effet le dit autrement",
+    'smoke.volume': "La fumée d'un projectile (`ObjectTemplate.smoke...`) remplit la pièce où elle est, s'arrête aux murs et cache autant à tout le monde, bots compris",
 }
 
 
@@ -135,10 +158,10 @@ def archive(folder):
 
 
 def files():
-    made = {'OpenBF2_objects_server.zip': archive('Objects'), 'OpenBF2_menu_client.zip': archive('Menu')}
-    for name in ('openbf2.con', 'GameLogicInit_openbf2.con', 'ai/AIDefault_openbf2.ai', 'Settings/Sound_openbf2.con'):
+    made = {'OpenBF2/Objects_server.zip': archive('Objects'), 'OpenBF2/Menu_server.zip': archive('Menu')}
+    for name in ('OpenBF2/openbf2.con', 'OpenBF2/GameLogic.con', 'OpenBF2/Bots.ai', 'OpenBF2/Sound.con'):
         made[name] = crlf(open(os.path.join(HERE, name), 'rb').read())
-    said = made['openbf2.con'].decode('utf-8')
+    said = made['OpenBF2/openbf2.con'].decode('utf-8')
     for name, _, _, _ in functions():
         assert re.search(r'^openbf2\.%s ' % re.escape(name), said, re.M), 'openbf2.con has no line for ' + name
     for manual, mark, french in (('MANUEL', '@FONCTIONS@', True), ('MANUAL', '@FUNCTIONS@', False)):

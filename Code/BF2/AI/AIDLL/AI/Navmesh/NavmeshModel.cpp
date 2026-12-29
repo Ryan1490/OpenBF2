@@ -673,6 +673,8 @@ void NavmeshModel::setWays(const std::function<bool(int, bool)>& isOut, const st
             joins.push_back(m_leaps[i]);
             joins.back().out = holds && holds(static_cast<int>(i));
         }
+        if (body == BodySoldier)
+            joins.insert(joins.end(), m_hung.begin(), m_hung.end());
         m_stores[body].setJoins(joins);
     }
 }
@@ -943,9 +945,9 @@ void NavmeshModel::report(bool withLayer)
             if (join.ladder < 0)
                 continue;
             ++laid[store.laid(i)];
-            if (settings.Log >= 2.0f && store.laid(i) < 2)
+            if (settings.Log >= 2.0f)
                 say("  ladder at %.1f/%.1f, from %.1f to %.1f: %s", m_scene->level.ladders[join.ladder].foot.x,
-                    m_scene->level.ladders[join.ladder].foot.z, join.from.y, join.to.y, store.laid(i) ? "upwards alone"
+                    m_scene->level.ladders[join.ladder].foot.z, join.from.y, join.to.y, store.laid(i) > 1 ? "climbed both ways" : store.laid(i) ? "upwards alone"
                     : m_additions->inside(join.from.x, join.from.z) == 0 ? "outside the combat area"
                     : store.find(join.from, 0.8f, 0.6f, 1.0f, -1, end) ? "no floor at its top" : "no floor at its foot");
         }

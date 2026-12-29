@@ -20,6 +20,8 @@
 #include "PostProductionFrameWork.h"
 #include "../Geom/Terrain.h"              // the water properties' target, geom::terrain() (dword_1024B930)
 #include "../Geom/BundledMeshStateManager.h"
+#include "../Geom/ParticleSystem/CardParticles.h"
+#include "../Geom/ParticleSystem/ParticleSwitches.h"    // [CHOSEN, not recovered] docs/effects.md
 #include "../GeomMisc/FSQuadDrawer.h"
 #include "../GeomMisc/MenuRend/HudScreenFit.h"  // [CHOSEN, not recovered] docs/widescreen-hud.md
 #include "SteadyImage.h"                 // [CHOSEN, not recovered] docs/steady-image.md
@@ -1392,13 +1394,24 @@ BF2_CONSOLE_PROPERTY_FN(roadLodDistMod, float, consoleRoadCompiledRenderer() != 
 
 // [CHOSEN, not recovered] docs/steady-image.md. Access 1, so the typed in-game console can use them.
 void setHudFitScreen(bool value)  { geom::screenfit::wanted() = value; }
+void setHudZone(float shape)      { geom::screenfit::zone() = shape >= 1.0f && shape <= 8.0f ? shape : 0.0f; }
 void setTextureMips(bool value)   { steady::settings().textureMips = value; }
 void setSoftCutouts(bool value)   { steady::settings().softCutouts = value; }
 void setFineColors(bool value)    { steady::settings().fineColors = value; }
+void setParticleRoom(int value)   { geom::particles::room().store(value < 0 ? 0 : value > 16 ? 16 : value); }
+void setParticleFast(int value)   { geom::particles::fast().store(value > 0 ? 1 : 0); }
+void setParticleCard(int value)   { geom::cardparticles::wanted() = value > 0; }
+void setParticleSpeed(float value) { geom::particles::speed().store(value >= 0.0f && value <= 4.0f ? value : 1.0f); }
+void leaveAsItIs(int)             {}
 void setDetailFade(float seconds) { steady::settings().detailFade = seconds >= 0.0f && seconds <= 5.0f ? seconds : 0.0f; }
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.room", int, true, geom::particles::room().load(), setParticleRoom, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.fast", int, true, geom::particles::fast().load(), setParticleFast, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.speed", float, true, geom::particles::speed().load(), setParticleSpeed, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.live", int, true, geom::particles::live().load(), leaveAsItIs, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.card", int, true, geom::cardparticles::wanted() ? 1 : 0, setParticleCard, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("image.textureMips", bool, true, steady::settings().textureMips, setTextureMips,
                               kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("image.softCutouts", bool, true, steady::settings().softCutouts, setSoftCutouts,
@@ -1407,6 +1420,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("image.fineColors", bool, true, steady::settings()
                               kRendererConsoleTag)
 // docs/widescreen-hud.md: a HUD that its mod laid out for one shape of screen follows the one in use.
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.fitScreen", bool, true, geom::screenfit::wanted(), setHudFitScreen, kRendererConsoleTag)
+// The HUD of any mod within a screen of this shape, width over height: 1.7778 on a wider one keeps it nearer to the middle. 0: the whole screen.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.zone", float, true, geom::screenfit::zone(), setHudZone, kRendererConsoleTag)
 // Multiplies the distances at which every mesh changes its level of detail, 0.25 to 4.
 BF2_CONSOLE_PROPERTY_FN_NAMED("image.detailDistance", float, true, steady::settings().detailDistance,
                               steady::setDetailDistance, kRendererConsoleTag)

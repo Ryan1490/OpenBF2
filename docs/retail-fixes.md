@@ -91,6 +91,15 @@ Each entry is a heading that names the fix, followed by these fields:
   `Code/BF2/Menu/Bf2CullNode.h`, `Code/BF2/Menu/Bf2CullNode.cpp`,
   `Code/Tests/hud_logic_cull_runtime.cpp`.
 
+### An unavailable sound slot
+
+In the 1.50 x86 BF2Audio.dll, the lookup at 0x10016CE0 returns zero for a negative index or one
+outside the active quality's limit (0x10016CEC, 0x10016D1D, 0x10016D2E). In interactive mode
+or with the preload flag, 0x10016FDE calls that lookup and 0x10016FE5 reads the loaded bit at
+offset 0x28 without testing the pointer. An empty bed or a slot excluded at low quality can thus
+crash while switching ambience. `SoundTemplate::checkSampleAvailable` now returns null before
+that read. Valid slots, loading order and the server are unchanged.
+
 ### A sound that outlives its object keeps no value of that object
 
 - **Retail:** The last release of a sound that is still heard moves it to a snapshot, where its position, velocity and
@@ -440,6 +449,33 @@ Each entry is a heading that names the fix, followed by these fields:
   scattered counts them in cell 0.
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Geom/Rain/RainManager.h`
+
+### An emitter of particles comes to an end
+
+- **Retail:** The emitters of sprites, meshes and water particles (`RendDX9.dll` `0x1017E2F0` for the last one) take one over their
+  frequency for the time between two particles, and add it to a clock, a float, until that has caught up. The frequency is multiplied by
+  the intensity of the emitter, which goes by the speed of the vehicle. With a speed that no vehicle has, from the state that a server
+  sends, no time is left between two of them, the clock stands still and the picture never comes. The same happens without any mistake
+  to an emitter that has run so long that its clock no longer notices what is added: with a thousand particles a second, after a
+  little more than nine hours.
+  With a speed that is no number the time of the emitter is none either, and each of its particles goes on for two billion steps.
+- **OpenBF2:** The time between two of them is at least one step of the clock, and at least a hundred thousandth of a second. All others
+  are what they were. An emitter whose time is no number, or goes backwards, stands still.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Geom/ParticleSystem/EmissionInterval.h`, `ParticleInstanceType0Emission.inl`, `ParticleInstanceType1Emission.inl`,
+  `ParticleInstanceType4Emission.inl`, `ParticleInstanceType0Update.inl` to `ParticleInstanceType4Update.inl`;
+  `Code/Tests/particle_emission_interval.cpp`
+
+### A vehicle that is another one on the server ends no game
+
+- **Retail:** The state of what a player steers comes with its length, and the client compares it with what it has read
+  (`GhostManager::readControlObjectState`, "Size differs bits read" and "state bits differs read"). When a file of the mod is another one on
+  the server, a vehicle with more health or one more wheel for example, the two are not the same. That is an error of type 6: the game
+  closes as soon as the player sits in that vehicle. So it does for a list of objects that breaks off, "Failed to receive ghostmanager".
+- **OpenBF2:** The client goes on behind the state, for which its length is there, and says once for each kind of vehicle in
+  `OpenBF2.log` that the files are not the same. A list that breaks off ends the connection.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Game/Common/GhostManager.cpp`
 
 ### A reissued order nametag no longer writes into the callers' stack
 
@@ -868,8 +904,9 @@ Each entry is a heading that names the fix, followed by these fields:
   sample at the clean one (`VoiceMessages_PlayerTriggered.con`: `grunt/filter/...` and
   `grunt/No_filter/...`), so a player who calls for orders or a medic hears his own voice over the
   radio. BF2142 does the same (client handler `0x0042e0c0`).
-- **OpenBF2:** A local sender on foot hears his own nearby take, as a player beside him does. In a
-  vehicle, or when there is no nearby take, the radio sample plays without a filter as before.
+- **OpenBF2:** A local sender hears his own nearby take, as a player beside him does, on foot and in any seat
+  without a `soundFilter`: in a boat, a jeep, behind a mounted gun. Those beside him hear him that way, too. In a
+  closed vehicle, or when there is no nearby take, the radio sample plays without a filter as before.
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Game/Main/Game.cpp`
 
@@ -1124,7 +1161,32 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTree.cpp`, `QuadTree.h`,
   `Code/Tests/aidll/destroyable_map_part_runtime.cpp`
 
+### A ban by key is no ban of everybody
+
+- **Retail:** `BanList::banPlayerKey` (ELF `0x80A3490`..`0x80A39F0`) takes the key hash that `gcd_getkeyhash` knows. A server that is not on the
+  internet asks for no key, so that hash is empty, for this player and for all others: from then on `GameServer::challengeResponse` turns
+  everybody away as banned. The shipped `admin/standard_admin/tk_punish.py` bans in this way (`admin.banPlayerKey <id> Round`), so one player
+  who is punished for his team kills closes a local server until the end of the round.
+- **OpenBF2:** What is no key is never banned as one. A player without a key is banned by his address, for the same time.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** They are turned away with the same message as before, when they are banned.
+- **Source:** `Code/BF2/Game/GameServer/BanList.cpp`, `Code/BF2/Core/ScriptText.h`; `Code/Tests/script_text.cpp`
+
 ## Client and server
+
+### An animation is asked for the frames that it has
+
+- **Retail:** An animation that does not loop is between frame 0 and frame 1 at its beginning, and between the last but one and the last at
+  its end (ELF `0x0833949A` to `0x083394FA`, `0x083391E7` to `0x0833924A`). One of a single frame has no frame 1, and none before the first.
+  One that loops is at frame -2147483648 when its time is no number, which a vehicle or soldier gets from a state that a server has sent
+  wrong. `CompressedAnim::GetValue` looks for that frame behind or before the samples of the animation, block after block, until something
+  there looks like it, or the memory ends. Battlefield 2 has no animation of a single frame; mods do, for soldiers who crouch or lie with a
+  weapon: 35 in AIX_Extended, 133 in IDF, 360 in MVMOD, two in Forgotten Hope 2.
+- **OpenBF2:** A frame before the first one is the first, one behind the last one is the last. All others are what they were.
+- **Seen:** A server with IDF that ended in `CompressedAnim::GetQuat`, and a client that ended in `CompressedAnim::GetTrans`.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Animation/BoneAnimation/FramesInside.h`, `BoneAnimation.cpp`; `Code/Tests/animation_frames_inside.cpp`
 
 ### Unset rope awake time is zero
 
@@ -2094,20 +2156,6 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Common/ClientConnection.cpp`,
   `Code/BF2/Game/GameEvents/SquadEvents.cpp`, `SquadRights.cpp`; `Code/Tests/squad_rights.cpp`
 
-### The server posts only the remote events that a client sends
-
-- **Retail:** `PostRemoteEvent::executeServer` (`bf2_w32ded.exe` `0x53A180`) posts whatever event the
-  packet names into the server's event manager. Most of these events are the server's own.
-- **OpenBF2:** From a client the server takes the ten connection events that a client sends (loaded,
-  database received, reset, spawn group, team, kit, giving up, and three of a light map node) and a
-  squad leader's answer to a player who wants to join (HUD 18 and 19), none of them delayed. Others
-  are dropped, with one stderr line the first time.
-- **Applies to:** Client and server, wherever a game is hosted; all platforms.
-- **Retail clients:** These are all the remote events that an unmodified client sends (`GameClient`,
-  `ClientGameLogic`, `DistributedLightRenderer`, `HudQuestionManager`).
-- **Source:** `Code/BF2/Game/Common/ClientEventRefusal.h`, `Code/BF2/Game/Common/GameEvent.cpp`;
-  `Code/Tests/client_events.cpp`
-
 ### Squad orders go to their own team only
 
 - **Retail:** `SquadManager` sends the orders of a leader and of the commander, the requests and the
@@ -2125,6 +2173,24 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/GameLogic/SquadManager/SquadManager.cpp`,
   `Code/BF2/Game/GameEvents/SquadEvents.cpp`, `JoinSquadEvent.cpp`, `CommanderEvent.cpp`;
   `Code/Tests/squad_events.cpp`
+
+### A client posts only the remote events that a server sends
+
+- **Retail:** `PostRemoteEvent::executeClient` (`BF2.exe` `0x53CDF0`) posts whatever event the packet
+  names into the client's event manager, with the packet's bytes as its data. The game posts some of
+  these events to itself only, and their handlers expect data of the game's own. Not reproduced against
+  a retail client.
+- **OpenBF2:** From a server the client takes the connection events 3, 4, 5, 6, 9, 10 and 20, the
+  game-logic events up to 24 but for the commander's requests (17, 18 and 21), and the HUD events up to
+  83 but for those that the game posts to itself (5, 7, 38, 73 and 79 to 81), none of them delayed. Others
+  are dropped, with one stderr line the first time. The text of HUD event 51, what a revived player
+  hears, ends within its 32 bytes.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** The list holds every `PostRemoteEvent` that `bf2_w32ded.exe` builds (74 places), and
+  all that a script names with `sendGameEvent` (up to 24) and `sendHudEvent` (up to 78), but for those
+  left out.
+- **Source:** `Code/BF2/Game/Common/ClientEventRefusal.h`, `Code/BF2/Game/Common/GameEvent.cpp`;
+  `Code/Tests/client_events.cpp`
 
 ### Only the squad leader is told that a member left
 
@@ -2461,6 +2527,27 @@ Each entry is a heading that names the fix, followed by these fields:
   `AIStrategicObjectManager.cpp`; `Code/BF2/AI/AIDLL/AI/AIStrategic/SAI.cpp`;
   `Code/Tests/aidll/control_point_lookup_runtime.cpp`, `control_point_area_runtime.cpp` (headless regression check,
   `bf2_control_point_lookup_check`).
+
+### Release the input buffer on rejected BAF versions
+
+- **Retail:** The version check in `BoneAnimation::load` returns before releasing the file buffer
+  for versions other than 4 (loader locations below).
+- **OpenBF2:** [CHOSEN, not recovered] [Issue 8](https://github.com/Ryan1490/OpenBF2/issues/8).
+  `BF2_ANIM_BAF_CLEANUP=1` scopes the buffer to the load, rejects an incomplete version word
+  or a short read, and clears both shared cursors. Loading still requires serialization.
+  This does not validate the rest of a malformed version-4 file.
+- **Applies to:** Windows client only, off by default. No change to valid data or the protocol.
+- **Source:** `Code/BF2/Animation/BoneAnimation/BoneAnimation.cpp`
+
+### Report the BAF reload result
+
+- **Retail:** `BoneAnimation::reload` (Linux ia-32 `0x083387D0`) discards the loader result and
+  reports success even when the new version is rejected.
+- **OpenBF2:** [CHOSEN, not recovered] [Issue 8](https://github.com/Ryan1490/OpenBF2/issues/8).
+  `BF2_ANIM_BAF_RELOAD=1` returns the actual loader result. Failed reloads still leave the
+  clip unloaded. A subsequent explicit load can recover it.
+- **Applies to:** Windows client only, off by default. No change to successful loads or the protocol.
+- **Source:** `Code/BF2/Animation/BoneAnimation/BoneAnimation.cpp`
 
 ### BoneAnimation::load keeps channel samples inside the declared sample block
 
@@ -2874,6 +2961,19 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   tick, and the interpolator blends it like the others. A last-in-line bundle with a `geometryPart` is no longer skipped.
 - **Compatibility** Drawing only; the simulation's transforms are put back after each frame.
 
+### Objects that come into view
+
+- **Retail** Before a tick the frame interpolator stores the transforms of the objects in view, and with every picture it
+  blends those that are in view then (`BF2.exe`, `storeObjectStates` and `interpolateObjectStates`; ELF 0x0813C500 and
+  0x0813C910). Who has come into view in between, because the camera turned or because he moved, still has the transform
+  from the last time that he was seen: he is drawn on a straight way from there to where he is, for the rest of that tick.
+  The guard against teleports only looks at the height. Three minutes with bots: 47 times more than 5 m on Dalian Plant,
+  241 on Wake Island, 148 on Dragon Valley.
+- **Change** Only objects whose transforms have been stored for this tick are blended. The others are drawn where they are.
+- **Compatibility** Drawing only; the simulation's transforms are put back after each frame. What reads a place between two
+  ticks, such as the maps of the pages, gets the right one.
+- **Source:** `Code/BF2/Game/Main/BF2FrameInterpolator.cpp`
+
 ### Soldiers wade
 
 - **Retail** A soldier's contact with water is reported once, on entering. After that the last contact is the ground
@@ -2913,12 +3013,21 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   islet, 20 m of deep water are enough, and the bot stays aboard until the goal is within a walk, unless it is stuck or
   the boat did not get 15 m farther within 60 s. It does not board a boat it left again for two minutes, nor any
   boat when the last one carried it 100 m or more, unless it swims; on an islet it
-  only keeps off the boat it just left, for 15 s. A boat about to explode is left alone.
+  only keeps off the boat it just left, for 15 s. The boat is remembered as an object: the handle of what a side knows about
+  a vehicle is made anew whenever somebody gets in or out, and a bot on a beach got in and out of the same one 47 times.
+  A boat about to explode is left alone.
   A bot on foot is no longer "stuck": retail clears that mark only where `BBChange` makes a bot leave a vehicle, so a
   driver once stuck in a landing craft got out of every boat it took next as soon as it touched the ground.
   `AutoController.log` has a `boat:` line per bot on foot with a crossing ahead and boat in reach, every 10 s at most,
   with the reason when the boat was refused, and one when a bot leaves a boat.
 - **Compatibility** Server side, no network change. Test `Code/Tests/water_rules.cpp`.
+
+### Aircraft sent to a ship
+
+- **Retail** `SquadMember::moveToGoalPos` sends an aircraft to the height of the terrain there plus 70 m, a helicopter plus 20 m. Over a ship that is the
+  bottom of the sea: a helicopter on its way to a carrier flies into its side.
+- **Change** Where the water stands higher than the ground it counts from the water, or from the place of the order when that is higher, as the deck is.
+- **Compatibility** Server side, no network change. Nothing changes over land.
 
 ### Drivers wait for passengers
 
@@ -2958,6 +3067,8 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
     `minEnemies` 1, `friendlyRadius` 10 m (7 in retail), `keep` 0 grenades. Bots agree who throws.
   - `smoke.revive` 4, `cross` 3, `flag` 2, `retreat` 1: the highest that applies decides, 0 is never. `squadDelay` 45 s,
     `waitTime` 4 s behind the smoke before the bot moves or revives. At most two clouds per side in 35 s.
+  - What a bot is about to throw stays in its hands (`gadget::holdsThrow`): `SquadMember::update` gives every soldier who does not fire his
+    main weapon back about twice a second, and half of the smoke and of the grenades of the brain never left the hand for it.
   - `antiTank.maxShooters` 2 bots of a side per vehicle (0 = any), `moveAfterShot` 1 (10 m aside), `flank` 0 (walks round
     a slow vehicle, at most 60 m, until it sees its side or rear). Such a weapon gets no extra worth against infantry
     behind cover.
@@ -2975,6 +3086,44 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   `gadget:` lines: throws, moves, their end, and why a bot held back (every 5 s per bot).
 - **Compatibility** Server side, no network change. Without `weaponType` a weapon is used as before. Retail reports the
   commands as unknown. Code `AI/AIDLL/AI/AIBot/GadgetUse.cpp`, test `Code/Tests/gadget_rules.cpp`.
+
+### Bots looked away while the grenade left their hand
+
+- **Retail** A hand grenade leaves the hand `fire.fireLaunchDelay` after the press, 0.39 s for the M67. The plan of a bot is over with the
+  press: he turns to the next target, runs on or ducks, and the grenade goes where he looks by then. In every fourth throw he was at
+  something else already. `BAPConOkToThrowGrenade` asks before the press, three metres along the throw and then in a straight line to the
+  target, which misses a roof or a balcony in between; and friends count only within 7 metres of it, where the grenade reaches 9.
+- **Change** Whoever the brain leads (`aiSettings.botSystem Advanced`) stands and keeps his aim from the press until it is gone
+  (`finishesThrow`, `hasThrown`, 1.2 s at most). Before, he follows the arc itself to what it touches first, by the speed of the weapon and
+  the gravity of the level: close to the target, and further from him than the blast (`onArc`, `landsWell` in `HuntRules.h`). His own side
+  is kept out of the whole blast, and out of the way to it (`oursComeBy`).
+- **Measured** Four matches of the shipped maps for 64, the same seeds, about 150 hand grenades each: they went off 13 metres from what they were meant
+  for, now 6 (median); within 9 metres of whoever threw them 25, now 11; he killed himself 11 times, now once; friends 13, now 9; enemies 36, now 48.
+- **Compatibility** Server side, no network change. Bots of the original system throw as before. Test `Code/Tests/bot_soldier_rules.cpp`.
+
+### What sticks is not a charge without a trigger
+
+- **Retail** `WeaponObject::init` takes every weapon whose projectile has a `StickyCollisionComp` for C4. Mines, claymores, laser
+  markers and flares that stick are run up to a tank with, planted there, and waited for in vain: they have no trigger.
+- **Change** It is C4 when the weapon has a trigger as well, an `ExplosivesFireComp`; else what it is without that component. The
+  shipped C4 has both. The claymores of the shipped game stick too, but have no AI template: no bot has ever used one.
+  `weaponTemplate.weaponType` wins over both, and has names for the rest now: `MineAT`, `MineAP`, `Flash`, `TearGas`, `Binoculars`,
+  `Grapple`, `Zipline`, `Support` ([bot-soldiers.md](bot-soldiers.md)).
+- **Compatibility** Server side, no network change. Tests `Code/Tests/gadget_rules.cpp`, `bot_soldier_rules.cpp`.
+
+### A flash blinds bots, tear gas does too
+
+- **Retail** Both are effects on the screen of a player. A bot sees through them.
+- **Change** Under `aiSettings.botSystem Advanced` a flash blinds a bot for as long as it does a player at that distance, when nothing stands
+  between them; in a cloud of tear gas he sees a few metres. A mask and a closed vehicle protect him as they do a player.
+- **Compatibility** Server side. `Blind.longest 0` and `Blind.gas 60` of [bot-soldiers.md](bot-soldiers.md) turn it off.
+
+### A bot on a rope gets nowhere
+
+- **Retail** `GrapplingHookRopeContainer::handleClimber` moves whoever is on a rope along on the machine of the player who climbs, which tells
+  the others. Nobody does that for a bot: he would hang where he took hold of it.
+- **Change** The server does it for bots, by the same event. Forwards is up for them, wherever they look; for a player it is where he looks.
+- **Compatibility** Unmodified clients show it: they get the event a climbing player sends.
 
 ### Soldiers with an empty weapon get ammunition
 
@@ -3128,7 +3277,6 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Server-side scripting only; nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Python/py/Objects.cpp`, `Code/Tests/wrap_destroyed_object_runtime.cpp`,
   `Code/Tests/wrap_destroyed_object_runtime.py`; from emilekm/OpenBF2 `fix/wrap-destroyed-objects`
-
 
 ### The bit writer never reads past its source
 
@@ -3288,6 +3436,17 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing changes on the wire. The coded number of a retail client that hosts is not understood, as before.
 - **Source:** `Code/BF2/Menu/BF2HudManagerHudEvents.cpp`, `Code/BF2/Menu/BF2HudManagerGameFilter.cpp`
 
+### The one who led a squad before is no leader any more
+
+- **Retail:** When another one takes the lead, a client takes the mark off the player whom its squad knows as the leader (`Squad::setSquadLeader`, `BF2.exe`
+  `0x4E85C0`). Who has come into a running round has got that mark with the players themselves, and nobody has told his squads: they know no leader
+  (-1), and the one before keeps his star on the map and in the list, beside the new one. In the state of a player the mark is sent only along with something
+  else that has changed. Read in the reconstructed code; seen with OpenBF2 on both sides, a player who took the lead from a bot.
+- **OpenBF2:** On a client the mark goes from every other member of the squad.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/GameLogic/SquadManager/Squad.cpp`
+
 ### Leaving a large level does not take seconds
 
 - **Retail:** At the end of a level every object template that the level made is deleted. `ObjectTemplateManager::deleteAll` (`BF2.exe`
@@ -3374,6 +3533,32 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Game/Python/py/Objects.cpp`
 
+### What a bot gets out of the way of may be gone
+
+- **Retail:** A soldier who gets out of the way of a vehicle, or away from one that burns, notes its handle and makes the plan for it later. When the
+  vehicle has blown up in between, `BBPAvoidCollisionInfantery::createPlan` reads the record that is no longer there and the process ends: it
+  only asks whether there was a vehicle at all. `BBPAvoidCollision3d`, for aircraft, does not ask anything, nor do the plans of a driver who
+  fires (`BBPFire2dDriver`) and of a bot who gets into a landing craft or changes seats (`BBPChangeLandingCraft`, `BBPChangeTeleport`).
+  `BBPAvoidCollision2d` does it right. Seen in Strike at Karkand with 64 players, a bot who ran from a grenade.
+- **OpenBF2:** What is gone is no obstacle. A soldier then runs from the grenade or the gas, if there is any, or makes no such plan; the others
+  make no plan. Each writes a `[guard]` line, as in "The AI library survives missing objects and out-of-range lookups".
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotBehaviourPattern/BBPAvoidCollisionInfantery.cpp`, `BBPAvoidCollision3d.cpp`, `BBPFire2dDriver.cpp`,
+  `BBPChangeLandingCraft.cpp`, `BBPChangeTeleport.cpp`
+
+### A seat that lacks an instruction
+
+- **Retail:** A bot carries out his plan with the instructions that the AI files of the mod give the kind of seat he is in (`aiSettings.activateDefaultInterpreter`,
+  `addInterpreterEntry`). `BAPInterpreter::execute` ends the process when one is missing. The files of Battlefield 2 give jeeps, landing craft
+  and parachutes what it takes to aim a plain weapon (`BAPSTAimingWrapper`), but not a guided one (`BAPSTLookAtWrapper`): a bot who aims an
+  anti-tank missile from there ends the server. Seen in Operation Blue Pearl and Wake Island with 64 players, in the front seat of the rubber boat.
+- **OpenBF2:** Where a bot may aim a plain weapon he may aim a guided one. Any other instruction that a seat lacks ends his plan, as the code after the
+  message has it, and he makes another one. `AutoController.log`: `aims a guided weapon from`, `cannot interpret instruction`.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/BAPInterpreter.cpp`
+
 ### A bot may change sides while he lives
 
 - **Retail:** `player.setTeam()` in Python on a living bot gives his body to the other side, but the bot keeps the number of its old record.
@@ -3383,6 +3568,14 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   from a passenger is freed twice.
 - **OpenBF2:** The bot gets out of the vehicle of his old side first, and takes the record of his body for the new side at once. The steps of the
   bot manager and of his squad that did not check for a record now pass over a bot who has none for a moment.
+  He joins a squad of the new side one step later, when the game has stored his team. Retail lets him join before: the squad of the bots and the
+  squad of the game are then of different sides, and no order of the bot commander reaches it. It stays available, and
+  `AIStrategicArea::collectAdditionalSquadResources` asks for it without end, until the watchdog stops the server after 30 seconds. An order that
+  does not arrive ends that search now. He leaves
+  his squad of the old side as well, also when he is dead and in no squad of the game: otherwise that squad
+  asks him for his number after his player is gone, and the server ends with the round. When he led that squad, the game names the next leader
+  some steps later. Until then his number may lie past the end of the list, and the squad asked whatever lies there: the process ended when
+  many changed at once, or when their leader left. The first of them stands in now (`SquadCoordinator::getSquadLeader`).
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp`, `Code/BF2/AI/AIDLL/AI/Main/BotManager.cpp`
@@ -3515,11 +3708,427 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 
 ### A squad may look at a vehicle that has no record yet
 
-- **Retail:** `SquadMember::updateMemberPos` asks for the record of the vehicle that a member sits in and uses it without a check. Right after
-  `admin.restartMap` a member may sit in a vehicle that has none for his side: the server reads a null record and ends. Seen once in thirty games
-  under AddressSanitizer on GreatWall of AIX, 16 players.
-- **OpenBF2:** The place of this member counts as unknown for this step, as for one without a vehicle.
-- **Applies to:** Server; all platforms.
+- **Retail:** What a squad of bots does in one step asks for the record of what each member sits in, in some twenty places of `SquadMember`,
+  `SquadCoordinator` and `SquadFormation`, and uses it without a check. Right after `admin.restartMap` a member may sit in something that has none
+  for his side: the server reads a null record and ends. `SquadManager::shotsFired` does the same.
+- **OpenBF2:** The step of a squad waits until each living member has his record. The place of a member without one counts as unknown.
+- **Seen:** On GreatWall of AIX and Gulf_of_Oman of the base game, 16 players, once in some thirty games with restarts.
+- **Applies to:** Server, and a client that hosts; all platforms.
 - **Retail clients:** Nothing changes on the wire.
-- **Source:** `Code/BF2/AI/AIDLL/AI/AIBot/SquadMember.cpp`
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp`, `SquadManager.cpp`, `SquadMember.cpp`
 
+### A packet is read no further than it came
+
+- **Retail:** A packet of game data states its own length in 16 bits. `SWConnection::getPacketPtrFromRecvQueue` takes it as it is: with 65535 in a
+  packet of thirteen bytes the game reads 64 KB, over the other packets of the queue and, from its last slots, over what lies behind them. A
+  packet that ends before its length takes the bytes that the slot held before. Whoever has got a connection can send this, before he has shown
+  who he is; a server can send it to a client in the same way. `getPacketFromRecvQueue` limits the length by the sequence number of the packet
+  instead of by what is left, and ends the process on an empty one.
+- **OpenBF2:** The length ends where the packet ends. A packet without content is passed over.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes: the length that they state is the one that they send.
+- **Source:** `Code/BF2/IO/Network/ProtocolLayer/SWConnection.cpp`, `Code/Tests/connection_queue.cpp`
+
+### A client does not choose the kind of an event
+
+- **Retail:** A client says why he leaves with a number, and `NetServer::handleDisconnect` queues that number as the kind of an event. With 1 the
+  server takes him for a new connection and makes a second one over his own, which nothing frees; with 0 it reads a packet that is not there.
+- **OpenBF2:** 0, 1 and 8 (an empty queue) are not queued. The connection closes as before, by the event that follows.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes: they leave with 13.
+- **Source:** `Code/BF2/IO/Network/ProtocolLayer/NetServer.cpp`
+
+### A mod without a strategy for its bots does not end the server
+
+- **Retail:** `SAI::chooseStrategy` uses the active strategy of a side without a check, also when no strategy was loaded: the pointer is null and
+  the process ends at the first strategic step of the map. A mod gets there when the files that its `AIDefaultStrategies.ai` runs are missing,
+  for example those of another mod that is not installed.
+- **OpenBF2:** The strategic steps are left out as long as there is no strategy, as for a map without strategic areas, and one line says so. The
+  bots spawn, move and fight.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIStrategic/SAI.cpp`
+
+### A script may take back what has just called it
+
+- **Retail:** The Python host walks its lists while it calls the scripts, and a script may change them. A trigger that is destroyed in its own
+  callback is read again after it was freed, when a second object enters or leaves it in the same step (`PythonHost::updateTriggers`,
+  `updateTriggersFromObject`). A status handler that takes itself back leaves the walk on a freed node. A handler that registers another one for
+  the same event moves the vector that is being walked. All three are ordinary things for the scripts of a mod to do.
+- **OpenBF2:** What a script takes out of a list during a walk is marked, not called again, and removed when the walk is over. The handlers of an
+  event are taken by number, and each function is held while it runs. One that is registered during the event is called in it too, as before.
+- **Seen:** With a script that does all of this, against a server built with AddressSanitizer.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
+
+### An error that a script leaves behind hits nobody else
+
+- **Retail:** Some functions of the module `host` return a value and set a Python error as well, for example `pers_gamespyStatsSendSnapshotFinal`
+  with a text for a number. When such a call is the last thing that a script does, the error stays pending. The host clears it only behind a
+  script that failed. The next one to call Python finds it: every timer that is read after it is thrown away, the update hook of the
+  administration script is dropped, and the conversion of a player for the next event ends the process ("failed to convert IPlayer* to a python
+  Player object").
+- **OpenBF2:** The error is cleared behind each call of a script, before each step of the host and before a player is converted.
+- **Seen:** With the original `bf2_w32ded.exe` 1.50 on Dalian_plant of AIX: from the first such error on, the timer of another script no longer
+  runs. The rebuilt server ended at the next death of a player.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
+
+### A wrong call of a script gets an error
+
+- **Retail:** Two functions of the module `host` end the process instead of raising an error: `pers_getStatsKeyVal` as long as no statistics were
+  downloaded, which is always so on a server without ranks, and `pmgr_setScore` without its third argument.
+- **OpenBF2:** The first raises the error that retail has for it ("there is no current persistence object downloaded"), the second an
+  `IndexError`.
+- **Seen:** With 32000 random calls of the 48 functions of the module against a server built with AddressSanitizer; the other 46 raise errors.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
+
+### A kit may name a thing that does not exist
+
+- **Retail:** `findTemplateChildsOfType`, which collects the item containers of a kit, stops the process when one of them has no template: a
+  breakpoint in `BF2.exe` and the dedicated server, `abort` on Linux. The spawn page and the check of an unlock ask for them.
+- **OpenBF2:** The thing is left out of the kit, and one line names it.
+- **Seen:** 19680321_Battle_of_Karameh_1 of the mod IDF, 16 players.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Objects/Game/Kit.cpp`
+
+### The number of bots may change while they play
+
+- **Retail:** Each behaviour has tables with one place for each bot, made for the number that `aiSettings.setMaxNBots` had when the level was
+  loaded. Several run over their tables up to the number of now, whenever a bot changes his vehicle (`BBIdle::reset`). Raised from the console
+  during a game, which is what players do to get more bots, the command writes behind the tables, and the server ends some seconds later.
+- **OpenBF2:** The tables are made for at least 128 bots, or the number of the start when it is higher, and the behaviours keep to that. The
+  number may go up and down during a game below it; above it the command takes the highest and says so.
+- **Seen:** On 17 maps of 17 of the base game, 32 bots raised to 48.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/Main/AISettings.cpp`
+
+### The effects over the whole screen are drawn with antialiasing too
+
+- **Retail:** With antialiasing the scene is copied to a target of one sample, and the effects over the whole screen are drawn there.
+  The renderer takes the depth buffer away for that, but each pass of the FSQuadDrawer puts it back behind it (`RendDX9.dll`
+  `0x100859F0`), with the 2 to 8 samples of the back buffer. The last draw of the gas mask (`0x1004E970`) and of the flash grenade
+  (`0x10050AE0`), and the first of the glow (`0x1004EF80`), then have a target and a depth buffer that do not go together: Direct3D 9
+  draws nothing and reports no error. Whoever turns antialiasing on is not blinded by a flash grenade.
+- **OpenBF2:** The depth buffer is taken away for these three draws, which do not test it, and bound again behind them.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/RendDX9/PostProductionFrameWork.cpp` (`WithoutDepth`)
+
+### A client looks at what an event of the server names
+
+- **Retail:** Nine events of a server name an object, a player or a team, and the client takes for granted that it is there and of the
+  kind that the event is about: `GrapplingHookContainerCreateEvent` (a rope, and a template that a mod may leave out), `ArtilleryEvent`
+  (a seat with a gun), `StickyProjectileEvent` (a projectile, and a weapon in the hand of who threw it), `HandlePickupEvent` and
+  `HandleDropEvent` (somebody who can carry a kit), `KilledByEvent` (a body with armor), `UnlockEvent` (a player), `CreatePlayerEvent` and
+  `FixPlayerTeamEvent` (a team that there is, else an Error closes the game). For another object the client reads and writes in memory
+  that is something else, or at address 0. The name in `CreatePlayerEvent` is read up to a terminator that the server need not send. Not
+  every server means well. The same goes for numbers that the client takes as places in its tables of three teams and ten squads: the
+  answer to a change of side, a leader's request to the commander, a player's team and squad, and the team of a flag. The packets have
+  room for larger ones. For a soldier's pose, which has three bits and four values, `Soldier::getPoseCameraPosition` ends the game. So do `SoldierResponsePhysics::poseChangeTest` for
+  one who asks to swim and `ScoreManager::getTeamScore`, which the HUD asks in every picture, for a player of no side. A state can also let the weapon of an empty seat fire, for which
+  `FireComp::getProjectileOrigin` looks for the eyes of nobody, or one without a round, which ends the game in `AmmoComp::postFire`. The weapon
+  that somebody in a seat holds is a place among those of the seat, up to the fourteenth, whether it has as many or not.
+  A place or a speed that does not fit into the short forms goes over as three whole floats, which can be no numbers: a frame of an animation, the
+  time of an emitter of particles and the bones of a body are worked out from them.
+  A `CreateSpawnGroupEvent` with a network number that no spawn group has ends the game in `SpawnManager::getCreateSpawnGroup`.
+  `GameClient::createKit` (`BF2.exe` `0x4D4090`) writes the unlock level of a `CreateKitEvent` at the place that it has in a kit, whatever
+  the named template makes, or whatever object has the number already.
+  `NametagManager::handleEvent` (`RendDX9.dll` `0x1012F05F`) takes the object of HUD event 60 for a soldier.
+  `Soldier::disableCachedObject` ends the game when a soldier is taken away who still sits in a vehicle here, and `Kit::updateUnlockStatus`
+  when a kit is that a soldier still carries.
+  `GameClient::enterVehicle` (`0x4D6C00`) uses the free camera of a player who may have none.
+- **OpenBF2:** Such an event is dropped; a new player has no team then, and his name ends with its 32 bytes. `MissileInitEvent` and
+  `GrapplingHookCreateEvent` had looked before. A team or a flag stays as it was, and a squad that there cannot be is none. A pose, a zoom,
+  a state of a weapon and a weapon that there is not are left out. Only who swims
+  asks for that pose, and a player of no side has no tickets. A round of a weapon that
+  nobody holds comes out of the weapon, not out of his eyes, and one from an empty magazine is not counted. For a place or a speed that is no number, or beyond ten thousand kilometres, there is
+  what it is reckoned from. A player without a body who gets into a
+  vehicle has the seat, and nobody is seen in it.
+- **Applies to:** Client; for places and speeds also a server, which reads those of a client in the same way; all platforms.
+- **Retail clients and servers:** They never send such an event, nor such a number.
+- **Source:** `Code/BF2/Game/GameEvents/`, `Code/BF2/Game/GameLogic/Player.cpp`, `Code/BF2/Game/HudInformationLayer.cpp`, `Code/BF2/Game/Objects/Weapons/FireComponents/FireComp.cpp`,
+  `Code/BF2/Game/Objects/Weapons/AmmoComponents/AmmoComp.cpp`, `Code/BF2/IO/Measure.h`, `Code/BF2/IO/BitStream.cpp`,
+  `Code/BF2/Game/Common/GhostManager.cpp`, `Code/BF2/Animation/BoneAnimation/RagDoll.cpp`, `Code/Tests/bitstream_measures.cpp`,
+  `Code/BF2/Game/Objects/Networkables/ControlPointNetworkable.cpp`, `SoldierNetworkable.cpp`, `PlayerControlObjectNetworkable.cpp`, `Code/BF2/Menu/BF2HudManagerGameLogicEvents.cpp`,
+  `BF2HudManagerHudEvents.cpp`, `Bf2MenuMapNode.cpp`, `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp`
+
+### A ">" between quotes redirects nothing
+
+- **Retail:** The console looks for the first `>` of a line that has a blank before it (`BF2.exe` `0x69ECF7`), and sends what the line answers to the
+  file or variable behind it. It looks between quotes as well: `hudBuilder.setNodeShowIf "Speed > 10"` would be cut after `Speed`.
+- **OpenBF2:** A `>` between two quotes is a letter like any other. `->` and `>` outside of quotes are as before.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/IO/Console/Console.cpp`
+
+### A fault in a HUD file does not end the game
+
+- **Retail:** Every complaint of `hudBuilder` is a message of the type error, and one of those ends the process: a part that is there twice, a parent
+  that does not exist, a variable with a letter too few (`Failed setting variable (PrimaryAmo) on node: ...`, 98 places in `Bf2HudBuilder.cpp`).
+  When the part of a `create` line could not be made, the lines after it would have been about the one before it. The listing of a group with `*`
+  is made of such messages too.
+- **OpenBF2:** The line is left out and the game goes on. `OpenBF2.log` has the file, the line, the shipped message and, for a variable, the name
+  that looks like it. A variable that does not exist stands at nothing: a condition on it is false, a number 0, words empty. The lines after a
+  part that could not be made are about no part. In `setNodeLogicShowVariable` an unknown name leaves the condition as it was, as shipped.
+- **Seen:** With a HUD of Aix_Extended that has each of these mistakes; its own seven misspelt names, which the shipped command ignores without
+  a word, are in the log now.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Menu/Bf2HudBuilder.cpp`, `Code/BF2/Menu/HudExtended/HudExtended.cpp`
+
+### A text without a font does not end the game
+
+- **Retail:** A text of the HUD that no `setTextNodeStyle` was about, or one with a font that does not exist, is drawn with the style that the System
+  has for such a case, and that one has no font. Two things go wrong. `Style::prepareFont` (`BF2.exe` `0x00838610`) reads the name of the font without
+  asking whether there is one, and so do the box to type in and the list. And the constructor (`BF2.exe` `0x00838CD0`) gives the font of the shadow no
+  value at all: `Style::drawText` draws a shadow with whatever the memory held before. The game ends at the first picture that has the text. Everything
+  else that is handed no font takes the first one that has been loaded.
+- **OpenBF2:** These three do as the rest, and a style begins without a shadow: the text is drawn in the first font there is, as far as
+  that one has its letters. `OpenBF2.log` names the line of the font that was not found.
+- **Seen:** By the HUD space of the editor, with a font whose name was misspelt; then in a match, with a file that has one text of each kind.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/External/BFMeme/Style.cpp`, `Code/BF2/Menu/BfEditNode.cpp`, `Code/BF2/Menu/BfNewListBoxNode.cpp`
+
+### An object with armour and without network info
+
+- **Retail:** `ArmorGLComp::checkIfSpectacularHit` (`0x0821C7F0` in the Linux server) reads the network id of the object that is hit without
+  asking whether it has one (slot 54 of the object). An object of a mod with `createComponent Armor` and without `setNetworkableInfo` ends the
+  game as soon as a player, or a bot, hits it or something explodes beside it.
+- **OpenBF2:** Such a hit is never a spectacular one. The object takes its damage like any other; without network info only the server knows of it,
+  so a mod should still write `ObjectTemplate.setNetworkableInfo BasicInfo`, as the barrels and bridges of the base game do.
+- **Seen:** A crate with armour in a level of Aix_Extended ended two games of two, both at the first explosion near it.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Objects/GameLogicComp/ArmorGLComp.cpp`
+
+### Alt by itself does not stop a game in a window
+
+- **Retail:** `Window::wndProc` (`BF2.exe` `0x0058DF40`) keeps back `WM_SYSKEYDOWN` of F10, and `WM_SYSCOMMAND` of the screen saver and of the
+  monitor. Everything else goes to `DefWindowProcA`, so with the game in a window Alt by itself, pressed and let go, becomes `SC_KEYMENU`: Windows
+  waits for a choice from the menu of the window, and nothing of the game goes on until the next key or click.
+- **OpenBF2:** `SC_KEYMENU` is kept back as well, but for Alt and the space bar, which still opens the menu of the window. The input script sends
+  F10 as a keyboard does (`WM_SYSKEYDOWN`).
+- **Seen:** A game in a window that stood still for two minutes, its main thread within `WM_SYSCOMMAND` in `DefWindowProcA`.
+- **Applies to:** Client; Windows.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Main/BF2Window.cpp`, `Code/BF2/Platform/Windows/WinInputScript.cpp`
+
+### A level for bots without files for the AI
+
+- **Retail:** The AI is made by a line of the level's own `AI/AI.ai` (`AIConsole::init`, `0x0038FA00` in `libaidll.so`). Whether this is a match with
+  bots is asked of something else, the AI module as a whole (`IAIInstance::isInitialized`), and that one is ready before the level is read. For a
+  level without that file the two do not agree: the beginning of the round asks an AI that is not there for its bots
+  (`AIEventCourier::eventGameStart`, `0x00398950`), and the game ends. So does the first tick after it.
+- **OpenBF2:** Where the level has no `AI/AI.ai` the AI module is shut down again, as at the end of a level, before anything of the level is made. The match
+  goes on without bots.
+- **Seen:** `fh2`, `cmp_battle_isle`, started from the command line with `+gameMode gpm_coop`: two dumps, one for each of the two places.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/GameLogic/GameLogic.cpp`
+
+### A flag without a text is called by its key
+
+- **Retail:** A flag has the key of a text for its name, `CPNAME_DP_SP32_crane`. Where no file of the game has that text, the key itself stands on the map of the HUD and in the
+  messages about the flag (`BF2HudManager::getLocalizedString`, `0x0074EF30`). The layouts for a match against bots often ask for one that is not there.
+- **OpenBF2:** The same flag in another layout of the level has the text most of the time, `CPNAME_DP_32_crane`: that one is taken. Without any, the part of the key that is its
+  own, "Crane". The pages of the menu have done so before (`Game/FlagWords.cpp`).
+- **Seen:** Dalian Plant of `Aix_Extended`, `gpm_coop` with 32 players: the key lay over the whole small map.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Menu/BF2HudManager.cpp`, `Code/BF2/Game/FlagWords.cpp`
+
+### A round begins with bots wanted and no AI
+
+- **Retail:** What tells the AI of the events of the match (`AIEventListener`, made by `BFConsole::createSingletons`, `0x088803F0` in the Linux
+  server) is there as soon as a level is loaded for bots. What it hands them to, `IAIEventCourier`, is only known to it once the AI has begun, and
+  that does not happen for a layout that has no files for the AI. The listener asks whether it is there for one event, the reset of the world, and
+  for none of the others: the game ends at the first one, the beginning of the round.
+- **OpenBF2:** Without the courier the listener does nothing. The round goes on without bots.
+- **Seen:** `fh2`, `cmp_battle_isle` started from the command line with `+gameMode gpm_coop`: `+loadLevel` opens the conquest layout, which has no
+  strategic areas. The dump shows `AIEventCourier::eventGameStart` called on nothing, from `ServerGameLogic::setGameStatus`.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIInterface/Main/AIEventListener.cpp`
+
+### The trail of what comes from behind
+
+- **Retail:** A source of smoke stops when its smoke has been out of the picture for 60 pictures: `add ecx, 3Ch`, `cmp`, `jae` in `RendDX9.dll`, at `0x101807B7`
+  (sprites), `0x1018510A` (meshes), `0x1017BB94` (trails), `0x10182AEA` (sources of sources) and `0x1017E4E7` (flat sprites). What is asked is the box of the
+  smoke that is there already, not the place of the source. A missile that comes from behind the camera leaves its first smoke behind, so it flies on without a
+  trail until that smoke has gone, two to four seconds later. 60 pictures are 2 s at 30 a second and 0.4 s at 144.
+- **OpenBF2:** The place of the source counts as well. The time is one second at any frame rate. What travels faster than 20 m/s and is within the reach of
+  effects makes its smoke all the way, so that it hangs where the missile has been.
+- **Applies to:** Client, all renderers.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`, and `psmType0Emit` to `psmType4Emit`
+
+### A fire that one turns back to
+
+- **Retail:** What a source has missed while it was out of sight is made in one go when it is seen again: each particle is born and moved on in steps of a
+  hundredth of a second, also those that have died in the meantime. A column of smoke that one had turned away from for a minute cost milliseconds in that picture.
+- **OpenBF2:** What would have died already is left out. The picture is the same.
+- **Applies to:** Client, all renderers.
+- **Source:** `psmLongestLife` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`
+
+### What an effect throws goes through the ground
+
+- **Retail:** A source of particles keeps ten planes to bounce on, one for each third of a second, and a particle collides with the one that there was when it was born
+  (`RendDX9.dll` `0x1017F86B` to `0x1017F8DD`). The constructor fills them with the plane at height 0 (`0x1017FDDD` on), and the plane that the game gives goes only into an
+  eleventh, which counts for the first third of a second. Sparks, clods and debris of an explosion that are still in the air by then fall through the ground.
+- **OpenBF2:** The first plane that a source is given is the one from its start on. An effect that throws something and is given no plane by the game, which is every one but
+  impacts and those of wheels, looks for the ground below it, up to 60 m, when it begins.
+- **Applies to:** Client, all renderers.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `psmFloorFromTheStart` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`; `effects::floorUnder` in `Code/BF2/Game/Effects/EffectRounds.cpp`
+
+### Sparks that move in every picture
+
+- **Retail:** Sprites and models of effects are moved on in whole steps of a hundredth of a second (`RendDX9.dll` `0x10180E4A` to `0x10180EA2`, sprites), and drawn
+  where the last step has left them. At 165 pictures a second two of five show sparks and debris where they were in the picture before, and they go on in jerks.
+- **OpenBF2:** They are drawn where they are by the time of the picture: the way of what is left of the time after the last step is added, in the picture alone.
+- **Applies to:** Client, all renderers.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `psmBetweenSteps` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`
+
+### An animation that plays once
+
+- **Retail:** `animationPlayOnce 1` spreads the pictures of a sprite over `timeToLive` (`RendDX9.dll` `0x10176013` to `0x1017602F`). A particle lives longer than that, by up to
+  `randomTimeToLive`, and its animation begins again in what is left: smoke that has nearly gone is a fresh cloud once more.
+- **OpenBF2:** The pictures are spread over the life of each particle, and the last one stays.
+- **Applies to:** Client, all renderers.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `psmPicturesASecond` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`
+
+### Smoke that is missing in a fight
+
+- **Retail:** The whole level shares 1000 sprites of smoke, dust and fire, 700 meshes and 600 pieces of trails with effects on High, 500 of each on Medium and
+  300 on Low (the table at `0x10237DB8` in `RendDX9.dll`). When 85 % are in use every effect makes less, and when none is left a particle is not made at all: an
+  explosion takes the smoke of another. Four large bombs of AIX are enough for that. Who plays with effects on Low sees through a smoke grenade first.
+- **OpenBF2:** Eight times the room on High, four times below. Up to where the original had room the picture is the same. `openbf2.effects.room 1` gives back the
+  original, before a level loads. The work for each particle is less at the same time (`openbf2.effects.fast`, from BF2CE).
+- **Applies to:** Client, all renderers.
+- **Source:** `psmTakeRoom` in `Code/BF2/Geom/ParticleSystem/ParticleSystemManager.cpp`, `ParticleRendererFast.inl`
+
+### A client puts the last map away before it loads the next one
+
+- **Retail:** A server ends a map with a `MapInfo` block that has no name, for which the client unloads
+  the level, and then sends the block of the next map. When the second comes without the first,
+  `GameClient::load` (`BF2.exe` `0x4D2E90`) tells the renderer and all others that a new level comes, and
+  `GameLogic::load` then refuses because one is loaded. The meshes are gone by then, and the level that is
+  unloaded after the refusal still uses them. Seen in this tree as a read of address 8 in
+  `BundledMesh::getLodCount`, out of `DefaultZoomComp::reset`; not reproduced with a retail client.
+- **OpenBF2:** `GameClient::load` unloads a level that is still loaded first.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** They send the block without a name first, so nothing changes with them.
+- **Source:** `Code/BF2/Game/GameClient/GameClient.cpp`
+
+### A client reads the list of maps within its block
+
+- **Retail:** `MapList::updateFromDataBlock` and its readers (Linux ia-32 server `0x08060650`, `0x08060710`) take the number of
+  maps and the length of each name from the block that a server sends, and never look at the size of the block. A number or a
+  length that is too large makes the client read, and keep as the name of a map, what lies behind the block in its memory. Seen
+  in this tree as a read past the end of the heap; not reproduced with a retail client.
+- **OpenBF2:** `BlockReader` reads up to the end of the block and no further; the list has the maps that are whole.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** Their blocks are whole, so nothing changes with them.
+- **Source:** `Code/BF2/Game/BlockReader.h`, `Code/BF2/Game/MapList.cpp`; `Code/Tests/map_list_block.cpp`
+
+### The server browser believes no name or number that is too long
+
+- **Retail:** A server answers a full query in several packets, and `SBServerParseQR2FullKeysSplit` of the GameSpy SDK writes the name of
+  each player and team key, with its number, into 128 bytes on the stack without a look at its length. Its twin for an answer of one
+  packet refuses more than 100. `ServerBrowser` (`BF2.exe` `0x4840A0`) then looks for as many players as the server says it has,
+  and the menu stands still for a number of some billion. Shown with the SDK's source under AddressSanitizer; not reproduced with a retail
+  client.
+- **OpenBF2:** The parse ends at a key of 100 characters or more, and at most 256 players are looked for, besides the bots that are found.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** Their keys have some ten characters and they have 64 players, so nothing changes with them.
+- **Source:** `Code/BF2/External/GameSpy/serverbrowsing/sb_server.c`, `Code/BF2/Menu/ServerBrowser.cpp`; `Code/Tests/server_reply_runtime.c`
+
+### A voice frame names no more channels than it holds
+
+- **Retail:** A client may send a voice frame for several channel sets, whose numbers and count are at its end.
+  `CVoipRouterInstance::HandlePacketVoiceFrameMultiChannelSet` (`BF2VoipServer.dll` `0x100092B0`) takes the count as it is, and reads and
+  writes outside the packet buffer when the frame holds fewer; a 64-bit server can end by it. `ExtractServerSessionId` does not ask how
+  long the packet is that it takes a session from either. Shown with the source of this tree; not reproduced with a retail server.
+- **OpenBF2:** A frame that names more sets than it holds is dropped, as is one that has nothing left, and a session string has its 20 bytes.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Their frames hold the sets that they name, so nothing changes for them.
+- **Source:** `Code/BF2/VoipServer/VoipRouter.cpp`, `Code/BF2/VoipServer/VoipServerInstance.cpp`; `Code/Tests/voip_router_frames.cpp`
+
+### A client loads a map from its own folder of maps
+
+- **Retail:** The `MapInfo` block of a server names a map and the folder that it lies in, and `GameClient::load` (`BF2.exe` `0x4D2E90`)
+  loads it from there. Every server says `Levels/`, and the client goes by whatever it says.
+- **OpenBF2:** The client takes its own folder, `GSLevelDirectory`, which is `Levels/` (`BF2Engine.cpp`).
+- **Applies to:** Client; all platforms.
+- **Retail servers:** Nothing changes with them.
+- **Source:** `Code/BF2/Game/GameClient/GameClient.cpp`
+
+### An end of a round that cannot be unpacked ends no game
+
+- **Retail:** The block that a server sends at the end of a round holds a packed text. `EndOfRoundInfo::setFromDataBlock` (`BF2.exe`
+  `0x5C0DF0`) allocates as much as the block says, up to four gigabytes twice, and traps (`0x5C0ED3`) when the text cannot be unpacked. The
+  client is gone then, at the end of a round that it has played. Not reproduced with a retail client.
+- **OpenBF2:** A text that is longer than its block, or than zlib can make of it, leaves the block unread; one that cannot be unpacked is
+  empty. The round ends without its list.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** Their texts can be unpacked, so nothing changes with them.
+- **Source:** `Code/BF2/Game/EndOfRoundInfo.cpp`
+
+### A voice comes from the computer of its player
+
+- **Retail:** The voice server knows a player by the number of his voice session, which has 16 bits, and sends what he is to hear to the
+  address that the last packet with that number came from (`CVoipRouterInstance::HandleIncomingPacket`, `BF2VoipServer.dll`
+  `0x10009440`). Any other computer can say that number. The game server makes a string for the player's address before it tells the voice
+  server of him (`VoipServerConnection::UpdatePlayerRouting`, `bf2_w32ded.exe` `0x54AB80`), and leaves it empty.
+- **OpenBF2:** The game server tells the voice server in its own process from where each player plays (`VOIP::Homes`), and packets from another
+  address are dropped. A player beside the server, with a private address, is taken from any, for his voice may come another way than his game.
+  A voice server that runs by itself is told nothing and goes on as before.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Both of their connections come from the same address, so nothing changes for them.
+- **Source:** `Code/BF2/VoipServer/VoipRouter.cpp`, `Code/BF2/Game/GameServer/VoipServerConnection.cpp`; `Code/Tests/voip_router_frames.cpp`
+
+### A level without the file of its ground is flat
+
+- **Retail:** `Heightmap::loadHeightData` and `loadMaterialData` (Linux ia-32 server `0x837E2B0` and after it) open the file that the
+  script of a level names, and read from it without a look at whether it is there. A level that was copied under another name still
+  names the files of the first one: server and client end while they load it, without a word. Seen in this tree as a read of address 0
+  in `Heightmap::loadHeightData` at a change of map; not reproduced with a retail server.
+- **OpenBF2:** The ground is flat, or has material 0, and one line of `OpenBF2.log` names the file that is not there. What a file that is too
+  short does not hold is zero as well.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Physics/Heightmap.cpp`
+
+### A name from elsewhere is no command
+
+- **Retail:** The profile of a player is kept as scripts that the game runs when it starts, and the names in them are written as they came:
+  that of a server (`GeneralSettings::getSettingsScript`, `BF2.exe` `0x4B5AC0`), of a server's demos (`LocalProfileManager::saveCurrentProfile`,
+  `0x4A8A30`) and of its maps (`MapList::save`). A name with a quote loses its row; one with a line of its own is a command in the profile;
+  one that is longer than a line of the console loses all settings after it. The list of banned players is a script as well
+  (`BanList::storeBanList`), and the key hash in it is what the player says that it is. `GameServer::createPlayerWithValidName` accepts any
+  character in a name, that the scripts of a server then put into commands.
+- **OpenBF2:** Between quotes a name is one word of one line, at most 255 bytes (`scriptText`): a quote becomes an apostrophe and a control
+  character a space. A key has letters and digits, or it is none. A player's name has no control characters.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** What a server sends is as before. A player whose name has a control character sees a space there.
+- **Source:** `Code/BF2/Core/ScriptText.h`, `Code/BF2/Game/GeneralSettings.cpp`, `Code/BF2/Game/LocalProfileManagerSelection.cpp`,
+  `Code/BF2/Game/MapList.cpp`, `Code/BF2/Game/GameServer/BanList.cpp`, `Code/BF2/Game/GameServer/GameServer.cpp`; `Code/Tests/script_text.cpp`,
+  `Code/Tests/general_settings_runtime.cpp`
+
+## The radar of an empty vehicle stays on the map
+
+- **Retail:** A vehicle with a radar comes into the list of the map when a soldier gets into the seat that has it (`Soldier::enterVehicle`, `BF2.exe` `0x5ACADE`), and goes out of it when somebody gets out by that same
+  seat (`0x5AB4E4`). Whoever dies in there, or has changed seats before, leaves it in the list: its circle and its beam stay on the map of his side, and go on marking whom they pass, with nobody in the vehicle.
+- **OpenBF2:** `Bf2MenuMapNode` neither draws nor asks the radar of a vehicle without anybody in it; it is there again as soon as somebody sits in it.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Menu/Bf2MenuMapNode.cpp` (`radarServed`)

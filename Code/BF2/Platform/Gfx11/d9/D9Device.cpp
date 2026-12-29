@@ -1500,6 +1500,14 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
     if (!from || !to || !from->image->texture || !to->image->texture) return D3DERR_INVALIDCALL;
     // A multisampled source is resolved first: whole and same-size copies go straight to the resolve in copyTexture,
     // anything else (sub-rectangle, scaling) resolves to a temporary single-sample image that then acts as the source.
+    // a reversed depth buffer has a stencil or none (Image::other): the copy as the source has it now
+    if (bf2rhi::formatIsReversedDepth(from->image->texture->format) && bf2rhi::formatIsReversedDepth(to->image->texture->format) &&
+        from->image->texture->format != to->image->texture->format && useDepth(*to->image, from->image->texture->format)) {
+        to->image->otherFresh = false;
+        noteAll();                      // it may be bound to be read
+    }
+    // [CHOSEN, not recovered] A target without an alpha takes none from the picture that is copied into it: Direct3D 9 reads 1 there.
+    const bool leavesAlpha = to->image->d3dFormat == D3DFMT_X8R8G8B8 && from->image->d3dFormat != D3DFMT_X8R8G8B8 && !gpuRef_->readsOpaque();
     ImageRef sourceImage = from->image;
     uint32_t sourceFace = from->face, sourceLevel = from->level;
     {
@@ -1510,7 +1518,7 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
                                (!toRect || (toRect->left == 0 && toRect->top == 0 &&
                                             toRect->right == static_cast<LONG>(to->image->at(to->face, to->level).width) &&
                                             toRect->bottom == static_cast<LONG>(to->image->at(to->face, to->level).height)));
-            const bool direct = whole && m.width == to->image->at(to->face, to->level).width &&
+            const bool direct = !leavesAlpha && whole && m.width == to->image->at(to->face, to->level).width &&
                                 m.height == to->image->at(to->face, to->level).height &&
                                 from->image->texture->format == to->image->texture->format && to->image->texture->samples == 1 &&
                                 (!(from->image->usage & D3DUSAGE_DEPTHSTENCIL) || gpuRef_->resolvesDepth());
@@ -1534,7 +1542,7 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
     if (toRect) w = *toRect;
     const bool sameSize = r.right - r.left == w.right - w.left && r.bottom - r.top == w.bottom - w.top;
     const bool depth = (sourceImage->usage & D3DUSAGE_DEPTHSTENCIL) != 0;
-    if (sameSize && sourceImage->texture->format == to->image->texture->format && to->image->texture->samples == 1) {
+    if (sameSize && !leavesAlpha && sourceImage->texture->format == to->image->texture->format && to->image->texture->samples == 1) {
         bf2rhi::Region src, dst;
         src.face = sourceFace;
         src.level = sourceLevel;
@@ -1652,9 +1660,55 @@ HRESULT Device::GetDepthStencilSurface(IDirect3DSurface9** out)
 
 static const bool g_noReadOnlyDepth = std::getenv("BF2_DX_NOREADONLYDEPTH") != nullptr;
 
+bool Device::useDepth(Image& image, bf2rhi::Format format) const
+{
+    if (!image.texture || image.texture->format == format) return image.texture != nullptr;
+    if (!image.other) {
+        bf2rhi::TextureDesc d;
+        d.width = image.texture->width;
+        d.height = image.texture->height;
+        d.levels = image.texture->levels;
+        d.usage = image.texture->usage;
+        d.samples = image.texture->samples;
+        d.format = format;
+        image.other = gpuRef_->createTexture(d);
+        image.otherFresh = true;
+        if (!image.other) {
+            log("depth buffer with a stencil: %s", gpuRef_->lastError().c_str());
+            return false;
+        }
+    }
+    std::swap(image.texture, image.other);
+    return true;
+}
+
+void Device::chooseDepth(Image& image) const
+{
+    if (!image.texture || !bf2rhi::formatIsReversedDepth(image.texture->format)) return;
+    if (image.bothAsked) image.bothLeft = 240;
+    else if (image.bothLeft) --image.bothLeft;
+    image.bothAsked = false;
+    const bf2rhi::Format wanted = image.bothLeft ? bf2rhi::Format::ReversedDepthStencil : bf2rhi::Format::ReversedDepth;
+    if (image.texture->format == wanted || !useDepth(image, wanted)) return;
+    static std::atomic<unsigned> told{ 0 };
+    if (told.fetch_add(1) < 8) log("depth: %s", image.bothLeft ? "a draw wants the stencil and the depth, both are kept" : "without a stencil again");
+}
+
 bf2rhi::PassDesc Device::drawPass() const
 {
     bf2rhi::PassDesc pass = targetPass();
+    if (state.render[D3DRS_STENCILENABLE] && pass.depth && bf2rhi::formatIsReversedDepth(pass.depth->format)) {
+        const bool depthToo = state.render[D3DRS_ZENABLE] && (state.render[D3DRS_ZWRITEENABLE] || state.render[D3DRS_ZFUNC] != D3DCMP_ALWAYS);
+        const bool reads = state.render[D3DRS_STENCILFUNC] != D3DCMP_ALWAYS;
+        Image& image = *depth_.image;
+        if (reads && (depthToo || image.worldMarks)) image.bothAsked = true;
+        else if (depthToo) image.worldMarks = true;             // nothing is lost as long as nobody reads them
+        else if (!bf2rhi::formatHasStencil(pass.depth->format) && useDepth(image, bf2rhi::Format::ReversedDepthStencil)) {
+            std::swap(image.texture, image.other);          // it stays the other one
+            pass.depth = image.other;
+            image.otherMarked = true;
+        }
+    }
     // Drawn by pixel centres (drawPipeline), which wants no depth buffer. The last full-screen passes leave it bound without using it.
     if (pass.depth && pass.depth->samples > 1 && !state.render[D3DRS_MULTISAMPLEANTIALIAS] && !state.render[D3DRS_ZENABLE] && !state.render[D3DRS_STENCILENABLE])
         pass.depth.reset();
@@ -1703,10 +1757,15 @@ void Device::usePass(const bf2rhi::PassDesc& pass)
         passes_.push_back(pass);
         items_.push_back(item);
         list_.setInPass(true);
-        return;
+    } else {
+        list_.beginPass(pass);
+        resetEmittedTextures();   // a pass clears the texture bindings
     }
-    list_.beginPass(pass);
-    resetEmittedTextures();   // a pass clears the texture bindings
+    if (pass.depth && depth_.image && depth_.image->otherFresh && pass.depth == depth_.image->other) {
+        list_.clear(bf2rhi::ClearDepth | bf2rhi::ClearStencil, nullptr, 1.0f, 0);
+        depth_.image->otherFresh = false;
+        depth_.image->otherStencil = 0;
+    }
 }
 
 // [CHOSEN, not recovered] Direct3D 9 wants the colour targets and the depth-stencil surface to have the same samples. With others the driver of an RTX 4070 Ti
@@ -1741,6 +1800,55 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
                             opaque ? 1.0f : (color >> 24) / 255.0f };
     // D3D9 rejects the whole clear when it names a buffer that is not there
     if ((flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) && !depth_.image) return D3DERR_INVALIDCALL;
+    // D3D9 clears only the viewport, D3D11 the whole image. A partial clear is drawn.
+    const Level* l = targets_[0].image ? &targets_[0].image->at(targets_[0].face, targets_[0].level) : nullptr;
+    const D3DVIEWPORT9& v = state.viewport;
+    // The shaders with which the game draws its shadow maps leave the scissor test on, and a new target puts the scissor around the whole of it: that is how
+    // every frame begins. The card clears that much faster than it draws it.
+    const RECT& cut = state.scissor;
+    const bool within = l && state.render[D3DRS_SCISSORTESTENABLE] &&
+                        (cut.left > 0 || cut.top > 0 || cut.right < static_cast<LONG>(l->width) || cut.bottom < static_cast<LONG>(l->height));
+    const bool whole = !count && l && !v.X && !v.Y && v.Width >= l->width && v.Height >= l->height && !within;
+    if ((flags & D3DCLEAR_ZBUFFER) && (whole || !l)) {
+        Image& image = *depth_.image;
+        const bf2rhi::TextureRef before = image.texture;
+        chooseDepth(image);
+        if (image.texture != before) {
+            noteAll();                                      // the next draw opens a pass and takes a pipeline, though no state is another
+            if (bf2rhi::formatHasStencil(image.texture->format)) {
+                if (image.otherFresh && !(flags & D3DCLEAR_STENCIL)) {
+                    flags |= D3DCLEAR_STENCIL;              // it has never been written
+                    stencil = 0;
+                }
+                image.otherFresh = false;
+            } else image.otherMarked = true;                // what the stencil holds stays until it is cleared
+        }
+    }
+    if (flags & D3DCLEAR_STENCIL) depth_.image->worldMarks = false;
+    if ((flags & D3DCLEAR_STENCIL) && depth_.image->texture->format == bf2rhi::Format::ReversedDepth) {     // the stencil is in another image (Image::other)
+        if (!whole && l) {
+            if (flags != D3DCLEAR_STENCIL) {
+                Clear(count, rects, flags & ~D3DCLEAR_STENCIL, color, z, stencil);
+                return Clear(count, rects, D3DCLEAR_STENCIL, color, z, stencil);
+            }
+        } else {
+            Image& image = *depth_.image;
+            if (image.otherMarked || image.otherStencil != static_cast<uint8_t>(stencil)) {
+                bf2rhi::PassDesc masks = targetPass();
+                if (useDepth(image, bf2rhi::Format::ReversedDepthStencil)) {
+                    std::swap(image.texture, image.other);
+                    masks.depth = image.other;
+                    usePass(masks);
+                    list_.clear(bf2rhi::ClearDepth | bf2rhi::ClearStencil, nullptr, 1.0f, static_cast<uint8_t>(stencil));
+                    noteAll();                              // the pass that is open now is not that of the draws
+                    image.otherFresh = image.otherMarked = false;
+                    image.otherStencil = static_cast<uint8_t>(stencil);
+                }
+            }
+            flags &= ~D3DCLEAR_STENCIL;
+            if (!flags) return D3D_OK;
+        }
+    }
     uint32_t what = 0;
     if (flags & D3DCLEAR_TARGET) what |= bf2rhi::ClearColor;
     if (flags & D3DCLEAR_ZBUFFER) what |= bf2rhi::ClearDepth;
@@ -1748,11 +1856,6 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
     const bf2rhi::PassDesc pass = targetPass();
     const bf2rhi::TextureRef& depth = pass.depth;
     usePass(pass);
-    // D3D9 clears only the viewport, D3D11 the whole image. A partial clear is drawn.
-    const Level* l = targets_[0].image ? &targets_[0].image->at(targets_[0].face, targets_[0].level) : nullptr;
-    const D3DVIEWPORT9& v = state.viewport;
-    const bool whole = !count && l && !v.X && !v.Y && v.Width >= l->width && v.Height >= l->height &&
-                       !(state.render[D3DRS_SCISSORTESTENABLE]);
     if (whole || !l) {
         list_.clear(what, rgba, z, static_cast<uint8_t>(stencil));
         return D3D_OK;
@@ -2719,6 +2822,7 @@ HRESULT Query::Issue(DWORD flags)
     if (flags & D3DISSUE_BEGIN) { device->active().commands().beginQuery(query); device->active().noteQuery(true); }
     if (flags & D3DISSUE_END) { device->active().commands().endQuery(query); device->active().noteQuery(false); }
     flushed = false;
+    issued = true;
     endedIn = device->sentLists();
     asked = 0;
     if (type == D3DQUERYTYPE_EVENT && (flags & D3DISSUE_END)) device->active().sendEvent();
@@ -2727,6 +2831,12 @@ HRESULT Query::Issue(DWORD flags)
 
 HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
 {
+    // [CHOSEN, not recovered] As on Direct3D 9, one that was never issued is answered: nothing. After a reset the renderer still asks the fence of the last
+    // frame, and its queries are new ones by then: the first frame waited for the whole second that queryWaitDone allows.
+    if (!issued && query) {
+        if (out && size) std::memset(out, 0, std::min<DWORD>(size, GetDataSize()));
+        return S_OK;
+    }
     // [CHOSEN, not recovered] As on Direct3D 9, only D3DGETDATA_FLUSH sends what has been drawn so far ahead of its time. SkyDome asks without it whether the
     // sun is hidden, right after the draw that tells: the scene was cut in two there, every frame. It gets the answer in the next frame. Whoever does
     // nothing but ask is not left waiting for good.

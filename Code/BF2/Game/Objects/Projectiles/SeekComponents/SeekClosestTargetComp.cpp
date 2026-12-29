@@ -1,5 +1,6 @@
 // Acquires the nearest eligible projectile target.
 
+#include "../../../Combat/CombatEngine.h"
 #include "SeekClosestTargetComp.h"
 #include "../../TickConversion.h"
 
@@ -173,6 +174,7 @@ void SeekClosestTargetComp::lockVehicle(IObject* vehicle)
     IObject* const oldVehicle = m_lockedVehicle.get();
     if ((!vehicle && !oldVehicle) || vehicle == oldVehicle)
         return;
+    combat::follows(*m_initObject, vehicle);            // [CHOSEN, not recovered] docs/hud-extended.md
 
     MissileLockMessage message;
     unsigned char* const bytes = reinterpret_cast<unsigned char*>(&message);

@@ -232,6 +232,8 @@ float* psmType1NewParticle(void* self, bool inlinedCopy)
         +t*psmDescriptor1<float>(descriptor,0x164)+t*t*t*psmDescriptor1<float>(descriptor,0x15C)
         +psmDescriptor1<float>(descriptor,0x168));
     speed*=psmEmissionClamp(envelope);
+    psmScaleBirth(self,particle,&psmRuntimeField<float>(particle,0x44),speed,psmRuntimeField<float>(particle,0x94),psmRuntimeField<float>(particle,0x98),
+        psmRuntimeField<float>(particle,0x90),psmRuntimeField<float>(particle,0x5C));         // [CHOSEN, not recovered] docs/effects.md, fx.scale
     if(!psmDescriptor1<unsigned char>(psmInstanceB<void*>(self,0x2C),0x1F1))
     {
         // World system: PE 10079610 moves the emitted offset through the world matrix in place,
@@ -271,12 +273,10 @@ float* psmType1NewParticle(void* self, bool inlinedCopy)
 void psmType1Emit(void* self,float /*dt*/)
 {
     if(!psmInstanceB<unsigned char>(self,0x144))return;
-    const unsigned int frame=dx9rend::rendererFrameOrdinal();
-    if(psmInstanceB<unsigned int>(self,0x124)+60u<frame)
-    {
-        psmInstanceB<unsigned char>(self,0x21F)=psmInstanceB<unsigned char>(self,0x21E);
-        psmInstanceB<unsigned char>(self,0x21E)=0;return;
-    }
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The trail of what comes from behind": ParticleSight.inl. The original: seen + 60 < number of the picture.
+    if (psmOutOfSight(psmInstanceB<unsigned int>(self,0x124),psmInstanceB<unsigned char>(self,0x21E),psmInstanceB<unsigned char>(self,0x21F),
+        psmInstanceB<Vec3>(self,0xB4),psmInstanceB<Vec3>(self,0xC0),psmInstanceB<IParticleSystemTemplate*>(self,0x2C)->getIsLocalSystem()))
+        return;
     void* const descriptor=psmInstanceB<void*>(self,0x2C);
     // Descriptor +0xE4 (0.05 from the type-1 defaults, no setter slot) floors both scales.
     if(psmInstanceB<float>(self,0x12C)<psmDescriptor1<float>(descriptor,0xE4))
@@ -290,10 +290,11 @@ void psmType1Emit(void* self,float /*dt*/)
     // descriptor's refreshDerivedState derives from +0x64. There is no minimum-frequency clamp here.
     if(reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_meshParticlesRenderer[0x1C18])
         frequency*=psmDescriptor1<float>(descriptor,0x1A0);
-    const float interval=static_cast<float>(1.0/frequency);
+    const float interval=psmEmissionInterval(frequency,psmInstanceB<float>(self,0xF4));     // [CHOSEN, not recovered] EmissionInterval.h
     if(psmInstanceB<unsigned char>(self,0x21C))
     {psmInstanceB<Vec3>(self,0xC0)=psmInstanceB<Vec3>(self,0xB4);psmInstanceB<unsigned char>(self,0x21C)=0;}
     IParticleSystemInstance* const instance=static_cast<IParticleSystemInstance*>(self);
+    const float longest=psmLongestLife(psmInstanceB<IParticleSystemTemplate*>(self,0x2C));      // [CHOSEN, not recovered] ParticleSight.inl
     while(static_cast<double>(interval)+psmInstanceB<float>(self,0xF8)<=psmInstanceB<float>(self,0xF4))
     {
         if(psmInstanceB<float>(self,0xE8)!=0)
@@ -311,7 +312,8 @@ void psmType1Emit(void* self,float /*dt*/)
         const float next=static_cast<float>(static_cast<double>(interval)+psmInstanceB<float>(self,0xF8));
         psmInstanceB<float>(self,0xF8)=next;
         if(psmInstanceB<unsigned char>(self,0x21E)
-            &&psmInstanceB<unsigned int>(self,0x28)<psmInstanceB<unsigned int>(self,0x218))
+            &&psmInstanceB<unsigned int>(self,0x28)<psmInstanceB<unsigned int>(self,0x218)
+            &&psmInstanceB<float>(self,0xF4)-next<longest)
         {
             float fraction=0;
             if(psmInstanceB<float>(self,0xF4)>psmInstanceB<float>(self,0xCC))
@@ -325,7 +327,7 @@ void psmType1Emit(void* self,float /*dt*/)
             const double yScaled=(static_cast<double>(to.y)-from.y)*fraction;
             const float zScaled=zDifference*fraction;
             psmInstanceB<Vec3>(self,0xA4)={xScaled+from.x,static_cast<float>(yScaled+from.y),zScaled+from.z};
-            float* const particle=psmType1NewParticle(self,true);    // the inlined copy's sums
+            float* const particle=psmCounted(psmType1NewParticle(self,true));    // the inlined copy's sums
             if(particle)
             {
                 // Added emission velocity (+0x1C, shared slot +0x90); no 0.001 snap on this type.

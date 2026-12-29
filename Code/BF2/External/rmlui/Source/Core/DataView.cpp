@@ -46,20 +46,13 @@ void DataViews::Add(DataViewPtr view)
 
 void DataViews::OnElementRemove(Element* element)
 {
-	for (auto it = views.begin(); it != views.end();)
-	{
-		auto& view = *it;
-		if (view && view->GetElement() == element)
-		{
-			views_to_remove.push_back(std::move(view));
-			it = views.erase(it);
-		}
-		else
-			++it;
-	}
+	const auto own = views.equal_range(element);
+	for (auto it = own.first; it != own.second; ++it)
+		views_to_remove.push_back(std::move(it->second));
+	views.erase(own.first, own.second);
 }
 
-bool DataViews::Update(DataModel& model, const DirtyVariables& dirty_variables)
+bool DataViews::Update(DataModel& model, const DirtyVariables& dirty_variables, const DirtyElements& dirty_elements)
 {
 	bool result = false;
 	size_t num_dirty_variables_prev = 0;
@@ -75,14 +68,17 @@ bool DataViews::Update(DataModel& model, const DirtyVariables& dirty_variables)
 
 		if (!views_to_add.empty())
 		{
-			views.reserve(views.size() + views_to_add.size());
 			for (auto&& view : views_to_add)
 			{
+				if (!view->IsValid()) // OpenBF2: its element is gone before the view was ever updated
+					continue;
+
 				dirty_views.push_back(view.get());
 				for (const String& variable_name : view->GetVariableNameList())
-					name_view_map.emplace(variable_name, view.get());
+					name_view_map.emplace(variable_name, NamedView{view.get(), view->GetArrayElement(variable_name)});
 
-				views.push_back(std::move(view));
+				Element* const element = view->GetElement();
+				views.emplace(element, std::move(view));
 			}
 			views_to_add.clear();
 		}
@@ -91,7 +87,19 @@ bool DataViews::Update(DataModel& model, const DirtyVariables& dirty_variables)
 		{
 			auto pair = name_view_map.equal_range(variable_name);
 			for (auto it = pair.first; it != pair.second; ++it)
-				dirty_views.push_back(it->second);
+				dirty_views.push_back(it->second.view);
+		}
+
+		// OpenBF2: where only some elements of an array have changed, the views of those and of the array as a whole.
+		for (const auto& changed : dirty_elements)
+		{
+			if (i > 0 || dirty_variables.count(changed.first) != 0)
+				continue;
+			const Vector<int>& elements = changed.second;
+			auto pair = name_view_map.equal_range(changed.first);
+			for (auto it = pair.first; it != pair.second; ++it)
+				if (it->second.element < 0 || std::find(elements.begin(), elements.end(), it->second.element) != elements.end())
+					dirty_views.push_back(it->second.view);
 		}
 
 		// Remove duplicate entries
@@ -114,18 +122,21 @@ bool DataViews::Update(DataModel& model, const DirtyVariables& dirty_variables)
 		}
 
 		// Destroy views marked for destruction
-		// @performance: Horrible...
+		// OpenBF2: one walk through the names for all of them, not one for each: a page that closed took 0.2 s in a full match.
 		if (!views_to_remove.empty())
 		{
+			Vector<const DataView*> gone;
+			gone.reserve(views_to_remove.size());
 			for (const auto& view : views_to_remove)
+				gone.push_back(view.get());
+			std::sort(gone.begin(), gone.end());
+
+			for (auto it = name_view_map.begin(); it != name_view_map.end();)
 			{
-				for (auto it = name_view_map.begin(); it != name_view_map.end();)
-				{
-					if (it->second == view.get())
-						it = name_view_map.erase(it);
-					else
-						++it;
-				}
+				if (std::binary_search(gone.begin(), gone.end(), it->second.view))
+					it = name_view_map.erase(it);
+				else
+					++it;
 			}
 
 			views_to_remove.clear();

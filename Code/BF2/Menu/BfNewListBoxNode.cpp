@@ -482,7 +482,7 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
 
     hfe::menu::Font* const firstFont =
         reinterpret_cast<hfe::menu::Font*>(m_fonts[0]);
-    const std::string firstFontName(firstFont->getName()); // retail has no null guard
+    const std::string firstFontName(firstFont ? firstFont->getName() : ""); // [CHOSEN, not recovered] no null guard in retail: Style::prepareFont
     float fontScale = 1.0f;
     if (firstFontName.find(".dif", 0, 4) != std::string::npos)
         fontScale = static_cast<hfe::menu::DifFont*>(firstFont)

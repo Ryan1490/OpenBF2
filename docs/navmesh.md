@@ -18,8 +18,9 @@ with `setNavmesh Drive 0`. Only the server loads the AI; a client knows nothing 
 
 ## Levels with a mesh of their own
 
-A level has its mesh in `Levels/<level>/AI/Navmesh.bin`, beside its archives, which stay as they are, or inside them. One beside them
-counts before one inside: it has been made since. A level without one goes by the shipped mesh, and `Navmesh.log` says so. There are
+A level has its mesh in its `server.zip`, as `AIPathFinding/Navmesh.bin`, with the meshes of the original game. The editor puts it beside the archives,
+`Levels/<level>/AIPathFinding/Navmesh.bin`, until the level is packed; one there counts before one inside, for it has been made since. `AI/Navmesh.bin`, where it
+was at first, beside the archives or in them, is still read. A level without one goes by the shipped mesh, and `Navmesh.log` says so. There are
 three ways to make one, and all of them make the same, with the settings of that very level and its changes by hand:
 
 - **The server**, for a whole mod, with the game closed: `tools/navmesh_cartes.cmd [<mod>] [<level> ...]`, which finds the game and runs
@@ -27,14 +28,18 @@ three ways to make one, and all of them make the same, with the settings of that
   itself once for each level, so that one that cannot be loaded, or crashes, stops nothing but itself; it listens to its own machine
   alone, on a port of its own, and ends when all is done.
 - **The editor**: "Save the mesh" for the level that is open, "All levels of the mod" for the others.
-- **The menu of the game**: Options, page "Game", under "Navigation mesh of the bots": for all maps that have none, or for one of them.
-  The game goes on meanwhile, and leaving it does not stop the work; the same button does. These rows are there in a mod whose
-  `ai/AIDefault.ai` has `aiSettings.navigationSystem Advanced`, since the game never reads such a mesh in another.
 
-The menu and the editor start that same server, so `bf2_w64ded.exe` has to lie beside them, or in a folder `server` beside or in
-theirs; one that is too old to know the option is passed over. Only one of the three can be at work at a time.
+No match makes one, and there is nothing about it in the menu: who plays cannot change what a maker of maps has done.
 
-`all` leaves alone a level that has a mesh; one that is named gets another, and the one before is kept beside it as
+The editor starts that same server, so `bf2_w64ded.exe` has to lie beside it, or in a folder `server` beside or in
+its own; one that is too old to know the option is passed over. Only one of the two can be at work at a time.
+
+**In the level's archive.** The server puts the mesh it has made into `server.zip`, and with it one that it finds beside the archives, which takes no
+time: `all` is enough for a mod whose meshes were made before. The archive is written anew beside the old one, every other entry with the bytes, the
+time and the place it had (`IO/File/ArchivePut.h`, `Code/Tests/archive_put.cpp`), read back and compared, and takes the place of the old one only then. When that
+fails, because a game has the level open for instance, the level keeps its archive and has the mesh beside it. No check of the original game looks at `server.zip`.
+
+`all` leaves alone a level that has a mesh; one that is named gets another, in place of the one in the archive. One that lies beside the archives is kept there as
 `Navmesh.bin.<date>.bak`. A mesh of another format counts as none. Every file is read back and opened the way the game does it before
 it takes its place. What is told of each level: how long it took, how large the file is, and which flags and vehicles nobody gets to.
 Levels without a co-operative game or without `AI/AI.ai` are left out, as those of another mod are. The server returns 0, or 1 when a
@@ -60,10 +65,8 @@ aiSettings.setNavmesh TankRadius 2.2
 A vehicle whose body the level leaves out goes by the next wider one, and by the shipped mesh when there is none; a boat without its
 body keeps to the shipped mesh. Soldiers always have theirs.
 
-**While the game loads.** `setNavmesh Generate 1` has the mesh of a level that has none made while it is loaded, as all of them once
-were, and `Keep 1` keeps it on disk among the player's files. The loading page tells how far that is ([level loading](loading.md)). The
-menu has a switch for both, "Make it while loading", off unless the player turns it on; a `Generate` or `Keep` line in the AI files
-outweighs it. A dedicated server goes by the AI files alone.
+`setNavmesh Generate` and `Keep` are for the tools: they work in the editor and in the server that prepares levels (`+prepareNavmeshes`), and a match leaves them out and says so in `Navmesh.log`. A bench that plays levels without a mesh sets
+`OPENBF2_MAKE_NAVMESH=1` in the environment of its server.
 
 ## Why
 
@@ -138,7 +141,8 @@ may be the reason. Zones that water joins share a coast: the report says where t
    neither. Each kind of thing has a setting of its own: `Flags`, `Guns`, `Destructibles`, `Things`, `Parked`, `Wrecks`.
 4. **Moving frames**: each point of a way says what carries it (`WayPoint::frame`) and how it is reached
    (`WayPoint::crossing`: walk, jump, fall, ladder, swim, door, lift, board, rope, zipline, leap). Today the world is the only
-   frame, and walk, fall, ladder, swim and leap are the only crossings there are; and jump, where a line by hand says so.
+   frame, and walk, fall, ladder, swim and leap are the only crossings there are; jump, where a line by hand says so; and rope
+   and zipline, as long as one hangs there.
 
 ## Ways
 
@@ -147,7 +151,8 @@ Searches run on `SearchThreads` threads. Whoever asks is answered two frames lat
 again with the same seed stays the same game. `SearchesPerFrame` bounds what one frame hands out.
 
 Costs: a metre crouched counts for two, one along a drop or on slippery ground for three, one swum for four; a ladder is
-climbed at a quarter of his pace. Ways keep 25 cm wider round corners where there is room.
+climbed at a quarter of his pace; a rope is quicker than a ladder of that height, a zipline counts for its length and 8 m.
+Ways keep 25 cm wider round corners where there is room.
 
 An end of a ladder that nobody gets onto four times running is left out for a minute, the next time for two, up to eight:
 what stands in the way may be gone by then.
@@ -179,6 +184,11 @@ cluster to another holds for three seconds, for every vehicle of that kind. `Leg
   others or with his eyes on something else, he takes another place. On it he is steered until the engine lets him off. Who
   brushed against a ladder gets off again. One whose foot is in the water leads out of it, and into it. Those a level has put
   down by themselves count like those of its buildings, those it has switched off (`Object.disableChildren`) do not.
+- **Ropes and ziplines**: one that somebody hangs during the game is a way from its one end to the other until it is gone, up a
+  rope and down a line, never the other way round, for the men of both sides who know of it. Nothing of it is kept with the
+  level. Who hangs one, and who goes after whom: [bot-soldiers.md](bot-soldiers.md).
+- **Corners**: `NavmeshStore::corners` gives the ends of walls round a point, with the side that is hidden: the brain weighs them
+  as places to lean out from. Nothing of it is kept either.
 - **Off the edge**: where no stairs and no ladder lead down from a place, a roof he came down on by parachute say, his way
   goes on over its edge (`NavmeshLeaps.cpp`). When the level is loaded the edges of all such places are looked at, which
   takes 0.1 to 0.2 s: a run of up to 3 m, over a wall of 0.9 m at most, then the fall itself, step by step, with nothing in
@@ -295,7 +305,7 @@ Where two dabs overlap the later one counts. What is closed, opened or laid for 
 The file `Keep 1` leaves on disk is made without them: at each loading the squares they touch are made again, as those of the running layer
 are, so a line can come and go without the level being made anew.
 
-**A level's own mesh.** `AI/Navmesh.bin` holds a finished mesh, the changes by hand that are in it, the settings that shape it,
+**A level's own mesh.** `Navmesh.bin` holds a finished mesh, the changes by hand that are in it, the settings that shape it,
 and what the level looked like. When a level has one the game makes no other. It looks which lines of `AI/Navmesh.ai` are not in it
 yet, and what has been moved, added or taken away since, and makes the squares of the former again, in memory; those of the latter
 with `Generate 1` alone. Loading a level never writes to either file, whatever it finds: only the three ways above and
@@ -397,7 +407,6 @@ stretches driven by the tanks: 61 looked for, 2 of them lead nowhere; 1.42 ms ea
   way; ladders that begin above his head (the tank lorries of Road Rage).
 - What the danger of a place adds to its cost.
 - Meshes carried by something that moves.
-- Ropes and ziplines: they have their place in the format, nobody goes there.
 - Getting a vehicle out that stands across a lane hardly wider than itself: to the mesh a steep bank is as good as a wall, and it
   finds no move that does not stick deeper into it. It is left after some twenty seconds (seven times in 102 games of ten minutes).
 - A vehicle that stands in the only lane wide enough for another size cuts the mesh of that size in two. Navmesh.log says "no way to",

@@ -26,6 +26,7 @@
 #include "../Game/IGameLogic.h"
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Objects/ICameraObject.h"
+#include "OwnSpawnPage.h"
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IObjectTemplate.h"
 #include "../Game/GameLogic/SpawnSystem/SpawnManager.h"
@@ -36,6 +37,7 @@
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Core/System.h"
 #include "../Core/SettingsRepostitory.h"
+#include "HudExtended/HudExtended.h"
 #if !defined(_M_IX86)
 #include <cmath>
 #endif
@@ -156,10 +158,11 @@ bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
                         countDown = groupTeam != player->getTeam();
                     }
                 }
-                if (countDown) m_field2a8 -= delta;
+                // [CHOSEN, not recovered] docs/controls.md, "The free camera". Whoever flies about waits for no place: once his last one was lost this opened the spawn screen.
+                if (countDown && !ownSpawnPage().roams) m_field2a8 -= delta;
             }
             // Retail deliberately repeats this virtual query.
-            if (getMode() == 0 && getMode() != 1 && (!m_field24a || m_field2a8 <= 0.0f)) {
+            if (getMode() == 0 && getMode() != 1 && !ownSpawnPage().roams && (!m_field24a || m_field2a8 <= 0.0f)) {
                 m_field2a8 = m_field2ac;
                 setMode(1, true);
                 gameLogic->selectSpawnGroup(player, 0);
@@ -173,6 +176,7 @@ bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
             }
             if (hudAmmo) hudAmmo->update(delta);
             if (hudVehicleInformation) hudVehicleInformation->update(delta);
+            extended::update(delta);                 // [CHOSEN, not recovered] docs/hud-extended.md
             ref2System->update(delta);
             if (hudChat) hudChat->update(delta);
             if (m_field104->getBool("ShowRankUpIcon") && subtractTimer(m_field234, delta, false))
@@ -198,7 +202,10 @@ bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
         }
         return true;
     }
-    if (m_field248) ref2System->update(delta);
+    if (m_field248) {
+        extended::update(delta);                     // [CHOSEN, not recovered] docs/hud-extended.md
+        ref2System->update(delta);
+    }
     if (game && game->isPlayingDemo()) {
         updateDemoHelp(delta);
         if (ref2System && m_field104->getBool("IngameHelpShow") && subtractTimer(m_field22c, delta, false))
@@ -300,6 +307,8 @@ void BF2HudManager::updateDemoHelp(float delta)
 // BF2.exe 0x00751C10
 void BF2HudManager::updateMapPosition(world::IPlayer* player, Vec3 direction)
 {
+    // [CHOSEN, not recovered] docs/controls.md, "The free camera". Retail turns the map of whoever is dead to the middle of the level; who flies about sees where he is.
+    const bool flies = player && !player->getIsAlive() && ownSpawnPage().roams;
 #if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     if (!player || !player->getCamera() || !hudMap) return;
     world::ICameraObject* camera = player->getCamera();
@@ -309,6 +318,7 @@ void BF2HudManager::updateMapPosition(world::IPlayer* player, Vec3 direction)
     if (!camera) return;
     const Mat4& transform = camera->getTransformation(0.0f);
     const float cameraX = transform.m[12], cameraZ = transform.m[14];
+    if (flies) direction = Vec3{ transform.m[8], 0.0f, transform.m[10] };
     float worldZ, worldX;
     {
         const std::string keyZ("GLSWorldSizeZ"), keyX("GLSWorldSizeX");
@@ -320,7 +330,7 @@ void BF2HudManager::updateMapPosition(world::IPlayer* player, Vec3 direction)
     const float half = 0.5f;
     Vec2 position;
     float heading;
-    if (player->getIsAlive()) {
+    if (player->getIsAlive() || flies) {
         const float x = direction.x, z = direction.z;
 #if defined(_M_IX86)
         __asm {
@@ -376,6 +386,7 @@ void BF2HudManager::updateMapPosition(world::IPlayer* player, Vec3 direction)
     if (!camera) return;
     const Mat4& transform = camera->getTransformation(0.0f);
     const float cameraX = transform.m[12], cameraZ = transform.m[14];
+    if (flies) direction = Vec3{ transform.m[8], 0.0f, transform.m[10] };
     float worldZ, worldX;
     {
         const std::string keyZ("GLSWorldSizeZ"), keyX("GLSWorldSizeX");
@@ -387,7 +398,7 @@ void BF2HudManager::updateMapPosition(world::IPlayer* player, Vec3 direction)
     const float half = 0.5f;
     Vec2 position;
     float heading;
-    if (player->getIsAlive()) {
+    if (player->getIsAlive() || flies) {
         const float x = direction.x, z = direction.z;
         // [CHOSEN, not recovered] Preserve x87 atan2 operand order and retained map products.
         heading = bf2x87::heading(x, z);

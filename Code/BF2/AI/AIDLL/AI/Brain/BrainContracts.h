@@ -61,6 +61,8 @@ struct Task
     Vec3 place = {0.0f, 0.0f, 0.0f};
     float radius = 2.0f;                    // how close is there
     Vec3 look = {0.0f, 0.0f, 0.0f};         // the point to watch
+    bool high = false;                      // up there, and not somewhere about what they hold
+    bool nest = false;                      // a sniper's: just there (docs/bot-snipers.md)
     unsigned int object = kNobody;
     double since = 0.0, until = 0.0;        // `until` bounds every task
 };
@@ -97,6 +99,8 @@ struct Objective
     int role[2] = {RoleBoth, RoleBoth};     // of side 1 and side 2
     bool ours[2] = {false, false};          // as each side knows it now
     float left = 0.0f;
+    double well[2] = {0.0, 0.0};            // when it went the way of each side last, a flag (HuntRules.h: goesWell)
+    int home = 0;                           // the side that comes in there from the beginning of the round on (findHomes), 0: neither
 };
 
 // What each side can still lose.
@@ -109,6 +113,20 @@ struct Stake
 
 inline bool isOurs(const Objective& objective, int side) { return (side == 1 || side == 2) && objective.ours[side - 1]; }
 inline bool isOpen(const Objective& objective) { return objective.state == ObjectiveOpen || objective.state == ObjectiveArmed; }
+// `owners`: who has each of them when the round begins. A side comes in at a base that nobody can take, or, where the level has none, at the only flag that it begins with.
+inline void findHomes(std::vector<Objective>& all, const std::vector<int>& owners)
+{
+    int had[3] = {0, 0, 0};
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        const int owner = i < owners.size() && all[i].action == ObjectiveTake && (owners[i] == 1 || owners[i] == 2) ? owners[i] : 0;
+        all[i].home = owner;
+        ++had[owner];
+    }
+    for (std::size_t i = 0; i < all.size(); ++i)
+        if (isOpen(all[i]) && had[all[i].home] != 1)
+            all[i].home = 0;
+}
 // There is something to do for that side: get what is not ours, or keep what is.
 inline bool isFor(const Objective& objective, int side)
 {

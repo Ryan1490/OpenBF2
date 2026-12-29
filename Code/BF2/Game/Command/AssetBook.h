@@ -53,6 +53,9 @@ struct AssetSheet
     std::string projectile, object[2];      // what falls, or flies; of side 1, of side 2
     std::string group;                      // no more than one of these is in the air at a time; empty: whenever it is ready
     std::string effect, targets, share, measure, mode, path;        // of what jams or looks; a dial of that name goes before it. JamField.h has the words of the first two, Route.h of the last
+    std::string look[2], lookColour[2];     // of what jams or looks, on the map of its side and of the other one: a word or a picture, and "#rrggbb"; empty: as the pages have it
+    int   lookFrames = 1;                   // of a picture: side by side in it,
+    float lookRate = 12.0f;                 // and so many a second
     std::string who, gunner;                // of men out of the sky: "squad" or "team"; of an aircraft: "commander", "auto" or "none"
     std::vector<Gun> guns;
     std::vector<std::pair<std::string, std::string> > radar;        // "radarMode", "Continuous": as after ObjectTemplate.Ability. (docs/ability-radar.md)
@@ -60,6 +63,7 @@ struct AssetSheet
     float reloadTime = -1.0f, first = -1.0f, charges = -1.0f, duration = -1.0f, radius = -1.0f, height = -1.0f, life = -1.0f, delay = -1.0f, rhythm = -1.0f, angle = -1.0f, speed = -1.0f,
           shells = -1.0f, count = -1.0f, safe = -1.0f, minPlayers = -1.0f, order = -1.0f, team = -1.0f;
     float places = -1.0f, clear = -1.0f, glide = -1.0f; // how many men, metres without an enemy, metres ahead for each metre down
+    float pace = -1.0f;                                 // of what looks: how fast its beam goes, in percent of the usual
     float circle = -1.0f, health = -1.0f;               // of an aircraft: metres from the place that it flies about; its hit points
     float follow = -1.0f, burn = -1.0f, top = -1.0f;    // follow: how much longer until it is ready again if it goes along with a squad; below 0: it cannot
     std::vector<Dial> dials;
@@ -166,6 +170,9 @@ Shot shotAt(float x, float y, float z, float height, float angle, float turn, fl
 Shot shotFrom(float x, float y, float z, float toX, float toY, float toZ, float speed, float gravity, float least = 0.0f);
 // The place of shell `number` in a circle of `radius` metres: spread evenly, and never twice the same strike.
 void spread(int number, int all, float radius, unsigned int lot, float& x, float& z);
+
+// How its circle looks to its side, or to the other one: "snow,#b28cff,1,12", with "-" for what is not written; empty: nothing is.
+std::string lookOf(const AssetSheet& sheet, bool other);
 
 // What a player is told of one, in one line, and back. Not what falls: that is the business of the server.
 std::string tellOf(const AssetSheet& sheet);

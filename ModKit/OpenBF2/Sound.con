@@ -1,0 +1,7 @@
+rem OpenBF2 runs this file after the Settings/Sound.con of the mod. The original game never opens it.
+rem The mix can also be declared with openbf2.audio.mix in openbf2.con. Either explicit zero disables it.
+sound.setProperty "sound-rework" 1
+sound.setProperty "acoustic-cover" 1
+sound.setProperty "room-response" 1
+sound.setProperty "stable-zones" 1
+sound.setProperty "local-ambience" 1

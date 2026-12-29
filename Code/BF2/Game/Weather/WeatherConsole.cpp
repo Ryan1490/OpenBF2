@@ -71,6 +71,14 @@ std::string wordsAre(const char* what, int count, std::string* const* words)
     return define(what, given);
 }
 
+std::string thenIs(const char*, int count, std::string* const* words)
+{
+    std::vector<std::string> given;
+    for (int i = 0; i < count; ++i)
+        given.push_back(*words[i]);
+    return setThen(given);
+}
+
 } // namespace
 
 // Access 1, so the typed in-game console can use them too.
@@ -172,6 +180,8 @@ WEATHER_WORDS("hardMaterials", 1, wordsAre)
 WEATHER_WORDS("neverMaterials", 1, wordsAre)
 WEATHER_WORDS("addClimate", 1, wordsAre)
 WEATHER_WORDS("mapClimate", 2, wordsAre)
+// openbf2.weather.then <kind> <minutes>|<percent>% [<minutes> [again]]: what comes in the course of each round; "none": nothing any more.
+WEATHER_WORDS("then", 4, thenIs)
 #undef WEATHER_WORDS
 
 // openbf2.weather.status: what it is now, and which materials of the mod it takes for snow, mud and puddles.

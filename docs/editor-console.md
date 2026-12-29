@@ -474,7 +474,7 @@ these commands. Not in the 2006 editor, whose mesh came out of a separate tool. 
 reads neither of the two files a save writes.
 
 ```text
-EditorNavmesh.make [again]   (opens the mesh: the level's own AI/Navmesh.bin, else the one the game has kept for this very
+EditorNavmesh.make [again]   (opens the mesh: the level's own AIPathFinding/Navmesh.bin, else the one the game has kept for this very
               level, else a new one, made on every core but one while the editor goes on. `again`: a new one in any case;
               the changes by hand are laid over it)
 EditorNavmesh.cancel | finish   (gives up making it; waits until nothing is left to make, for scripts)
@@ -501,7 +501,7 @@ EditorNavmesh.check   (flags and spawn points that are not joined to the rest, f
               what was not so when the mesh was opened)
 EditorNavmesh.try <x/y/z> <x/y/z> [<body>]   (the way a bot would take, off the edge of a roof too, drawn in the view, or why there
               is none)
-EditorNavmesh.save   (AI/Navmesh.ai and AI/Navmesh.bin alone; EditorLevel.save writes them when they changed)
+EditorNavmesh.save   (AI/Navmesh.ai and AIPathFinding/Navmesh.bin alone; EditorLevel.save writes them when they changed)
 
 EditorNavmesh.prepare [all | <level>[,<level>...] | stop]   (for the other levels of the mod. Has the dedicated server, bf2_w64ded.exe beside
               the editor, give a mesh to every level of the mod that has none, or to those named whatever they have
@@ -516,7 +516,7 @@ they are; a change by hand somebody has mistyped stays as a remark.
 A mesh is made with the settings of the level's own `AI/AI.ai` (`aiSettings.setNavmesh`), as the game would make it.
 
 A level whose files are packed cannot have its objects saved; its mesh can: both files go beside its archives, where the game finds
-them. The game takes an `AI/Navmesh.bin` there before one in an archive, but an `AI/Navmesh.ai` in the archive before one beside it: a
+them. The game takes an `AIPathFinding/Navmesh.bin` there before one in an archive, but an `AI/Navmesh.ai` in the archive before one beside it: a
 level that has the latter in its archive is refused.
 
 ### Play testing

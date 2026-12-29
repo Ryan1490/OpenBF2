@@ -49,6 +49,7 @@ void hasLeft(Bot* bot, unsigned int primary);       // as BF2CE's re-enter delay
 bool leftJustNow(Bot* bot, Information* vehicle);
 // In a helicopter in the air, whoever flies it and his passengers: what lies below leads to no flag, he does not jump yet.
 bool keepsAboard(Bot* bot, Information* aircraft);
+bool keepsGun(Bot* bot);                    // he sits at a gun that stands there, and stays (aiSettings.setBrain Fight.gunStay)
 
 // ---- asked by BotSpawner
 
@@ -59,6 +60,11 @@ int spawnsAt(BotMain* bot);
 
 bool wheelsTo(Bot* bot, Vec3& to, float& near);     // where he drives; false = he has no ride, or not the wheel
 bool holdsWheels(Bot* bot);                 // he stands, whatever the way
+bool drivesRide(Bot* bot);                  // at the wheel of a ride
+bool sailsRide(Bot* bot);                   // of one that is a boat
+bool boatsNear(const Vec3& at);             // one lies within a walk from there, or has lain there before
+bool mustDrive(Bot* bot);                   // he falls back, or gets away from where he was caught: no target stops him
+void caughtWith(Information* primary);      // the engine keeps bots out of what one of them was stuck in: not for ever
 void worksAtBlock(BotMain* bot, io::PlayerInput* input);    // after his plan: against what stops the way up
 
 // ---- asked by the squad and the soldier
@@ -69,6 +75,10 @@ bool answersCalls(Bot* bot);                // for a lift: his squad does, not t
 // mod's files say nothing about it; whether that is so now; and the share above which one gets into a vehicle.
 float bailsOutBelow(unsigned int bot, Information* seat, int side);
 bool bailsOut(Bot* bot);
+// Armour of his side that has fallen back to be mended and stands there: the number of the object, 0 without one within so many metres.
+unsigned int wornRide(int side, const Vec3& at, float within);
+bool wornState(unsigned int object, Vec3& at, float& health);         // false: it is gone, or goes on
+bool boatFor(BotMain* bot, unsigned int& seat, Vec3& at);           // for one who swims: a boat of ours beside him that has room
 void watchesHealth(Bot* bot);               // says so when he does not get out all the same
 float boardsAbove(Information* seat, int side);
 float armourComing(int side, const Vec3& place);    // seconds until armour of that side covers it, < 0: none is on its way

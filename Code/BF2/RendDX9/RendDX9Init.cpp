@@ -43,6 +43,9 @@ namespace dice { namespace hfe { namespace dx9rend { void sightDotRelease(); } }
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../RendMisc/OverlayFrame.h"   // [CHOSEN, not recovered]
 #include "../RendMisc/ShownThing.h"
+#include "../RendMisc/SecondView.h"
+#include "../RendMisc/VisionLook.h"
+#include "../RendMisc/FeelLook.h"
 #include "../RendMisc/SightDot.h"
 #include "../RendMisc/WeaponMarks.h"
 #if defined(_WIN32)
@@ -2506,6 +2509,14 @@ void constructD3DHalf(void* renderer)
                                 std::string("OpenBF2WeaponMarks"));     // [CHOSEN, not recovered] RendMisc/WeaponMarks.h
     eventManager->registerEvent(static_cast<EventCategory>(11), kBackdropEvent,
                                 std::string("OpenBF2Backdrop"));        // [CHOSEN, not recovered] RendMisc/ShownThing.h
+    eventManager->registerEvent(static_cast<EventCategory>(11), kSecondViewEvent,
+                                std::string("OpenBF2SecondView"));      // [CHOSEN, not recovered] RendMisc/SecondView.h
+    eventManager->registerEvent(static_cast<EventCategory>(11), kWorldScreensEvent,
+                                std::string("OpenBF2WorldScreens"));    // [CHOSEN, not recovered] the same
+    eventManager->registerEvent(static_cast<EventCategory>(11), kVisionEvent,
+                                std::string("OpenBF2Vision"));          // [CHOSEN, not recovered] RendMisc/VisionLook.h
+    eventManager->registerEvent(static_cast<EventCategory>(11), kFeelEvent,
+                                std::string("OpenBF2Feel"));            // [CHOSEN, not recovered] RendMisc/FeelLook.h
 
     // dword_1023B970 = this, at the instruction immediately before Direct3DCreate9,
     // and the first thing this constructor does. DX9RendModule::getSingletonList writes the same
@@ -2526,7 +2537,7 @@ void constructD3DHalf(void* renderer)
             ::renddx9abi::engineFileGetWritePath("@HOME@/mods/" + (mod.empty() ? std::string("bf2") : mod) + "/cache", folder);
         bf2gfx11::setCacheFolder(folder);
     }
-    b->d3d9 = bf2gfx11::createDirect3D(D3D_SDK_VERSION);
+    b->d3d9 = bf2gfx11::createDirect3D(D3D_SDK_VERSION, readBoolSetting("GSReversedDepth", true));
 #else
     b->d3d9 = ::Direct3DCreate9(D3D_SDK_VERSION);   // the original passes 0x20 == D3D_SDK_VERSION
 #endif
@@ -2612,6 +2623,10 @@ void destructD3DHalf(void* renderer)
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kOverlayFrameEvent);     // [CHOSEN, not recovered]
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kSightDotEvent);         // [CHOSEN, not recovered]
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kWeaponMarksEvent);      // ditto
+    eventManager->unregisterEvent(static_cast<EventCategory>(11), kVisionEvent);
+    eventManager->unregisterEvent(static_cast<EventCategory>(11), kFeelEvent);
+    eventManager->unregisterEvent(static_cast<EventCategory>(11), kWorldScreensEvent);
+    eventManager->unregisterEvent(static_cast<EventCategory>(11), kSecondViewEvent);
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kBackdropEvent);
     if (b->renderView2)                                 // +0xFC
         static_cast<IBase*>(b->renderView2)->release();

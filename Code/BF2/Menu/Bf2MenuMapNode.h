@@ -74,6 +74,29 @@ struct MapSeen
 {
     hfe::world::IObject* object;
     hfe::Vec3 at;
+    float     alpha;                    // how much of his mark is left
+    bool      still;                    // the scan has found him there: the mark stays where it is, and nobody knows which way he looks
+    bool      looks;                    // the mark turns with him
+};
+
+// Likewise: what can be destroyed on this level and is worth it, a bridge for everybody, the guns, the dish and the trailer for their own side.
+struct MapLandmark
+{
+    std::string name, icon;             // icon: a file of the mod, as it is now
+    int         post;                   // RemoteControlledObjectTemplate::getRcType(), 0: it is none of those
+    hfe::Vec3   at;
+    float       heading;                // degrees from north, clockwise
+    bool        destroyed;
+    hfe::world::IObject* object;
+};
+
+// Likewise: what falls out of the sky on his side, where the map shows it.
+struct MapFall
+{
+    enum Kind { Shells, Crate, Vehicle };
+    int       kind;
+    int       id;                       // of a vehicle: which one it is
+    hfe::Vec3 at;
 };
 
 struct MapTimedMarker
@@ -107,6 +130,11 @@ struct MapVehicleDrop {
 class Bf2MenuMapNode : public Bf2TransformNode, public hfe::IEventListener {
 public:
     void seen(std::vector<MapSeen>& all);         // [CHOSEN, not recovered] by its own measure, for a page of ours that covers this map
+    void falls(std::vector<MapFall>& all) const;
+    static void landmarks(std::vector<MapLandmark>& all);
+    bool beamTurn(float& degrees) const;        // [CHOSEN, not recovered] likewise, of whatever else has one here
+    bool droneTurn(float& degrees) const;       // [CHOSEN, not recovered] where the beam of the drone points on this map, clockwise from north
+    bool scanLine(float& x) const;               // metres from the middle of the level, while the line of the scan goes over it  // [CHOSEN, not recovered] likewise
     // 780180 takes System*, the name and four unused stack words (the base is
     // constructed with a null name and zero geometry; the name is set afterwards
     // through setName). Derived micromap7CF910 proves the final two are signed
@@ -168,6 +196,9 @@ public:
     // out-of-line bodies (75F319 and 75F1BF); MSVC inlined the other seven into
     // their invokers, so declaring all nine here is the natural reading of the
     // shipped source rather than a chosen shape. [INFERRED] names.
+    // [CHOSEN, not recovered] docs/hud-extended.md, setMapNodePlace: the small map elsewhere, its left top in units from the middle of the screen; and where it is by its own lines.
+    void standForHud(const hfe::Vec2& place, const hfe::Vec2& size, TextureHandle mask, bool toTheEdge);
+    void smallForHud(hfe::Vec2& place, hfe::Vec2& size) const;
     bool setMiniPosForHud(float x, float y);              // 75F319, row 34
     bool setMiniSizeForHud(float x, float y);             // 75F1BF, row 33
     bool setMaxiPosForHud(float x, float y);              // inlined at 75F555, row 36
@@ -401,6 +432,8 @@ private:
     bool resolveTimedMarker(int networkId, hfe::world::IPlayer* player,
                             MapIconRecord* icon, bool* rotate,
                             bool* secondary, int* type);
+    MapSeen seenAs(hfe::world::IObject* object, int networkId, bool vehicle);     // [CHOSEN, not recovered]
+    bool pinScanned(int networkId, MapIconRecord* icon);                          // [CHOSEN, not recovered] false: the scan has not found that one
     void updateSatelliteTarget(hfe::world::IObject* object,
                                int networkId, TextureHandle texture);
     void updateUavTarget(hfe::world::IObject* object,
@@ -437,7 +470,8 @@ private:
     void drawSatellite(System*, const Rect*, RenderContext*);
     void drawMapShadow(TextureHandle texture, const Rect*, System*, RenderContext*);
     void drawMapFrame(TextureHandle texture, const Rect*, System*, RenderContext*);
-    void drawWord(System*, const NodeState*, const Rect*, RenderContext*, const std::wstring&, const Color&);          // [CHOSEN, not recovered] in the middle of the map, as the names of the flags
+    void drawWord(System*, const NodeState*, const Rect*, RenderContext*, const std::wstring&, const Color&, float x, float y);    // [CHOSEN, not recovered] around there, as the names of the flags
+    void drawLostPlaces(System*, const NodeState*, const Rect*, RenderContext*);     // [CHOSEN, not recovered] docs/command-assets.md: where the enemy blinds his side
     void drawControlPointLabels(System*, const NodeState*, const Rect*,
                                 const Rect*, RenderContext*);
     hfe::geom::IMemeTexture* combatAreaTexture() const;

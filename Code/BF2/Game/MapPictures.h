@@ -17,10 +17,6 @@ namespace mappictures {
 
 bool wanted();                  // on the loading page; without them it has a drawn ground, which takes no memory
 void want(bool on);
-bool automatic();               // taken when a level has none
-void setAutomatic(bool on);
-bool minimapAutomatic();        // the same for its minimap
-void setMinimapAutomatic(bool on);
 
 // openbf2.maps.exportCards: the folder that gets a picture of the map card of every layout of every level, empty for none.
 std::string cardsFolder();

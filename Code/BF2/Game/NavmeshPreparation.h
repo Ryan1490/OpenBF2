@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] docs/navmesh.md. Gives the levels of a mod a navigation mesh of their own, AI/Navmesh.bin beside their
+// [CHOSEN, not recovered] docs/navmesh.md. Gives the levels of a mod a navigation mesh of their own, AIPathFinding/Navmesh.bin in their
 // archives. The dedicated server does it: `+prepareNavmeshes all`, or the names of some levels with commas between them. It starts
 // itself once for each level, so that one that cannot be loaded does not stop the others. The menu and the editor start that server.
 
@@ -15,7 +15,7 @@ namespace hfe {
 namespace ai { struct NavmeshPrepared; }
 namespace navmesh {
 
-// What the player of this machine has chosen in the menu: a mesh is made while the game loads a level that has none.
+// Whether this process may make a mesh while it loads a level: a tool of ours, never a match of a player.
 bool isChosen();
 // Whether the mod goes by such a mesh at all: its AI/AIDefault.ai says so. The game never reads one otherwise.
 bool isUsed();

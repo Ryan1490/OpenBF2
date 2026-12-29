@@ -115,7 +115,8 @@ static void psmUpdateNsaDrawState(unsigned char* renderer, unsigned char* partic
     if (descriptor[0xC4] && frameCount)
     {
         float& frame = psmDrawField<float>(particle, 0x80);
-        const double nextFrame = static_cast<double>(dt) * psmDescriptor4<float>(descriptor, 0xC0) + frame;
+        const bool once = descriptor[0xBC] != 0;                 // [CHOSEN, not recovered] ParticleSight.inl
+        const double nextFrame = static_cast<double>(dt) * psmPicturesASecond(once, frameCount, psmDrawField<float>(particle, 0x78), psmDescriptor4<float>(descriptor, 0xC0)) + frame;
         frame = static_cast<float>(nextFrame);
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
         // [CHOSEN, not recovered] Preserve FISTP integer indefinite after floor.
@@ -124,11 +125,12 @@ static void psmUpdateNsaDrawState(unsigned char* renderer, unsigned char* partic
         const unsigned int whole = static_cast<unsigned int>(static_cast<int>(std::floor(nextFrame)));
 #endif
         psmDrawField<float>(particle, 0x3C) = static_cast<float>(static_cast<double>(frame) - whole);
-        const unsigned int current = whole % frameCount;
+        const bool ends = once && whole + 1u >= frameCount && !psmAsIn2005();      // the last one stays
+        const unsigned int current = ends ? frameCount - 1u : whole % frameCount;
         if (current != (flags & 0xF))
         {
             flags ^= (current ^ flags) & 0xF;
-            const unsigned int next = (current + 1) % frameCount;
+            const unsigned int next = ends ? current : (current + 1) % frameCount;
             const unsigned int columns = psmDescriptor4<unsigned int>(descriptor, 0xD4);
             const unsigned int xs[2] = { current % columns, next % columns };
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
@@ -212,6 +214,7 @@ static void psmCollectNsaParticles(unsigned char* renderer, dx9rend::IRenderView
 // PE 0x1016D640
 static void psmSortNsaParticles(unsigned char* renderer, unsigned char** table, unsigned int count)
 {
+    if (psmFastParticles()) { psmSortFast(table, count, 0x94); return; }     // [CHOSEN, not recovered] openbf2.effects.fast
     unsigned char** buckets = &psmNsaField<unsigned char*>(renderer, 0x20);
     for (unsigned int byte = 0; byte < 4; ++byte)
     {

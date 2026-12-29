@@ -5,9 +5,11 @@
 
 #include "ModernMenuCards.h"
 #include "../../Game/Orders/BattlePlan.h"
+#include "../../Game/Pages/PageContents.h"
 #include "ModernMenuSetup.h"
 #include "../../Game/Arsenal/WeaponFacts.h"
 
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -181,6 +183,7 @@ struct SpawnFit                              // an accessory of the weapon that 
     std::string why;                        // as SpawnItem::why
     bool        opens = false;
     bool        chosen = false;
+    bool        colours = false;            // it has no picture of its own, and `icon` is a piece of what it paints the weapon with: the weapon itself shows that
 };
 
 struct SpawnSlot
@@ -189,6 +192,7 @@ struct SpawnSlot
     std::string            kind;            // the name of a text: "slot.3", or "slot." and what the file of the mod says
     std::vector<SpawnItem> items;           // one: there is nothing to choose
     std::vector<SpawnFit>  fits;            // those of one type after each other
+    std::string            icon;            // of the weapon with what is on it, where the mod has a picture of that; empty: SpawnItem::icon
 };
 
 struct SpawnClass
@@ -201,8 +205,17 @@ struct CardStand                            // somebody who is on a map, or a ve
     enum { kNobody = -1, kSelf = -2 };
     int          player = kNobody;
     unsigned int thing = 0;                 // IObject::getObjectId; 0: it is a player
+    unsigned int contact = 0;               // one that the server has measured (Menu/MapContacts.h); 0: it is none
     bool         there = false;
     double       x = 0.0, z = 0.0, turn = 0.0;      // degrees from the top of the map, clockwise
+    double       alpha = 1.0;               // how much of his mark is to be seen: that of a drone comes with the beam and fades
+};
+
+struct FeedLine                             // on the maps of a match: who has killed whom, or what somebody has said by radio
+{
+    std::string who, whom, icon, word;      // who: empty, he has done it himself; icon: with what; word: that weapon without a picture, or the whole line of the radio
+    int         whoTone = 0, whomTone = 0;  // 1 of his side, 2 of the enemy, 3 himself, 4 of his squad
+    bool        radio = false;
 };
 
 struct SpawnPlace
@@ -216,6 +229,7 @@ struct SpawnPlace
     int         flag = -1;                  // of MapCard::flags: it is one of its places
     std::string icon;                       // of the vehicle that it is in
     bool        vehicle = false;            // in one; without an icon nobody has told this computer which
+    double      wide = 0.0;                 // metres around x and z in which he comes in; 0: nobody knows
     int         room = 0, left = 0;         // out of the sky, where a commander wants them: how many can still come, and for how many seconds; 0: it is no such place
 };
 
@@ -284,7 +298,9 @@ struct SpawnLine                            // of the chat
 struct CardPerson                           // on the map: of the page of his squad, of that where he comes in
 {
     // Own: of his squad; Ride: a vehicle with somebody of his side in it; Troop: a squad, where its leader is; Wish: what a squad wants there
-    enum Kind { Mate, Hurt, Chosen, Himself, Order, Ally, Own, Ride, Troop, TroopChosen, Wish, Enemy, EnemyRide };
+    // Duty: at the place that somebody has been sent to, what he does there and who; Fall: what comes out of the sky there; Empty: a vehicle with nobody in it
+    // Landmark: what can be destroyed there and is worth it: a bridge, or what the commander of his side needs. tone 3: it is destroyed
+    enum Kind { Mate, Hurt, Chosen, Himself, Order, Ally, Own, Ride, Troop, TroopChosen, Wish, Enemy, EnemyRide, Duty, Fall, Empty, Landmark };
     double      x, z;
     std::string label;
     int         kind;
@@ -295,11 +311,20 @@ struct CardPerson                           // on the map: of the page of his sq
     std::string key;                        // who it is from one look at the match to the next, for it glides between the two; empty: `id`
     int         squad = 0;                  // of his side; 0: in none
     bool        lit = false;                // of a squad that is chosen
+    bool        leader = false;             // of his squad: a badge with its number, on foot; aboard, that number stands beside the vehicle
+    bool        chief = false;              // the commander of his side: a badge with a star
+    std::string word;                    // a word beside the mark: the number of a man of his squad
     int         player = CardStand::kNobody;        // who that is, or which vehicle: then it is followed with every picture (Game::whereNow)
     unsigned int thing = 0;
+    unsigned int contact = 0;               // likewise, of CardStand
+    double      alpha = 1.0;                // of one that is not followed
     bool        turns = false;              // it is told where he looks, and where a vehicle goes
     int         tone = 0;                   // of a Troop: 3 it has given up what it was told, 4 it has nothing to do
     double      turn = 0.0;                 // as in CardStand
+    std::string colour;                     // of his squad, "#5ab4ff"; empty: that of the kind
+    int         beside = 0;                 // of a Duty: so many others already hang there
+    std::string role;                       // of a man: the picture of his class, as SpawnClass::icon; of a vehicle: "ride" and its type, 0 to 6 (VehicleHudCompTemplate::getVehicleType)
+    std::vector<std::string> aboard;        // of a vehicle: the pictures of the classes of those of his side who sit in it
 
     CardPerson(double x = 0.0, double z = 0.0, const std::string& label = std::string(), int kind = Mate) : x(x), z(z), label(label), kind(kind), health(-1.0) {}
 };
@@ -312,7 +337,12 @@ struct CardRing                             // around a place on the map: what i
     int    seconds = 0;
     std::string what;                       // of one that jams: "map", "lock", "both", "cover", "decoys"; of a drone: "cone", "pulse", "steady", else it goes round
     double turn = 0.0;                      // of a cone: degrees from the top, clockwise
+    std::string look, colour;               // of what jams or looks, as its mod has it: ObjectTemplate.asset.look; empty: as the pages do
+    int    frames = 1;                      // of a picture
+    double rate = 12.0;
+    int    zone = 0;                        // whose beam it is: Game::beamAt. 0: none goes round
     int    squad = 0;                       // that it goes along with, or that comes down there
+    unsigned int thing = 0;                 // the vehicle that it is around: it goes with that one, picture by picture
     int    room = 0;                        // "land": how many can still come
     std::vector<std::pair<double, double>> way;     // that it flies along: metres, x and z
     std::string end;                        // of that way: "once", "back" or "loop" (Game/Command/Route.h)
@@ -325,6 +355,7 @@ struct CardWay                              // of a plan of the commander: docs/
     bool faint = false;                     // of a step that is not looked at
     std::string label;
     std::string from;                       // CardPerson::key: a thin line that begins where that one is now, to what he has been told to do; empty: a way of a plan
+    std::string colour;                     // of a thin one; empty: that of all of them
     bool lit = false;
     bool air = false, never = false;        // of what flies along one, straight from place to place; never: it does not come so far
     bool marked = false;                    // there is a mark at its end: it needs no head
@@ -333,7 +364,7 @@ struct CardWay                              // of a plan of the commander: docs/
 struct CardMark                             // likewise: a place in it
 {
     double x = 0.0, z = 0.0, metres = 0.0;  // metres: of the circle around it, 0: none
-    std::string icon, label;                // order_<icon>.png
+    std::string icon, label;                // order_<icon>.png; empty: the label alone, a number
     int  step = 0;
     bool faint = false;
     bool air = false;                       // of the way of what flies
@@ -341,6 +372,7 @@ struct CardMark                             // likewise: a place in it
 
 struct SpawnScreen
 {
+    std::vector<CardPerson> enemies, falls; // that the map of the game shows him now: who has been seen, and what falls out of the sky for his side
     std::string team[2];                    // "US"
     int         men[2] = { 0, 0 };          // players and bots of each
     int         side = 0;                   // 1 or 2
@@ -351,6 +383,8 @@ struct SpawnScreen
     double      weight = 0.0, maxWeight = 0.0;
     std::vector<SpawnPlace> places;
     int         place = 0;                  // SpawnPlace::group; 0: none
+    bool        lost = false;               // he had one, and nobody comes in there any more: he has to choose
+    std::string lostName;                   // empty: men were to fall out of the sky there
     std::string squad;                      // its name; empty: in none
     std::vector<SpawnMate>  mates;
     std::vector<SpawnSquad> squads;
@@ -361,6 +395,8 @@ struct SpawnScreen
     std::string commander;                  // of his side, when that is somebody else
     bool        canCommand = false, commands = false;
     std::vector<SpawnLine> lines;           // the last ones, the newest at the end
+    std::vector<SpawnLine> written;         // likewise, only what somebody has typed
+    std::map<int, std::string> roles;       // CardPerson::role of everybody else of his side who lives, on foot or aboard, by his number
     std::string question;                   // an invitation to a squad, a vote...: spawnAnswer
     double      wait = 0.0;                 // seconds until he may
     bool        asked = false;              // he wants to as soon as he may
@@ -374,6 +410,8 @@ struct SpawnScreen
     std::vector<CardPerson> people;         // of his side
     std::vector<CardRing> air;              // drones, jammers and drops of his side
     bool        jammed = false;             // docs/command-assets.md: the enemy jams the map of whoever stands where he does
+    bool        stands = false;             // he is out there, and where: metres
+    double      x = 0.0, z = 0.0;
     std::vector<CardReady>  ready;
 };
 
@@ -392,6 +430,9 @@ struct SquadMan
     double      x = 0.0, z = 0.0;
     bool        leader = false, bot = false, talks = false, muted = false;
     bool        calls = false;              // the player leads a squad, and may ask him to come over
+    std::string job, place, why;            // of a bot: what he is at, "take" of command::jobName, and the flag; why he does not do it
+    int         progress = 0, away = 0;     // command::Progress; metres that he still has to go
+    bool        told = false;               // that has been said to him alone
 };
 
 struct SquadOther
@@ -411,6 +452,30 @@ struct SquadDuty                            // an order
     bool        asks = false;               // he may take it or not
 };
 
+struct SquadAsk                             // what the squad waits for from the commander
+{
+    std::string name;                       // "artillery", "drone", "crate", "vehicle"
+    std::string title;                      // of an asset of the mod: a text; name is its kind then
+    double      x = 0.0, z = 0.0;
+    int         seconds = 0;                // since it has asked
+};
+
+struct SquadMeans                           // what his commander can be asked for, how it stands with him, and what has become of it: docs/squads.md, "What he asks for"
+{
+    std::string id, name, icon, kind;       // id: of an asset of the mod, "" for those of the game; name: a text; kind: "artillery", "jam" ...: its picture, if the mod has none
+    int  seconds = 0, whole = 0;            // until it is ready, and of how many
+    int  running = 0;                       // seconds that it still works
+    bool gone = false;                      // it does not come back by itself
+    bool cut = false;                       // for what it hangs on is at a flag that is lost
+    bool known = true;                      // false: the server says nothing of it
+    bool placed = true;                     // he says where
+    std::string why;                        // why not now, as CommandAsset::why
+    int  charges = -1;                      // how many there still are
+    std::vector<std::string> rides;         // the vehicles that can fall now
+    int  answer = 0, since = 0;             // AskStand of Game/Orders/AskBook.h, and for how many seconds
+    std::string place, reason;              // where he wants it; why not: a text, empty where the commander has only said no
+};
+
 struct SquadScreen
 {
     int  side = 0;                          // 1 or 2
@@ -418,14 +483,22 @@ struct SquadScreen
     std::string name, leader;               // leader: when that is somebody else
     bool        squadless = false, leads = false, commands = false, locked = false;
     bool        alive = false;
-    double      x = 0.0, z = 0.0;           // where he is, then
+    bool        flies = false;              // he has come here out of the free camera, and goes back to it
+    double      x = 0.0, z = 0.0;           // where he is, or that camera
     SquadMan    self;                       // himself; player -1: nobody
     std::vector<SquadMan>   men;            // beside him: who needs something first
     std::vector<SquadOther> others;
     SquadDuty   fromCommander, fromLeader;
+    std::vector<SquadAsk> asks;
+    std::vector<SquadMeans> means;          // of a leader; empty: nobody commands, or his side has nothing
+    int         ordered = 0;                // seconds since the order of the commander has come
+    std::vector<struct FieldMessage> log;   // what he has asked for, been told and heard, the last one at the end
+    SquadDuty   mission;                    // what the squad is at when nobody has given it an order: that of the bot who leads it
     bool        speaks = false, idle = false;               // squads::Lead; idle: he may take the lead
     int         untilNamed = 0, untilSpawn = 0;
     bool        views = false;              // who waits may look through a mate
+    bool        viewsAlive = false;         // and whoever fights
+    bool        blind = false;              // he could, but the dish of his side does not stand
     bool        voices = false;             // the server has them
     bool        botsLead = false;           // a bot may be named, too: he knows what to do with the lead
 };
@@ -503,12 +576,15 @@ struct CommandSquad                         // docs/commander.md
     SquadDuty duty;                         // the order that lies there; of the commander, or else of its leader
     std::string job, place;                 // of its bots: command::jobName
     int  progress = -1, seconds = 0;        // command::Progress; -1: not told
+    int  answer = 0;                        // of its leader, a player: 1 he has not said yet whether he takes the order, 2 he does
 };
 
 struct CommandAsk                           // what one squad, or several, want of him
 {
     std::string key, name, who, place;
     std::string wish, wished;               // of a vehicle: the one that they would like, and how that is called; empty: any
+    std::string what, title, icon;          // of what the game has no request for: its name between client and server, and how it is called, and its picture; else empty
+    bool   placed = true;                   // they say where
     int    type = 0, seconds = 0;
     std::vector<int> squads;
     double x = 0.0, y = 0.0, z = 0.0;
@@ -585,6 +661,8 @@ struct CommandPost                          // an installation
 
 struct CommandAdvice { int number = 0, squad = 0, left = 0; std::string name, job, place, why; };
 
+struct CommandNext { int squad = 0; bool holds = false; double x = 0.0, z = 0.0; };         // an order that waits for the one before it
+
 struct CommandScreen
 {
     bool commands = false, alive = false, speaks = false, bot = false, mayApply = false, mayVote = false, there = false;
@@ -601,7 +679,8 @@ struct CommandScreen
     std::vector<CardRing>      rings;
     std::vector<struct FieldMessage> log;   // what he has been told, the last one at the end
     bool jammed = false;                    // his map: docs/command-assets.md
-    bool plans = false;                     // this match has the plan of battle
+    bool plans = false;                     // the server keeps orders that come one after the other:
+    std::vector<CommandNext> then;
     bool looks = false;                     // and the cameras of his men,
     bool eyes = false;                      // which he can look through now
     double sky = 0.0;                       // metres from edge to edge of what he sees live from above at its nearest; 0: he does not, and why:
@@ -688,6 +767,8 @@ struct FieldScreen                          // over the match while he plays
     int    metres = -1;                     // to him
     double gives = 0.0;                     // how much of the time he has held that key, 0 to 1
     bool   roams = false;                   // he is dead and looks around with the free camera; `key` makes it follow somebody
+    double pace = 1.0;                      // how fast it flies, against what is normal
+    bool   glides = false, bare = false;    // softly; bare: he has put away all that is drawn over the picture
     FieldKiller killer;
     std::string spawnKey;                   // opens the page of the spawn
     bool   jamMap = false, jamLock = false; // the enemy jams his map, his missile; the middle of the small map, in parts of the screen
@@ -704,6 +785,12 @@ struct ShaderWork
 
     int percent() const { return total <= 0 || done <= 0 ? 0 : done >= total ? 100 : static_cast<int>(100.0 * done / total); }
     std::string count() const { return total > 0 ? std::to_string(done) + " / " + std::to_string(total) : std::string(); }
+};
+
+struct ModChoice                            // a mod that is on this computer, as its mod.desc has it
+{
+    std::string path, folder, name, about, version, icon;
+    bool now = false;                       // the one that plays
 };
 
 class Game
@@ -725,6 +812,8 @@ public:
     virtual void leave() = 0;
     virtual void quit() = 0;
     virtual void originalMenu() = 0;
+    virtual std::vector<ModChoice> mods() { return std::vector<ModChoice>(); }
+    virtual void startMod(const std::string& /*path*/) {}   // the game closes, and comes back with that one and the same profile
     // Page::Leaving, between a game and the main menu: the name of its text, the level that is left, and how much of that is done.
     virtual std::string leaving(std::string& level, int& percent) { level.clear(); percent = 0; return "leave.menu"; }
 
@@ -774,11 +863,13 @@ public:
 
     // ---- where and with what the player comes into the game: Page::Spawn, docs/kits.md
     virtual SpawnScreen spawnScreen() { return SpawnScreen(); }
+    virtual std::vector<FeedLine> feed() { return std::vector<FeedLine>(); }       // the newest one is the last
     virtual void spawnSide(int) {}                              // 1 or 2
     virtual void spawnClass(int) {}                             // in SpawnScreen::classes
     virtual void spawnItem(int, const std::string&) {}          // a place of the kit and SpawnItem::id
     virtual void spawnAt(int) {}                                // SpawnPlace::group
     virtual void spawnSquad(int) {}                             // SpawnSquad::id to join it, 0 to make one, -1 to leave his
+    virtual void squadNamed(const std::string&) {}              // to make one with a name of his own; empty: with the next one of the game
     virtual void spawnFit(int, const std::string&) {}           // SpawnSlot::slot; on or off the weapon there
     virtual void spawnLock(bool) {}                             // the squad that he leads
     virtual void spawnAnswer(bool) {}
@@ -807,6 +898,7 @@ public:
     // ---- the weapons of his kit, beside that one: Page::Arsenal, docs/arsenal.md
     virtual bool arsenalPage() { return false; }
     virtual ArsenalThing arsenalHas(int) { return ArsenalThing(); }                             // what he has in that place now, with what is on it
+    virtual ArsenalThing arsenalAs(int slot, const std::string& item) { ArsenalThing thing; thing.slot = slot; thing.item = item; return thing; }     // a weapon as it comes, with what is on it then
     virtual ArsenalSheet arsenalSheet(const ArsenalThing&) { return ArsenalSheet(); }
     virtual ArsenalThing arsenalPressed(const ArsenalThing& thing, const std::string&) { return thing; }        // SpawnFit::id: it goes on, or off
     virtual void arsenalTakes(const ArsenalThing&) {}
@@ -821,6 +913,11 @@ public:
     virtual bool squadPage() { return false; }                  // there is one
     virtual void pageTab(int) {}                                // 0: Page::Spawn, 1: Page::Squad, 2: Page::Arsenal
     virtual SquadScreen squadScreen() { return SquadScreen(); }
+    virtual bool swingAt(int, double&) { return false; }        // likewise of a cone: how far its beam is from the middle of it
+    virtual bool pulseAt(int, double& /*way*/, double& /*rest*/) { return false; }     // of pulses: how far the wave has come, 0 to 1, and how much of the wait after it is over
+    virtual bool beamAt(int, double&) { return false; }         // CardRing::zone: where that beam points now, degrees from the top, clockwise
+    virtual void mapWalk(double& across, double& down) { across = down = 0.0; }        // -1 to 1: the keys that move the map
+    virtual int contactChanges() { return 0; }                  // grows when a drone has found another one: he is to be shown at once
     virtual void whereNow(std::vector<CardStand>&) {}       // with every picture of a page with a map
     virtual FieldScreen fieldScreen() { return FieldScreen(); }
     virtual FieldMoves fieldMoves() { return FieldMoves(); }
@@ -829,28 +926,35 @@ public:
     virtual FieldRadio fieldRadio() { return FieldRadio(); }
     virtual bool commandPage() { return false; }
     virtual CommandScreen commandScreen() { return CommandScreen(); }
-    virtual void commandOrder(const std::vector<int>& /*squads*/, int /*orders::Deed*/, double /*x*/, double /*z*/) {}
+    virtual bool commandOrder(const std::vector<int>& /*squads*/, int /*orders::Deed*/, double /*x*/, double /*z*/) { return true; }     // false: nobody has got it
+    virtual bool cameraBroken() { return false; }               // he whose camera shows the picture has just been killed
+    virtual void commandHolds(int /*CommandAsset::number*/) {}  // he sets it or aims with it; below 0: nothing. For each look at the page
     virtual void commandPick(const std::string& /*CommandRide::vehicle*/) {}           // for the next commandUse(); empty: the first one that is ready
     virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/, const std::vector<int>& /*notches*/, int /*squad*/ = 0, int /*heading*/ = -1,
                             const std::vector<std::pair<double, double>>& /*way*/ = std::vector<std::pair<double, double>>()) {}      // squad: it goes along with that one
+    virtual int commandSpots(double /*x*/, double /*z*/, double /*within, metres*/, double& /*atX*/, double& /*atZ*/, bool /*tells*/) { return 0; }      // commanding::spots
+    virtual void commandMark(const std::string& /*"tank" of menu.marks*/, double /*x*/, double /*z*/) {}        // he has seen one there: his side is told, as from the map of the game
+    virtual void commandSay(const std::string& /*of menu.words*/, const std::vector<int>& /*squads; none: all of them*/) {}
+    virtual std::string commandSign(const std::string& /*of menu.marks*/) { return std::string(); }          // an image; empty: he is on foot
     virtual void commandAnswer(const std::string& /*CommandAsk::key*/, bool /*yes*/) {}
     virtual void commandAdvise(int /*number*/, bool /*yes*/) {}
     virtual void commandRepair(int /*CommandPost::number*/) {}
     virtual void commandPost(bool /*takes*/) {}
     virtual void commandVote() {}
     virtual std::string commandFilter(const std::string& chosen) { return chosen.empty() ? "day" : chosen; }        // "day", "night", "false"; empty: only asked
-    struct PlanNow { bool served = false, whole = false; int step = -1; unsigned int number = 0; double since = 0.0; dice::hfe::plan::Plan plan; };
-    virtual PlanNow planNow() { return PlanNow(); }
-    virtual void planSay(int /*plan::Word*/, const dice::hfe::plan::Plan&) {}
-    struct PlanFile { std::string name, text; bool ofMod = false; };
-    virtual std::vector<PlanFile> planFiles() { return std::vector<PlanFile>(); }       // for this level and mode
-    virtual void planKeep(const std::vector<PlanFile>&) {}                              // his own ones, all of them
+    // For after what they do now, in this order for each of them: docs/commander.md, "One after the other". `holds`: they defend that place, else they take it or go there.
+    virtual bool commandThen(const std::vector<int>& /*squads*/, bool /*holds*/, double /*x*/, double /*z*/) { return true; }
+    virtual bool shiftHeld() { return false; }
+    virtual bool scanLine(double& /*x*/) { return false; }      // metres: how far the line of his scan has come; for each picture
     virtual void commandSky(bool /*on*/, double /*x*/, double /*z*/, double /*wide*/, double /*high*/) {}       // metres of the whole picture; for each picture
     virtual bool commandShip(bool /*on*/) { return false; }     // the picture is what whoever aims the guns of his ship sees; for each picture. false: there is none
     // The wall of the cameras (docs/cameras.md): where the last picture of a squad is to be seen, in pixels of the page. For each picture.
     // What lies there in the picture of the camera, 0 to 1 from the left and from the top. false: the sky.
     virtual bool commandPoint(double /*across*/, double /*down*/, double& /*x*/, double& /*z*/) { return false; }
     virtual void fieldWords(const std::vector<std::string>&, const std::vector<std::string>&) {}    // the orders and the requests in his language
+    // What a leader wants there: an order (orders::Deed) or something of the commander (orders::Means), the other one is -1; for these bots alone, or for all of his.
+    virtual void squadAskFor(const std::string& /*SquadMeans::id*/, double /*x*/, double /*z*/) {}
+    virtual bool squadOrder(int /*deed*/, int /*means*/, double /*x*/, double /*z*/, const std::vector<int>& /*bots*/) { return false; }
     virtual void squadLead(int) {}                              // SquadMan::player gets the lead
     virtual void squadTake() {}                                 // the player himself does
     virtual void squadRemove(int) {}
@@ -869,7 +973,15 @@ public:
     virtual std::string title() = 0;                            // of the running mod
     virtual std::string version() = 0;
     virtual ShaderWork shaderWork() { return ShaderWork(); }
-    virtual void sound(const std::string& name) = 0;            // Menu/MenuSounds.con
+    // What a page does is said by what it is, sounds.<what> of contents.con; `at` is what the mod wants for the button that is pressed just now. docs/pages.md, "What is heard".
+    void say(const std::string& what)
+    {
+        ++said;
+        sound(at.empty() ? dice::hfe::pages::contents().word("sounds." + what) : at);
+    }
+    std::string at;
+    int         said = 0;
+    virtual void sound(const std::string& name) = 0;            // of Menu/MenuSounds.con or of GameSounds.con, a file, or none
     virtual std::vector<AssetOffer> assetsOfMod() { return std::vector<AssetOffer>(); }       // what its commanders have, whatever the map
     virtual bool readFile(const std::string& path, std::string& data) = 0;          // of the game and its archives
     virtual bool hasFile(const std::string& path) { std::string data; return readFile(path, data); }

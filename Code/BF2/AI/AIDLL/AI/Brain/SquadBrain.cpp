@@ -2,6 +2,8 @@
 
 #include "SquadBrain.h"
 
+#include "SniperBrain.h"
+
 #include <algorithm>
 #include <map>
 #include <set>
@@ -11,6 +13,9 @@
 #include "CommanderBrain.h"
 #include "CrewBrain.h"
 #include "CrewRules.h"
+#include "GearBrain.h"
+#include "Lookouts.h"
+#include "RopeBrain.h"
 #include "Objectives.h"
 #include "SoldierBrain.h"
 #include "Supplies.h"
@@ -24,6 +29,7 @@
 #include "../AIStrategic/SAI.h"
 #include "../Main/AIMain.h"
 #include "../Main/IBotManager.h"
+#include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 
 namespace dice {
 namespace hfe {
@@ -40,6 +46,7 @@ struct Member
     bool arrived = false, moves = false;
     double arrivedAt = -1000.0;
     int failures = 0;                       // places in a row he did not reach
+    double lookNot = 0.0;                   // until then he is not sent up to a lookout
     double seen = -1000.0;                  // when he last was on foot and alive
     float along = 0.0f;                     // metres along the route
 };
@@ -48,9 +55,11 @@ struct Squad
 {
     SquadPlan plan;
     std::map<unsigned int, Member> members; // by bot
-    double next = 0.0, routeTime = -1000.0, boundSince = 0.0, contactTime = -1000.0, holdSince = 0.0;
+    double next = 0.0, routeTime = -1000.0, boundSince = 0.0, contactTime = -1000.0, holdSince = 0.0, postAt = 0.0;
     Vec3 routeTo = {0.0f, 0.0f, 0.0f};
     bool routed = false;                    // its route has been found; else it is the straight line there
+    std::vector<Vec3> whole;                // that route, when the plan has only the part up to the water
+    double shoreSince = -1.0;               // they stand there
     int taking = -1;                        // the objective the squad is taking
     Vec3 takenAt = {0.0f, 0.0f, 0.0f};
     float takenRadius = 10.0f;
@@ -539,7 +548,7 @@ void runBounds(Squad& squad, int key, double time, float coordination)
     rules.arrivedShare = 0.3f + 0.3f * coordination;        // the others wait for fewer of them when badly led
     int movers = 0, arrived = 0;
     for (std::map<unsigned int, Member>::const_iterator it = squad.members.begin(); it != squad.members.end(); ++it)
-        if (it->second.moves && it->second.task.kind == TaskBound)
+        if (it->second.moves && it->second.task.kind == TaskBound && !isNested(it->second.bot))
         {
             ++movers;
             arrived += it->second.arrived ? 1 : 0;
@@ -552,11 +561,15 @@ void runBounds(Squad& squad, int key, double time, float coordination)
                                                                                                     : "enough are there");
 }
 
+// Where the way ends for now: at the objective, or on the shore before it.
+Vec3 endOf(const Squad& squad) { return squad.whole.empty() || squad.plan.route.empty() ? squad.plan.objective : squad.plan.route.back(); }
+
 // Nothing around: a point ahead on the way, beside the others, and the next one before he gets there.
 void travel(Squad& squad, double time)
 {
     const Tuning& t = tuning();
     SquadPlan& plan = squad.plan;
+    const Vec3 end = endOf(squad);
     int rank = 0;
     for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it, ++rank)
     {
@@ -567,11 +580,11 @@ void travel(Squad& squad, double time)
             continue;
         }
         const bool going = member.task.kind == TaskTravel && !member.arrived;
-        const bool last = flat(member.task.place, plan.objective) < 1.0f;
+        const bool last = flat(member.task.place, end) < 1.0f;
         if (going && (last || flat(member.at, member.task.place) > 13.0f))
             continue;
         const float to = member.along + t.Squad_travelMetres;
-        Vec3 place = plan.objective;
+        Vec3 place = end;
         if (to < plan.length - 5.0f)
         {
             place = routeAt(plan.route, to);
@@ -582,12 +595,12 @@ void travel(Squad& squad, double time)
             if (metres > 0.5f && side != 0.0f)
             {
                 const Vec3 beside = {place.x - (on.z - place.z) / metres * side, place.y, place.z + (on.x - place.x) / metres * side};
-                Vec3 end = place;
-                feet.straight(place, beside, end);
-                place = end;
+                Vec3 stops = place;
+                feet.straight(place, beside, stops);
+                place = stops;
             }
             if (!feet.settle(member.at, place))
-                place = plan.objective;
+                place = end;
         }
         give(member, TaskTravel, place, 2.0f, plan.objective, time, 1e6);
         member.moves = true;
@@ -595,6 +608,67 @@ void travel(Squad& squad, double time)
 }
 
 // Everyone gets a place around the objective and a side to watch.
+// The direction from which they are thought to come.
+float expected(const SquadPlan& plan, const Vec3& from)
+{
+    const Vec3 ahead = plan.threats.empty() ? plan.forward : plan.threats[0].place;
+    return plan.threats.empty() ? std::atan2(ahead.z, ahead.x) : std::atan2(ahead.z - from.z, ahead.x - from.x);
+}
+
+// Who of those who hold a place goes up to where one sees who comes, or stays there.
+void postLookouts(Squad& squad, int key, double time)
+{
+    const SquadPlan& plan = squad.plan;
+    int most = lookoutsOf(static_cast<int>(squad.members.size()));
+    for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it)
+    {
+        Member& member = it->second;
+        if (member.task.kind != TaskHold || !member.task.high)
+            continue;
+        if (most > 0 && time < member.task.until && member.failures < 2 && keepLookout(member.bot, member.task.place, 4.0))
+        {
+            --most;
+            if (member.arrived)             // one direction after the other
+                lookFrom(member.task.place, expected(plan, member.task.place), static_cast<unsigned int>((time - member.arrivedAt) / 7.0), member.task.look);
+            continue;
+        }
+        member.lookNot = time + (member.failures > 1 ? 120.0 : 10.0);
+        member.task = Task();
+    }
+    // Not for the few seconds in which they make sure of a flag they have just taken, and nobody leaves a fight for it.
+    if (most <= 0 || time < squad.postAt || time - plan.since < tuning().Squad_secure + 2.0f || time - squad.contactTime < 6.0)
+        return;
+    squad.postAt = time + 1.5;
+    Member* who = 0;
+    Vec3 where = {0.0f, 0.0f, 0.0f};
+    float best = 0.12f, high = 0.0f;        // a man with a rifle and a fair roof come to some 0.25
+    for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it)
+    {
+        Member& member = it->second;
+        Information* const own = member.bot ? selfOf(member.bot) : 0;
+        if (!own || !isOnFoot(own) || time < member.lookNot || member.task.high || isNested(member.bot) || flat(member.at, plan.objective) > 70.0f)
+            continue;
+        float score = 0.0f;
+        const Lookout* const post = lookoutFor(member.bot, own, plan.objective, score);
+        if (post && score > best)
+        {
+            best = score;
+            who = &member;
+            where = post->at;
+            high = post->facts.high;
+        }
+    }
+    Vec3 ahead = where;
+    if (!who || !lookFrom(where, expected(plan, where), 0, ahead) || !keepLookout(who->bot, where, 4.0))
+        return;
+    give(*who, TaskHold, where, 6.0f, ahead, time, 600.0);
+    who->task.high = true;
+    who->moves = false;
+    who->failures = 0;
+    say(LogSquad, "squad %d: bot %u goes up to keep the lookout, %.0f/%.0f, %.0f m up, %.0f m to go (worth %.2f)", key, who->bot->getBotId(), where.x,
+        where.z, high, metresTo(who->at, where), best);
+}
+
 void spread(Squad& squad, int key, double time, TaskKind kind, float within)
 {
     SquadPlan& plan = squad.plan;
@@ -605,17 +679,18 @@ void spread(Squad& squad, int key, double time, TaskKind kind, float within)
         say(LogSquad, "squad %d: holds since a while, new places", key);
     }
     const int count = static_cast<int>(squad.members.size());
+    const Vec3 middle = endOf(squad);
     const Vec3 ahead = plan.threats.empty() ? plan.forward : plan.threats[0].place;
     const float angle = plan.threats.empty() ? std::atan2(ahead.z, ahead.x)
-                                             : std::atan2(ahead.z - plan.objective.z, ahead.x - plan.objective.x);
+                                             : std::atan2(ahead.z - middle.z, ahead.x - middle.x);
     int rank = 0;
     for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it, ++rank)
     {
         Member& member = it->second;
-        if (member.task.kind == kind && !again && time < member.task.until)
+        if (member.task.kind == kind && (!again || member.task.high) && time < member.task.until)
             continue;
         const float mine = sectorAngle(rank, count, angle, plan.threats.empty());
-        give(member, kind, towardsAngle(plan.objective, mine, within * 0.5f), within, towardsAngle(plan.objective, mine, 80.0f),
+        give(member, kind, towardsAngle(middle, mine, within * 0.5f), within, towardsAngle(middle, mine, 80.0f),
              time, 600.0);
         member.moves = false;
     }
@@ -638,6 +713,8 @@ void updateRoute(Squad& squad, int key, const Member& lead, Information* own, do
         plan.route.push_back(to);
         squad.routeTime = -1000.0;
         squad.routed = false;
+        squad.whole.clear();
+        plan.swim = Swim();
     }
     squad.routeTo = to;
     std::vector<Vec3> way;
@@ -648,8 +725,14 @@ void updateRoute(Squad& squad, int key, const Member& lead, Information* own, do
         plan.route.swap(way);
         squad.routeTime = time;
         squad.routed = true;
-        say(LogSquad, "squad %d: route of %.0f m in %d legs", key, routeLength(plan.route),
-            static_cast<int>(plan.route.size()) - 1);
+        squad.whole.clear();
+        plan.whole = routeLength(plan.route);
+        plan.swim = MeshNavigator::serves() ? swimOf(plan.route, [](const Vec3& at) { return isWet(at, kWades); }) : Swim();
+        plan.lands = plan.swim.last < 0.0f ? plan.objective : routeAt(plan.route, plan.swim.last);
+        char wet[80] = "";
+        if (plan.swim.metres > 0.0f)
+            std::snprintf(wet, sizeof(wet), ", %.0f m of it to swim, %.0f m at a stretch", plan.swim.metres, plan.swim.longest);
+        say(LogSquad, "squad %d: route of %.0f m in %d legs%s", key, plan.whole, static_cast<int>(plan.route.size()) - 1, wet);
     }
     else if (failed && squad.hasDoor && !squad.through)
     {
@@ -670,6 +753,62 @@ void updateRoute(Squad& squad, int key, const Member& lead, Information* own, do
         if (sayDue(0x51000000u + key, 20.0))
             say(LogSquad, "squad %d: no route to %.0f/%.0f, straight on", key, plan.objective.x, plan.objective.z);
     }
+}
+
+// Before water that is too wide to swim the way ends on the shore, until there is a boat for them (CrewBrain.cpp) or none has come.
+void fords(Squad& squad, int key, const Member& lead, double time)
+{
+    const Tuning& t = tuning();
+    SquadPlan& plan = squad.plan;
+    if (!squad.routed || plan.route.size() < 2)
+        return;
+    FordFacts facts;
+    // What lies beside them is not over the water, whichever way leads round to it.
+    facts.longest = crewsServe() && t.Cross_active > 0.0f && flat(lead.at, plan.objective) > plan.radius + 20.0f ? plan.swim.longest : 0.0f;
+    facts.easy = t.Cross_swims;
+    facts.most = t.Cross_most;
+    facts.patience = t.Cross_patience;
+    facts.afloat = isWet(lead.at, kWades);
+    facts.boats = boatsNear(lead.at);
+    const std::vector<Vec3>& whole = squad.whole.empty() ? plan.route : squad.whole;
+    const float edge = std::max(0.0f, plan.swim.from - 3.0f);
+    const bool there = facts.longest > facts.easy && routeProgress(whole, lead.at) > edge - 25.0f;
+    squad.shoreSince = !there ? -1.0 : squad.shoreSince < 0.0 ? time : squad.shoreSince;
+    facts.waited = squad.shoreSince < 0.0 ? 0.0 : time - squad.shoreSince;
+    const Ford ford = fordBy(facts);
+    if (ford == FordGivesUp)
+    {
+        cannotReach(lead.bot);
+        const std::map<int, Choice>::iterator mine = choices.find(squadKey(lead.bot));
+        if (mine != choices.end() && !toldOf(lead.bot) && mine->second.objective >= 0)
+        {
+            mine->second.blocked[mine->second.objective] = time + 180.0;
+            mine->second.since = -1000.0;           // somewhere on this side of the water
+        }
+    }
+    const bool waits = ford != FordSwims;
+    if (waits == !squad.whole.empty())
+        return;
+    if (!waits)
+    {
+        plan.route.swap(squad.whole);
+        squad.whole.clear();
+        say(LogSquad, "squad %d: %s", key, facts.afloat ? "is in the water: on" : "no boat has come, they swim");
+        return;
+    }
+    squad.whole = plan.route;
+    std::vector<Vec3> dry(1, plan.route.front());
+    float along = 0.0f;
+    for (std::size_t i = 1; i < squad.whole.size(); ++i)
+    {
+        along += flat(squad.whole[i - 1], squad.whole[i]);
+        if (along >= edge)
+            break;
+        dry.push_back(squad.whole[i]);
+    }
+    dry.push_back(routeAt(squad.whole, edge));
+    plan.route.swap(dry);
+    say(LogSquad, "squad %d: %.0f m of water at a stretch: to the shore at %.0f/%.0f, and a boat", key, plan.swim.longest, plan.route.back().x, plan.route.back().z);
 }
 
 // ---- the leader
@@ -961,8 +1100,9 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
     if (plan.hasObjective)
     {
         updateRoute(squad, key, lead, leadInfo ? leadInfo : own, time);
+        fords(squad, key, lead, time);
         plan.length = routeLength(plan.route) + (squad.hasDoor && !squad.through ? squad.doorRest : 0.0f);
-        if (!secures)
+        if (!secures && !(plan.swim.longest > tuning().Cross_swims && crewsServe() && tuning().Cross_active > 0.0f))      // over the water they come where they can
         {
             plans(squad, key, lead, leadInfo ? leadInfo : own, goal, time);
             leadsOn(squad, key, bot->getSide(), time);
@@ -998,7 +1138,12 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
     {
         const bool contact = !plan.threats.empty();
         const bool wasNear = plan.mode == SquadBounds;
-        if (plan.owned && closest < t.Squad_holdRadius * (plan.mode == SquadHold ? 2.0f : 1.0f))
+        if (!squad.whole.empty() && !contact && left < (plan.mode == SquadHold ? 30.0f : 14.0f))
+        {
+            mode = SquadHold;
+            why = "waits on the shore for a boat";
+        }
+        else if (plan.owned && closest < t.Squad_holdRadius * (plan.mode == SquadHold ? 2.0f : 1.0f))
         {
             mode = SquadHold;
             why = secures ? "secures the flag" : "our place";
@@ -1018,7 +1163,7 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
             mode = SquadBounds;
             why = "contact";
         }
-        else if (!plan.owned && left < t.Squad_cautionRange * coordination + (wasNear ? 15.0f : 0.0f))
+        else if (!plan.owned && squad.whole.empty() && left < t.Squad_cautionRange * coordination + (wasNear ? 15.0f : 0.0f))
         {
             mode = SquadBounds;
             why = "close to a place that is not ours";
@@ -1049,6 +1194,8 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
         // "Hold", from his leader to one of them: there, and not somewhere about.
         const Told* const told = toldOf(bot);
         const bool there = told && told->rank == RankStance && told->mission.kind == MissionHold;
+        if (!there)
+            postLookouts(squad, key, time);
         spread(squad, key, time, TaskHold, there ? std::min(t.Squad_holdRadius, told->mission.radius) : t.Squad_holdRadius);
     }
     else if (mode == SquadTravel)
@@ -1099,6 +1246,27 @@ const SquadPlan* knownPlan(BotMain* bot)
     return squad == squads.end() ? 0 : &squad->second.plan;
 }
 
+bool coversOthers(BotMain* bot)
+{
+    const std::map<int, Squad>::const_iterator at = squads.find(keyOf(bot));
+    if (at == squads.end() || at->second.plan.threats.empty())
+        return false;
+    const Squad& squad = at->second;
+    const std::map<unsigned int, Member>::const_iterator own = squad.members.find(bot->getBotId());
+    if (own == squad.members.end() || own->second.moves)
+        return false;
+    int rank = 0;
+    const double time = now();
+    for (std::map<unsigned int, Member>::const_iterator it = squad.members.begin(); it != squad.members.end(); ++it, ++rank)
+    {
+        if (it == own && supports(squad, rank, time))
+            return true;
+        if (it != own && it->second.moves && !it->second.arrived && squad.plan.mode == SquadBounds)
+            return true;
+    }
+    return false;
+}
+
 const SquadPlan* missionPlan(int key)
 {
     const std::map<int, Squad>::const_iterator squad = squads.find(key);
@@ -1109,6 +1277,29 @@ const Task& taskOf(BotMain* bot)
 {
     static const Task none;
     static Task board;
+    static unsigned int who = kNobody;
+    if (tuning().Observer_holds < 0.0f)
+        who = kNobody;
+    else if (static_cast<float>(bot->getPlayer()->getId()) == tuning().Observer_holds)
+    {
+        static Task still;
+        if (who != bot->getBotId())
+        {
+            who = bot->getBotId();
+            still = Task();
+            still.id = 1000000 + static_cast<int>(who);
+            still.kind = TaskCover;
+            still.place = still.look = selfOf(bot) ? standsAt(selfOf(bot)) : still.place;
+            if (tuning().Observer_looksX != 0.0f || tuning().Observer_looksZ != 0.0f)
+            {
+                still.look.x = tuning().Observer_looksX;
+                still.look.z = tuning().Observer_looksZ;
+            }
+            still.radius = 2.5f;
+            still.until = 1e9;
+        }
+        return still;
+    }
     if (seatTask(bot, board))
         return board;
     const int key = keyOf(bot);
@@ -1121,11 +1312,18 @@ const Task& taskOf(BotMain* bot)
     if (supplyTask(bot, plan.objective, plan.hasObjective, plan.mode == SquadCapture, board))
         return board;
     const std::map<unsigned int, Member>::const_iterator member = squad->second.members.find(bot->getBotId());
-    return member == squad->second.members.end() ? none : member->second.task;
+    if (member == squad->second.members.end())
+        return none;
+    static Task nest;                       // docs/bot-snipers.md
+    const Task& given = sniperTask(bot, plan, member->second.task, nest) ? nest : member->second.task;
+    // docs/bot-soldiers.md: with nothing better to do, what he carries for such times.
+    return ropeTask(bot, plan, given, board) || gearTask(bot, plan, given, board) ? board : given;
 }
 
 void report(BotMain* bot, int task, ReportState state, const char* why)
 {
+    if (nestReport(bot, task, state, why))
+        return;
     const int key = keyOf(bot);
     const std::map<int, Squad>::iterator squad = squads.find(key);
     if (squad == squads.end())

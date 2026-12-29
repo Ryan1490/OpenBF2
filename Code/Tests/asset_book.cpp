@@ -109,7 +109,7 @@ void dials()
         const AssetSheet drone = *plain.find("drone");
         const std::vector<int> none;
         check(near(valueOf(his, none, "shells", 24.0f), 24) && near(reloadOf(his, none, 60.0f), 60) && near(valueOf(drone, none, "duration", 35.0f), 35)
-              && near(valueOf(drone, none, "radius", 100.0f), 100) && near(reloadOf(drone, none, 60.0f), 60) && wordOf(drone, none, "mode", "") == "sweep", "as it stands it is the original");
+              && near(valueOf(drone, none, "radius", 100.0f), 100) && near(reloadOf(drone, none, 60.0f), 45) && wordOf(drone, none, "mode", "") == "sweep", "as it stands it is the original, but for a drone that is ready sooner");
         his.dials[0].own = 20.0f;               // the engine knows how many its guns have: AssetEngine
         const int forty = placeOf(his.dials[0], 40.0f), narrow = placeOf(his.dials[1], 25.0f);
         check(near(valueOf(his, { forty }, "shells", 20.0f), 40) && near(costAt(his.dials[0], forty), 1.85f) && near(costAt(his.dials[0], -1), 1.0f) && near(costAt(his.dials[0], 0), 0.4f)
@@ -126,11 +126,11 @@ void dials()
         const AssetSheet own = *plain.find("artillery"), looks = *plain.find("drone");
         check(own.dials.size() == 3 && own.dials[0].name == "shells" && own.dials[0].notches.size() == 2 && near(valueOf(own, none, "shells", 24.0f), 15)
               && near(valueOf(own, none, "radius", 50.0f), 60) && placesOf(own.dials[1]) == 7, "which stands there instead of ours, and the others stay");
-        check(looks.dials.size() == 4 && looks.dials[2].name == "duration" && near(looks.dials[2].own, 50) && near(valueOf(looks, none, "duration", 35.0f), 50), "one is taken away; another begins at what the mod has written");
+        check(looks.dials.size() == 5 && looks.dials[2].name == "duration" && near(looks.dials[2].own, 50) && near(valueOf(looks, none, "duration", 35.0f), 50), "one is taken away; another begins at what the mod has written");
         // Along a way: Route.h
         check(canRoute(drone) && !canRoute(his) && !canRoute(*plain.find("scan")) && wordOf(drone, none, "path", "") == "still", "a drone can fly along a way, and stays where it is until somebody says so");
         const std::vector<int> about = { 0, 2 };
-        check(drone.dials[1].name == "path" && wordOf(drone, about, "path", "") == "back" && near(reloadOf(drone, about, 60.0f), 78.0f) && near(reloadOf(drone, stillOf(drone, about), 60.0f), 60.0f)
+        check(drone.dials[1].name == "path" && wordOf(drone, about, "path", "") == "back" && near(reloadOf(drone, about, 60.0f), 58.5f) && near(reloadOf(drone, stillOf(drone, about), 60.0f), 45.0f)
               && stillOf(drone, about)[0] == 0 && stillOf(drone, none).size() == 2, "it costs something, and nothing without a way");
         check(stillOf(his, { 4 }) == std::vector<int>(1, 4), "what has no such dial stands as it did");
         plain.read("ObjectTemplate.active UAVControlObject\nObjectTemplate.asset.noChoice path\nObjectTemplate.asset.speed 35\n", "map.con");
@@ -430,21 +430,29 @@ void flying()
         std::printf("  %s\n", line.c_str());
     check(said.empty(), "nothing is wrong with what flies");
     const AssetSheet& jammer = of(book, "jammercontrolobject");
-    const std::vector<int> none, chosen = { 3, 0, 2, 11, 2 };
+    const std::vector<int> none, chosen = { 1, 11, 2 };
     check(jammer.kind == KindJam && jammer.needs == "uav" && jammer.group == "uav" && of(book, "drone").group == "uav" && of(book, "scan").group.empty(), "one trailer, one drone in the air");
-    check(wordOf(jammer, none, "effect", "") == "both" && wordOf(jammer, chosen, "effect", "") == "cover" && wordOf(jammer, chosen, "targets", "") == "ground", "its dials have words");
+    check(wordOf(jammer, none, "effect", "") == "blind" && wordOf(jammer, chosen, "effect", "") == "shield" && jammer.dials[0].notches.size() == 4, "its dials have words");
     check(near(valueOf(jammer, none, "radius", 0.0f), 100.0f) && near(valueOf(jammer, chosen, "radius", 0.0f), 150.0f) && near(valueOf(jammer, chosen, "duration", 0.0f), 20.0f), "and numbers");
-    check(near(reloadOf(jammer, none, 60.0f), 96.0f), "a minute, and more for map and missiles together");
-    check(near(reloadOf(jammer, none, 60.0f, 0.0f, jammer.follow), 144.0f), "longer if it goes along with a squad");
+    check(near(reloadOf(jammer, none, 60.0f), 60.0f) && near(reloadOf(jammer, { 3, -1, -1 }, 60.0f), 96.0f), "a minute, and more for maps and missiles together");
+    check(near(reloadOf(jammer, none, 60.0f, 0.0f, jammer.follow), 90.0f), "longer if it goes along with a squad");
     const AssetSheet& eye = of(book, "eye");
     check(eye.kind == KindRecon && eye.object[1] == "my_eye" && eye.targets == "foot-air" && eye.share == "commander" && eye.radar.size() == 2 && eye.radar[1].second == "Continuous", "a drone of the mod");
     check(wordOf(eye, none, "targets", "all") == "foot-air" && wordOf(eye, none, "measure", "radar") == "radar" && wordOf(of(book, "drone"), none, "measure", "radar") == "original", "what is written, else what the engine has");
 
     AssetSheet read;
-    check(readTold(tellOf(jammer), read) && read.kind == KindJam && read.dials.size() == 5 && near(read.follow, 1.5f) && read.speed < 0.0f && canRoute(read) && read.name == "command.asset.jammer", "a player is told of it");
+    check(readTold(tellOf(jammer), read) && read.kind == KindJam && read.dials.size() == 3 && near(read.follow, 1.5f) && read.speed < 0.0f && !canRoute(read) && read.name == "command.asset.jammer", "a player is told of it");
     check(readTold(tellOf(of(book, "drone")), read) && read.follow < 0.0f && readTold(tellOf(of(book, "scan")), read) && read.follow < 0.0f, "one that stays says so");
-    const std::vector<int> cheap = { 0, 0, 1, 0, 0 };
+    const std::vector<int> cheap = { 0, 0, 0 };
     check(near(reloadOf(jammer, cheap, 60.0f), 25.0f), "and there is always a time without it");
+
+    // The five words of an older file are three: what blinds, what shields, and the later of two for the same says what it costs.
+    AssetBook older = game();
+    older.read("ObjectTemplate.create RemoteControlledObject old\nObjectTemplate.rcType RCJammer\nObjectTemplate.asset.choice effect map x1\nObjectTemplate.asset.choice effect lock x1\nObjectTemplate.asset.choice effect both x1.6\n"
+               "ObjectTemplate.asset.choice effect cover x1.2\nObjectTemplate.asset.choice effect decoys x1.3\nObjectTemplate.asset.start effect cover\nObjectTemplate.asset.effect lock\n", "Command/a.con");
+    check(older.finish().empty() && of(older, "old").dials.size() == 1 && of(older, "old").dials[0].notches.size() == 4 && of(older, "old").dials[0].notches[0].name == "blind"
+              && of(older, "old").dials[0].notches[1].name == "shield" && near(of(older, "old").dials[0].notches[1].factor, 1.2f) && of(older, "old").dials[0].start == 1 && of(older, "old").effect == "shield",
+          "older words are read as what they mean now");
 
     AssetBook less = game();
     less.read(kit("JammerControlObject.con") + kit("JammerControlObject.tweak"), "the engine");
@@ -506,16 +514,19 @@ void menAndShips()
     ours.read(kit("ParadropControlObject.con") + kit("ParadropControlObject.tweak"), "the engine");
     check(ours.finish().empty(), "the dials of the engine are understood");
     const std::vector<int> stands;
-    check(of(ours, "artillery").dials.size() == 3 && of(ours, "drone").dials.size() == 5 && of(ours, "scan").dials.size() == 1 && of(ours, "crate").dials.size() == 1
+    check(of(ours, "artillery").dials.size() == 3 && of(ours, "drone").dials.size() == 6 && of(ours, "scan").dials.size() == 1 && of(ours, "crate").dials.size() == 1
               && of(ours, "vehicle").dials.size() == 1 && of(ours, "paradropcontrolobject").dials.size() == 4, "each of them has some");
     for (const char* const id : { "artillery", "drone", "scan", "crate", "vehicle" })
-        check(near(reloadOf(of(ours, id), stands, 100.0f, 0.0f, 1.0f), 100.0f), "where they stand at first, it is the original");
+        check(near(reloadOf(of(ours, id), stands, 100.0f, 0.0f, 1.0f), std::string(id) == "drone" ? 45.0f : 100.0f), "where they stand at first, it is the original");
     check(near(valueOf(of(ours, "crate"), stands, "count", 1.0f), 1.0f) && near(valueOf(of(ours, "crate"), { 2 }, "count", 1.0f), 3.0f) && near(reloadOf(of(ours, "crate"), { 2 }, 60.0f, 0.0f, 1.0f), 168.0f), "three crates take longer");
     check(near(valueOf(of(ours, "vehicle"), { 1 }, "count", 1.0f), 2.0f) && near(valueOf(of(ours, "scan"), { placeOf(of(ours, "scan").dials[0], 16.0f) }, "duration", 10.0f), 16.0f), "two vehicles; a long scan");
     const AssetSheet& down = of(ours, "paradropcontrolobject");
     const int ten = placeOf(down.dials[0], 10.0f), low = placeOf(down.dials[2], 120.0f);
     check(near(valueOf(down, stands, "places", 1.0f), 6.0f) && near(valueOf(down, { ten, -1, low }, "height", 1.0f), 120.0f) && near(valueOf(down, { ten, -1, low }, "places", 1.0f), 10.0f)
               && near(reloadOf(down, stands, 0.0f), 180.0f) && near(reloadOf(down, { ten }, 0.0f), 180.0f * (1.0f + 1.4f * 4.0f / 10.0f)), "the paradrop");
+    const Dial& pace = of(ours, "drone").dials[5];
+    check(pace.name == "pace" && near(valueOf(of(ours, "drone"), stands, "pace", 100.0f), 100.0f) && near(valueOf(of(ours, "drone"), { -1, -1, -1, -1, -1, placeOf(pace, 50.0f) }, "pace", 100.0f), 50.0f)
+              && near(reloadOf(of(ours, "drone"), { -1, -1, -1, -1, -1, 0 }, 100.0f, 0.0f, 1.0f), 45.0f), "how fast it searches, which costs nothing");
     const std::vector<int> cone = { 1, -1, -1, -1, 2 };
     check(wordOf(of(ours, "drone"), stands, "targets", "") == "all" && wordOf(of(ours, "drone"), cone, "targets", "") == "ground" && wordOf(of(ours, "drone"), cone, "mode", "") == "cone", "what the drone looks for, and how");
 
@@ -525,12 +536,12 @@ void menAndShips()
     ours.read("ObjectTemplate.active ParadropControlObject\nObjectTemplate.asset.places 20\nObjectTemplate.asset.height 0\nObjectTemplate.active JammerControlObject\nObjectTemplate.asset.radius 80\n", "mod.con");
     check(ours.finish().empty() && near(valueOf(of(ours, "paradropcontrolobject"), stands, "places", 1.0f), 20.0f) && of(ours, "paradropcontrolobject").dials[0].most >= 20.0f
               && near(valueOf(of(ours, "paradropcontrolobject"), stands, "height", 200.0f), 0.0f) && near(of(ours, "paradropcontrolobject").dials[2].least, 0.0f), "it reaches as far as the number of the mod");
-    check(near(valueOf(of(ours, "jammercontrolobject"), stands, "radius", 1.0f), 80.0f) && near(reloadOf(of(ours, "jammercontrolobject"), stands, 60.0f), 96.0f), "and costs nothing more there");
+    check(near(valueOf(of(ours, "jammercontrolobject"), stands, "radius", 1.0f), 80.0f) && near(reloadOf(of(ours, "jammercontrolobject"), stands, 60.0f), 60.0f), "and costs nothing more there");
 
     AssetBook two = game();                     // one for each army, as with the guns of the game
     two.read("ObjectTemplate.create RemoteControlledObject JammerControlObjectUS\nObjectTemplate.rcType RCJammer\nObjectTemplate.asset.effect map\n"
              "ObjectTemplate.create RemoteControlledObject JammerControlObjectMEC\nObjectTemplate.rcType RCJammer\nObjectTemplate.asset.effect lock\n", "Weapons/a.con");
-    check(two.finish().empty() && two.all().size() == 7 && of(two, "jammercontrolobjectus").effect == "map" && of(two, "jammercontrolobjectmec").effect == "lock"
+    check(two.finish().empty() && two.all().size() == 7 && of(two, "jammercontrolobjectus").effect == "blind" && of(two, "jammercontrolobjectmec").effect == "shield"
               && of(two, "jammercontrolobjectmec").needs == "JammerControlObjectMEC", "each hangs on what carries it");
     two.read("ObjectTemplate.create RemoteControlledObject JammerControlObjectUS\nObjectTemplate.rcType RCJammer\n", "Weapons/b.con");
     check(two.finish().empty() && two.all().size() == 7, "twice the same is once");
@@ -588,6 +599,56 @@ void menAndShips()
     check(std::sqrt(fast.vx * fast.vx + fast.vy * fast.vy + fast.vz * fast.vz) >= 200.0f, "and no slower than the engine of a missile makes it");
 }
 
+void looks()
+{
+    AssetBook book = game();
+    book.read("ObjectTemplate.create RemoteControlledObject myjammer\nObjectTemplate.rcType RCJammer\nObjectTemplate.asset.effect map\nObjectTemplate.asset.look snow Dead\nObjectTemplate.asset.lookColor #B28CFF 255/80/72\n"
+              "ObjectTemplate.activeSafe RemoteControlledObject UAVControlObject\nObjectTemplate.asset.look images/My_Drone.png\nObjectTemplate.asset.lookFrames 8 20\n", "a.tweak");
+    check(book.finish().empty(), "the lines of a look are known");
+    const AssetSheet* const jammer = book.find("myjammer") ? book.find("myjammer") : book.find("MyJammer");
+    check(jammer && lookOf(*jammer, false) == "snow,#b28cff,1,12" && lookOf(*jammer, true) == "dead,#ff5048,1,12", "one look for its side and one for the other");
+    check(lookOf(book.all()[AssetDrone], false) == "images/My_Drone.png,-,8,20" && lookOf(book.all()[AssetDrone], true).empty(), "a picture of the mod for the drone");
+    AssetBook bad = game();
+    bad.read("ObjectTemplate.activeSafe RemoteControlledObject UAVControlObject\nObjectTemplate.asset.look fog\nObjectTemplate.asset.look ../secret.png\nObjectTemplate.asset.look a|b.png\n"
+             "ObjectTemplate.asset.lookColor green\nObjectTemplate.asset.lookColor 1/2/300\nObjectTemplate.asset.lookFrames 0\nObjectTemplate.asset.lookFrames 4 900\n", "b.con");
+    check(bad.finish().size() == 7 && lookOf(bad.all()[AssetDrone], false).empty(), "what makes no sense changes nothing, and is said");
+}
+
+// docs/command-assets.md, "What a client takes": a server names pictures of the mod, and nothing else of the computer that plays, or of another one.
+void namedByAServer()
+{
+    AssetBook book = game();
+    AssetSheet sheet = book.all()[AssetDrone], back;
+    for (const char* const good : { "", "images/my_drone.png", "game:Ingame/Commander/uav.dds", "game:Menu/HUD/Texture/My Mod/uav (2).tga" })
+    {
+        sheet.icon = good;
+        check(readTold(tellOf(sheet), back) && back.icon == good, "a picture of the mod");
+    }
+    for (const char* const bad : { "C:/a.png", "game:C:/a.png", "game:D:\\a.png", "game:x:/a.png", "../../a.png", "game:Menu/../../../a.png", "a.png\" ) image( \"b.png" })
+    {
+        sheet.icon = bad;
+        check(readTold(tellOf(sheet), back) && back.icon.empty() && back.id == sheet.id, "no picture for what is not one of the mod, and the rest of it stays");
+    }
+
+    State state, heard;
+    ZoneState zone;
+    zone.id = 3;
+    zone.radius = 120;
+    zone.effect = "map";
+    for (const char* const good : { "", "snow,#b28cff,1,12", "dead,-,1,12", "-,#ff5048,1,12", "images/My_Drone.png,-,8,20", "fog,-,1,12" })
+    {
+        zone.look = good;
+        state.zones.assign(1, zone);
+        check(read(write(state), heard) && heard.zones.size() == 1 && heard.zones[0].look == good, "a look that is one, also a word of a server that knows more of them");
+    }
+    for (const char* const bad : { "game:x:/a.png,-,1,12", "C:/a.png,-,1,12", "../../a.png,-,1,12", "/a.png,-,1,12", "snow,red,1,12", "snow,#b28cff", "snow,#b28cff,1,12,5", "snow,#b28cff,x,12" })
+    {
+        zone.look = bad;
+        state.zones.assign(1, zone);
+        check(read(write(state), heard) && heard.zones.size() == 1 && heard.zones[0].look.empty() && heard.zones[0].radius == 120, "the circle is drawn as usual for what is none");
+    }
+}
+
 } // anonymous namespace
 
 int main(int count, char** words)
@@ -607,6 +668,8 @@ int main(int count, char** words)
     judged();
     falling();
     flying();
+    looks();
+    namedByAServer();
     std::printf(s_failed ? "asset book: %d check(s) failed\n" : "asset book: all checks passed\n", s_failed);
     return s_failed ? 1 : 0;
 }

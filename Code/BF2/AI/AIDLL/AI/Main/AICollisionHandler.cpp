@@ -138,6 +138,9 @@ void AICollisionHandler::handleProjectileFire(const Vec3& from, world::IObject* 
         physical->getStrengthType();                                                // +0x44
 }
 
+// [CHOSEN, not recovered] docs/suppression.md: sayOfRound.
+namespace { float s_weight = -1.0f, s_most = 1.0f; bool s_jolts = false; }
+
 // handleIndirectProjectileHit - libaidll.so 0x382600, 52 B: the bots near the round's flight line
 // are told about it. The team, object id and last argument are not read.
 // [CHOSEN, not recovered] the return value: the image returns whatever the void helper left in
@@ -239,7 +242,9 @@ int AICollisionHandler::victimUpdate(int victimPlayerId, int, const Vec3& positi
                                             true, bfTimer()->getGameTime(), 1.0f);  // +0xD4
     bot->event_projectile(fire, handle);                                            // +0x16C
     brain::observeShot(bot, true);
-    brain::shotNear(bot, 0.0f, shooter->getPosition(), true);   // [CHOSEN, not recovered] docs/bot-brain.md
+    brain::shotNear(bot, 0.0f, shooter->getPosition(), true, brain::weightOf(shooter), 1.0f, brain::noiseOf(shooter));     // [CHOSEN, not recovered] docs/bot-brain.md
+    if (s_jolts)
+        brain::jolt(bot);                                                           // [CHOSEN, not recovered] docs/stun.md
     return 1;
 }
 
@@ -290,6 +295,24 @@ void AICollisionHandler::handleExplosion(const Vec3& position, float radius)
 {
     brain::explosion(position, radius);
     brain::observeBlast(position, radius);
+}
+
+void AICollisionHandler::handleFlash(const Vec3& at, float radius, float shortest, float longest)
+{
+    brain::flash(at, radius, shortest, longest);
+}
+
+// [CHOSEN, not recovered] docs/stun.md, docs/suppression.md.
+void AICollisionHandler::handleStun(int playerId, float seconds)
+{
+    brain::stun(IBotManager::instance->getBotFromPlayerId(playerId), seconds);
+}
+
+void AICollisionHandler::sayOfRound(float weight, float most, bool jolts)
+{
+    s_weight = weight;
+    s_most = most;
+    s_jolts = jolts;
 }
 
 void AICollisionHandler::checkIfGrenade(Bot* bot, IAIObject* projectile, const Vec3& position)
@@ -366,6 +389,7 @@ void AICollisionHandler::updateBotsOnProjectile(IAIObject* projectile, const Vec
     const Vec3& origin = projectile->getPosition();                                 // +0xD4
     const int side = projectile->getSide();                                         // +0x12C
     IBotManager* const bots = IBotManager::instance;
+    float weight = -1.0f;                                       // [CHOSEN, not recovered] docs/bot-soldiers.md
     for (unsigned int i = 0; i < static_cast<unsigned int>(bots->getBotCount()); ++i)   // +0x08
     {
         Bot* const bot = bots->getBot(i);                                           // +0x14
@@ -383,7 +407,8 @@ void AICollisionHandler::updateBotsOnProjectile(IAIObject* projectile, const Vec
         if (!(miss < 10.0f))
             continue;
         brain::observeShot(bot, false);
-        brain::shotNear(bot, miss, origin, false);              // [CHOSEN, not recovered] docs/bot-brain.md
+        weight = s_weight >= 0.0f ? s_weight : weight < 0.0f ? brain::weightOf(projectile) : weight;
+        brain::shotNear(bot, miss, origin, false, weight, s_weight >= 0.0f ? s_most : 1.0f, brain::noiseOf(projectile));      // [CHOSEN, not recovered] docs/bot-brain.md
         Information* const info = informationManager->getInformation(
             projectile->forceGetInformation(bot->getSide(), true));                // +0xB4
         info->setTime(bfTimer()->getGameTime());

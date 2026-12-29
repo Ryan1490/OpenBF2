@@ -20,10 +20,18 @@ Two views, and a button for each: *My squad* and *All squads*. Whoever has no sq
   map, and stays with the player.
 - **One of them** is chosen: his health, class, vehicle and distance. A leader also sees what the members of his squad hold. Nobody sees
   that of other squads.
-- **While the player is dead** the game is seen through [the camera](cameras.md) of whoever is chosen, under the rules of `openbf2.kits.squadView`. While he lives the map
-  has the middle of the page, with the squad and its orders on it.
+- **While the player is dead** the game is seen through [the camera](cameras.md) of whoever is chosen, under the rules of `openbf2.kits.squadView`. Where a commander's cameras need a
+  dish that does not stand, *His eyes* is grey and the page says why.
+  From one mate to the next the picture of before is kept and fades out over the new one. In that one picture the view stays as it was, with its own tilt and width: the vehicle of
+  the next mate has no say in it yet.
+- **While he lives the map** has the middle of the page, as large as that of a commander: all of his side in blue, his squad in green with its numbers, the enemies that have been seen in red
+  ([which ones](commander.md#the-enemies-on-it)), what falls out of the sky, and where the squad has been sent: a chip with the order, green from its leader and orange from the commander, and a line to it.
+  In the list of all squads each has the colour of its men on the map.
 - **What a leader does**: names the next leader, removes somebody (a second press confirms it), invites, locks and opens the squad with the padlock beside its name,
-  and accepts or declines the order of the commander.
+  and accepts or declines the order of the commander. While he lives he has a column at the right for all that is between him and his commander: *What he asks for*, below. Whoever he picks in the list
+  takes the place of that column, and the cross gives it back; the map does not move for that.
+- **A squad of his own** takes one press, and has the next name of the game. *Name it* beside that opens a line for ten letters, as the original screen had (`CreateSquadNameBox`); Enter or *Create* makes it, Escape
+  puts the line away. Only plain letters are sent: every client of his side writes them with the letters of its own HUD (`spawning::squadNamed`).
 - **All squads**, one below the other as in the original game: number, name, padlock, how many are in it, the button to join, to ask or to leave, and below each the men that are in it once it
   is unfolded. Its men stand out on the map then. Whoever has no squad is at the end. A leader with room left has a button to invite beside each name.
 - **A bot who is invited comes at once**, also out of the squad of another bot, as `SquadManager::inviteToSquad` does it in retail. On a server of ours one who lies there or waits to come back
@@ -35,6 +43,44 @@ Two views, and a button for each: *My squad* and *All squads*. Whoever has no sq
 - **Without a squad** he can also make a new one. Who has died and is not back yet can neither make nor join one, as in retail (`SquadManager::addToSquad`), and the page says so. In a full squad
   with bots one of them makes room ([the commander of the bots](bot-commander.md)).
 - **Into a squad that a bot leads** he comes as a member. The game asks him whether he wants to lead it (HUD 36), as retail does, and *Take the lead* stays on the page.
+
+## Orders
+
+A leader who lives has a row of orders below the map, for his whole squad or for the bots that he picks in the row above it, those of [the wheel](bot-commander.md) (`wheel.orders` in `contents.con`). Attack, cover, go and
+destroy wait for a press on the map, which takes the flag it is on; the others are about him or about where each of them stands, and go off at once. A press of **the right button** on the map puts away what he has in his hand; with an empty hand it opens a menu with all of that for the place that he is on
+([the same menu](commander.md#the-right-button) as that of a commander). The players of his squad get the order of the game itself, its bots what it does not know as well (`ordering::gives`, judged by the server like those
+of the wheel).
+
+## What he asks for
+
+`Menu/Modern/ModernMenuAsking.cpp`: the column of a leader. Nothing is used from here, whoever commands: they are requests.
+
+- **The order of his commander**: what, where, how far, since when; accept, decline, show it on the map.
+- **What he can ask for**, one line each, in the order of `squad.asks` of `contents.con` (`jam`, `land` and `ship` are what a mod has added of that kind). A press or the key of the line, then a press on the
+  map; a scan needs no place. The letters are those of the page of the commander (`command.key.*`), and the jammer has one of its own here (`command.key.jam`). A letter that also opens the line to write in is for
+  the request on this page, and the chat has its others.
+- **The chat** is stacked from below, on this page and on the one to come in: the line he writes in is always there, and of the last `chat.shown` lines the oldest go out at the top, each as a
+  whole, where there is no room for all.
+- **What has been said**: what he has asked for, what the commander has answered, and what his squad and his commander say by radio. *Show all* gives it the whole column.
+
+| The line says | When |
+|---|---|
+| ready, or which vehicles can fall | the commander has it now |
+| in 0:41, running, busy | as on the page of the commander |
+| destroyed, its flag is lost, nothing left | he cannot have it: the line cannot be pressed |
+| asked for 0:06 ago | he waits for an answer: 60 seconds, then it is forgotten |
+| granted, in 0:41 | it is his as soon as it is ready |
+| accepted, comes to Reactor Towers | it is on its way |
+| refused: the guns reload | and why, as far as anybody has said it |
+
+The server tells every leader how the assets of his side stand; no more than his commander knows, and nothing of the enemy. On a server of the original game he sees what his own copy knows: which installations stand.
+
+**Who answers.** A bot at the post: `answer` in `CommanderBrain.cpp`, at once, or when it is ready if that is soon. A player at the post: with the buttons of his page, or yes and no of [the radio](orders.md#the-radio).
+For shells, a drone, a crate and a vehicle that is the request of the original game, so it works with everybody, and what comes back is his voice (`artillery_accept`, `uav_deny` ...). A scan and what a mod adds the game
+has no request for: our server keeps those for him for a minute (`want` lines of `CommandLink.h`, `s_wants` in `CommandServer.cpp`), and his page has them among the others. With a commander who plays the original game
+those lines are not there. After 15 seconds the AI answers in his place, where it helps him at all, and never what he has already turned down.
+
+`Game/Orders/AskBook.h` keeps what has become of each request, without the engine: `Code/Tests/ask_book.cpp`.
 
 ## During the match
 
@@ -55,6 +101,16 @@ everything. A key that the player chooses (`field.key`, none at first) hides it 
 It is there while the HUD shows the match itself, a rose of orders or the choice of a weapon, and not over its maps and lists, for the commander, or
 without the HUD (`renderer.drawHud 0`). It lies in a document of its own that stays loaded. The match is asked five times a second, and nothing is laid out
 again until something in it changes.
+
+## Marks
+
+With `openbf2.squads.marks <seconds>` in the `openbf2.con` of a mod each member can point at something with a key (*Options, Interface, Quick mark*; it has none at first). His squad sees where, bots as well, for so many
+seconds; the same key twice within half a second means danger. Each member has two marks at a time, and may set one every 0.6 seconds.
+
+What it looks like is the business of the HUD of the mod: `Mark1` to `Mark8` ([the HUD](hud-extended.md#marks-contacts-the-missile)). Without such lines nothing is drawn.
+
+The mark is the place that he looks at, as his client has traced it to the first thing in the way. The server passes it on as it is, to his squad alone, and says nothing about what stands there: a mark on an enemy
+stays on the ground when that one walks away. Bots of the squad look there.
 
 ## Who leads
 

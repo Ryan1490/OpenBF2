@@ -47,6 +47,7 @@ void SoundTriggerManager::addTrigger(ISoundTemplate* t)
         if (!s) return;
         m_triggers.push_back(s);
         ++s->getTemplateImpl()->m_zoneReferences;
+        s->getTemplateImpl()->foretell();
         invalidateZones();
     }
 }
@@ -110,7 +111,14 @@ void SoundTriggerManager::sort()
 {
     invalidateZones();
     std::sort(m_triggers.begin(), m_triggers.end(), GreaterMinDistance());
-    if (soundmix::enabled(soundmix::StableZones) && !g_soundEngineInstance->getInteractiveMode())
+    m_sorted = true;
+    prepareZones();
+}
+
+void SoundTriggerManager::prepareZones()
+{
+    if (m_sorted && !m_zones.ready() && soundmix::enabled(soundmix::StableZones)
+        && !g_soundEngineInstance->getInteractiveMode())
         m_zones.build(numTriggers(), [this](int i) { return zone(i); });
 }
 
@@ -155,7 +163,7 @@ void SoundTriggerManager::update(const Vec3* listenerPosition)
 {
     Sound* found = m_current;
     const bool interactive = g_soundEngineInstance->getInteractiveMode();
-    if (interactive && m_zones.ready()) invalidateZones();
+    if (interactive && m_sorted) invalidateZones();
     const bool stable = !interactive && soundmix::enabled(soundmix::StableZones);
     if (!stable || !listenerPosition || m_current) m_selected = -2;
     if (listenerPosition && !m_current && stable)

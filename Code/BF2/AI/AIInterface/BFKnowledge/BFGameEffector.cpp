@@ -2,6 +2,7 @@
 
 #include "BFGameEffector.h"
 #include "../../../Game/Objects/Projectiles/SmokeClouds.h"   // [CHOSEN] Smoke hides from bots
+#include "../../../Game/Objects/Game/HangingRopes.h"         // [CHOSEN] docs/bot-soldiers.md
 
 #include "../../AIDLL/AI/Main/CommonSingletonServer.h"
 #include "../../AIDLL/AI/Main/AISettingsInterfaces.h"   // IAISettings::getBotName
@@ -15,6 +16,10 @@
 #include "../../../Core/SettingsRepostitory.h"          // the `settings` global
 #include "../../../Physics/MaterialManager.h"
 #include "AIPlayer.h"
+#include "AITemplate.h"                                   // [CHOSEN] hasRole
+#include "../../../Game/GameLogic/SpawnSystem/SpawnGroup.h"    // [CHOSEN] squadOfSpawnGroup
+#include "../../../Game/GameLogic/SpawnSystem/SpawnManager.h"
+#include "../../../Game/Objects/Game/Soldier.h"            // [CHOSEN] bodyPoint
 #include "AIPlayerFactory.h"                              // [CHOSEN] AIX autoControllers
 #include "../../../Game/MatchRulesEngine.h"                 // [CHOSEN, not recovered] docs/match-rules.md
 #include "../../../Game/GameServer/AutoControllerSeats.h" // [CHOSEN] AIX autoControllers
@@ -26,12 +31,18 @@
 #include "IAIObject.h"
 #include "../../../Game/Objects/GameLogicComp/IArmorGLComp.h"   // [CHOSEN] AIX flipOutAtHealth
 #include "BFTimer.h"
+#include <cmath>
 #include "../../../IO/Console/Console.h"                   // [CHOSEN] ai\Brain files
 #include "../../../IO/File/FileManager.h"
+#include "../../../Game/Vision/VisionEngine.h"              // [CHOSEN, not recovered] docs/visions.md
+#include "../../../Game/Weather/WeatherEngine.h"            // [CHOSEN, not recovered] docs/weather.md
+#include "../../../Game/Objects/GameLogicComp/AbilityRadar.h"   // [CHOSEN, not recovered] docs/ability-radar.md
+#include <map>
 #include "../../../Game/Objects/Weapons/DeviationComponents/DeviationComp.h"
 
 namespace dice {
 namespace hfe {
+extern IBase* spawnManager;                                 // Core/Globals.cpp
 
 extern ClassManager* classManager;
 namespace world { extern IBase* materialManager; }
@@ -379,6 +390,82 @@ bool BFGameEffector::smokeHides(const Vec3& from, const Vec3& to)
 {
     return world::smoke::hides(from, to);
 }
+
+bool BFGameEffector::seesThroughSmoke(IAIPlayer* player, const Vec3& from, const Vec3& to)
+{
+    const float x = to.x - from.x, y = to.y - from.y, z = to.z - from.z;
+    return player && player->getPlayer() && vision::throughSmoke(*player->getPlayer(), std::sqrt(x * x + y * y + z * z))
+        && !world::smoke::blocks(from, to, world::smoke::Settings::Thermal);        // docs/smoke-volume.md
+}
+
+bool BFGameEffector::gasAt(const Vec3& at, world::IPlayer* player, Vec3& middle, float& radius)
+{
+    return world::smoke::gasAt(at, middle, radius) && !(player && static_cast<Player*>(player)->isSafeFromGas());
+}
+
+float BFGameEffector::noiseCover(const Vec3& at) { return weather::noiseAt(at); }
+
+namespace {
+
+struct Told { std::vector<IAIGameEffector::Echo> echoes; double until; };
+std::map<const world::IPlayer*, Told> s_told;                       // what the last step of the radars told each bot
+
+void readEchoes(world::IPlayer* recipient, const world::radar::Reading* readings, unsigned count)
+{
+    if (!count)
+    {
+        s_told.erase(recipient);
+        return;
+    }
+    Told& told = s_told[recipient];
+    told.echoes.clear();
+    told.until = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime() + 1.0;
+    for (unsigned i = 0; i < count; ++i)
+    {
+        const IAIGameEffector::Echo echo = { readings[i].key, { readings[i].position.x, readings[i].position.y, readings[i].position.z } };
+        told.echoes.push_back(echo);
+    }
+}
+
+} // namespace
+
+void BFGameEffector::echoesFor(IAIPlayer* player, std::vector<Echo>& out)
+{
+    out.clear();
+    world::radar::setBotReader(readEchoes);                         // the end of a level takes it out
+    const std::map<const world::IPlayer*, Told>::const_iterator it = s_told.find(player ? player->getPlayer() : 0);
+    if (it != s_told.end() && static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime() < it->second.until)
+        out = it->second.echoes;
+}
+
+void BFGameEffector::hangingRopes(std::vector<world::HangingRope>& out) { world::hangingRopes(out); }
+int BFGameEffector::squadOfSpawnGroup(int group)
+{
+    ISpawnGroup* const one = group > 0 ? static_cast<SpawnManager*>(spawnManager)->getSpawnGroup(group) : 0;
+    return one ? one->getSquad() : 0;
+}
+
+// The curve of BFGame::getRecomendedViewDistance, which stops at 0.8.
+float BFGameEffector::furthestSight()
+{
+    const Vec4& fog = gameLogic->getFogStartEndAndBase();
+    float t = 0.0f;
+    while (t < 1.0f && (fog.w > fog.z * t ? fog.z * t : t * t * t + fog.w) < 0.95f)
+        t += 0.01f;
+    return fog.y > 1.0f ? std::min(1.0f, t) * fog.y : 1.0e6f;
+}
+
+bool BFGameEffector::bodyPoint(IAIObject* soldier, bool head, Vec3& at)
+{
+    world::IObject* const object = soldier && soldier->isOfType(ITSoldier) ? soldier->getObject() : 0;
+    if (!object || !const_cast<world::IObjectTemplate*>(object->getTemplate())->queryImplementation(world::CID_SoldierTemplate))
+        return false;
+    at = static_cast<world::Soldier*>(object)->getSkeletonRayTestPoint(head ? world::Soldier::SkeletonRayTestPointHead : world::Soldier::SkeletonRayTestPointTorso);
+    return true;
+}
+
+bool BFGameEffector::hasRole(InformationType role) { return role >= ITFirstRole && ((AITemplate::s_roles >> (role - ITFirstRole)) & 1) != 0; }
+bool BFGameEffector::ropeThrowOf(const std::string& weapon, world::RopeThrow& how) { return world::ropeThrowOf(weapon, how); }
 
 } // namespace ai
 } // namespace hfe

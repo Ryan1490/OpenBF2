@@ -17,9 +17,15 @@
 	</div>
 
 	<!-- he is dead and flies about -->
-	<div id="roam" data-if="fieldRoams">
-		<div class="downKey">{{ 'roam.key' | t }}</div><div class="roamDoes">{{ 'roam.back' | t }}</div>
-		<div class="downKey" data-if="downKey != ''">{{downKey}}</div><div class="roamDoes" data-if="downKey != ''">{{ 'roam.follow' | t }}</div>
+	<div id="roam" data-if="fieldRoams &amp;&amp; roamBare &lt; 2">
+		<div class="roamKeys" data-if="roamBare == 0">
+			<div class="downKey">{{ 'roam.key' | t }}</div><div class="roamDoes">{{ 'roam.back' | t }}</div>
+			<div class="downKey" data-if="downKey != ''">{{downKey}}</div><div class="roamDoes" data-if="downKey != ''">{{ 'roam.follow' | t }}</div>
+			<div class="downKey">{{ 'roam.wheel' | t }}</div><div class="roamDoes">{{ 'roam.pace' | t }} {{roamPace}}</div>
+			<div class="downKey">{{ 'roam.right' | t }}</div><div class="roamDoes">{{ 'roam.zoom' | t }}</div>
+			<div class="downKey" data-class-on="roamGlides">{{roamGlide}}</div><div class="roamDoes">{{ 'roam.glide' | t }}</div>
+		</div>
+		<div class="downKey">{{roamHide}}</div><div class="roamDoes"><span data-if="roamBare == 0">{{ 'roam.hide' | t }}</span><span data-if="roamBare == 1">{{ 'roam.show' | t }}</span></div>
 	</div>
 
 	<!-- the enemy jams his map, or the missile that he aims. docs/command-assets.md -->

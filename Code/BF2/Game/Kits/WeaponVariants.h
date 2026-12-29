@@ -8,6 +8,7 @@
 
 namespace dice {
 namespace hfe {
+class SoundObjectTemplate;
 namespace world { class IObject; class IObjectTemplate; }
 namespace kits {
 
@@ -27,6 +28,10 @@ void preCacheVariants(const std::vector<std::string>& weapons);
 const world::IObjectTemplate* baseOf(const world::IObjectTemplate* weapon);
 
 const std::vector<std::string>& accessoriesOn(const world::IObjectTemplate* weapon);     // that was made here
+
+// The game looks for the sounds of a weapon by its name, S_<weapon>_Fire1P. One that was made here has those of the weapon it was made from, or of the
+// accessory that changes them. Null: none, or it was not made here.
+SoundObjectTemplate* soundOf(const world::IObjectTemplate* weapon, const std::string& which);
 
 // Of any weapon, also of a variant that the mod has: which one it is, with what on it, and the weapon of the mod whose mesh one sees.
 struct What

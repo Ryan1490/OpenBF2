@@ -130,6 +130,17 @@ private:
 } // anonymous namespace
 
 
+// [CHOSEN, not recovered] docs/hud-extended.md, setNametagShowIf: a HUD that has flags and names of its own keeps those of the game away.
+static bool isHiddenForHud(const NametagItem* item)
+{
+    if (!g_nametagsHidden)
+        return false;
+    const bool flag = item->m_type == TTObject && item->m_icon >= kIconControlPoint && item->m_icon <= kIconControlPointBase + 2;
+    const unsigned int sign = item->m_type == TTPlayer ? kSignPlayers : item->m_type == TTOrder ? kSignOrders : flag ? kSignFlags : kSignThings;
+    return (g_nametagsHidden & sign) != 0;
+}
+
+
 // PE 0x10130360: advances tag selection, positions, fade and text while buffering is enabled.
 // Requires the Game singleton; crosshair refresh and item updates share the same due timestamp.
 // The retail phase product is a float store whose st0 stays double; [CHOSEN, not recovered] the
@@ -236,7 +247,7 @@ void NametagManager::update()
         // the slot's transformation
         const double fade = item->m_fade.m_value;                            // [ebp-10h]
         const bool arrowModeBefore = item->m_arrowMode;                      // [ebp-1]
-        if (fade > 0.01 && (item->m_flags & NIF_Visible))                    // dbl_1021D000
+        if (fade > 0.01 && (item->m_flags & NIF_Visible) && !isHiddenForHud(item))   // dbl_1021D000; [CHOSEN, not recovered] the last arm
         {
             const Vec4 screen = projectToScreen(item->m_worldPosition, item);   // by value
             float* const transformation = m_transformations[item->m_type] + item->m_slot * 4;
@@ -357,6 +368,18 @@ void NametagManager::projectOntoView(Vec4& position, dx9rend::IRenderView* view)
 // vehicle (not its root), 0x100, ignore soldiers }. True when the ray hits nothing (`sete al`).
 // The camera is used with no null test (0x1012CBA5), unlike findCrosshairTarget / isInViewCone.
 // The eye point is copied out of the camera matrix before the target is asked for its position.
+
+// [CHOSEN, not recovered] docs/smoke-volume.md. Smoke that stops names (ObjectTemplate.smoke.blockNames, of his own side blockNametags) lies between.
+static bool smokeHides(world::IPlayer& local, world::IPlayer& player, world::IObject& vehicle)
+{
+    if (!local.getCamera())
+        return false;
+    const Mat4&    eye = local.getCamera()->getTransformation(0.0f);
+    const Vec3     from = { eye.m[12], eye.m[13], eye.m[14] }, to = vehicle.getAbsolutePosition();
+    SmokeBlocksAsk ask = { &from.x, &to.x, local.getTeam() == player.getTeam(), false };
+    eventManager->postEvent(static_cast<EventCategory>(11), kSmokeBlocksEvent, &ask, 0.0f);
+    return ask.blocks;
+}
 
 // PE 0x1012CB40.
 bool NametagManager::isLineOfSightClear(world::IObject* target)
@@ -521,7 +544,9 @@ Vec4 NametagManager::projectToScreen(Vec3 position, NametagItem* item)
     bool arrow = (item->m_flags & NIF_SquadMember) && !(viewZ > 1.0f);
     if (!arrow)
     {
-        const Mat4* const projection = view->getProjectionMatrixPtr();      // +0x6C
+        // +0x6C. [CHOSEN, not recovered] projectionOfDirect3D9: the tag is divided by the depth below.
+        const Mat4 straight = dx9rend::projectionOfDirect3D9(*view->getProjectionMatrixPtr());
+        const Mat4* const projection = &straight;
         result.z = 1.0f;                                                     // [ebp-14h]
         const float clipZ = viewY * projection->m[6] + viewZ * projection->m[10]
                           + viewX * projection->m[2] + projection->m[14];
@@ -925,15 +950,16 @@ bool NametagManager::isEnemyInSight(NametagItem* item)
     // [CHOSEN, not recovered] docs/weather.md: no name shows in a fog that hides who has it.
     if (weatherfx::active() && vehicle && !weatherfx::findable(vehicle->getAbsolutePosition()))
         return false;
+    world::IPlayer* const viewer = localHumanPlayer();
     if (m_targetRoot == rootParent(vehicle))
-        return true;
+        return !viewer || !vehicle || !smokeHides(*viewer, *player, *vehicle);       // [CHOSEN, not recovered] docs/smoke-volume.md
 
     if (m_time - item->m_lastSightCheckTime > 0.5)                          // dbl_1020D7D0
     {
         item->m_lastSightCheckTime = m_time;
         if (isInViewCone(player->getVehicle(), s_enemyDotLimit))
         {
-            item->m_inSight = isLineOfSightClear(vehicle);
+            item->m_inSight = isLineOfSightClear(vehicle) && !(viewer && smokeHides(*viewer, *player, *vehicle));
             return item->m_inSight;
         }
         item->m_inSight = false;

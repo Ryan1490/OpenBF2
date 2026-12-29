@@ -32,11 +32,38 @@ contribution workflow and validation requirements.
 | Work shared out over the processor's cores, soldier poses, `BF2_JOBS` | [Jobs](jobs.md) |
 | Searches for the objects in view that leave out the ones with nothing to draw, `BF2_GRID_MARKS` | [Grid search](grid-search.md) |
 | The simulation step of a local game spread over several frames, `game.splitStep` | [Split step](split-step.md) |
+| A film of what the game draws, for tests of what moves, `OPENBF2_FILM` | [Film tap](film-tap.md) |
 | Editor console commands and script undo | [Editor console guide](editor-console.md) |
 | Per-frame processor and graphics card times, draws and captures during a demo | [Render measurements](render-measure.md) |
 | The editor's fast lightmap trace: method, use, differences from retail | [Editor lightmaps](editor-lightmaps.md) |
 | macOS port status, port rules and the client/Metal frontier | [macOS port](macos-port.md) |
 | CD keys without the registry: `Registry.con` and the Windows `Registry.dat` contract | [Client registry file](registry-file.md) |
+
+## What a mod can add
+
+None of this is there without a line of the mod: [What OpenBF2 adds, and how a mod turns it on](mod-functions.md) lists every line and says what happens without it. The files to begin with
+are in `ModKit`, with a manual in English and one in French.
+
+| Topic | Guide |
+| --- | --- |
+| More for the HUD of a mod: calculations, movement, rings, sharp letters, models, cockpit displays | [More for the HUD](hud-extended.md) |
+| Cameras and screens in a level or on a vehicle | [Screens and cameras](screens.md) |
+| Night, warmth and both, each on a key of its own | [Visions](visions.md) |
+| Damage numbers, hit sounds, the card and the view of the killer | [Combat](combat.md) |
+| The view shakes by weapons, rounds and vehicles, each set for itself | [Shaking of the view](camera-shake.md) |
+| A bomb stuns, a hit throws the view and the weapon, who lies there hears his heart | [Stunned and hit](stun.md) |
+| Rounds that pass close press players and bots | [Suppression](suppression.md) |
+| Our pages, and how a mod changes or replaces them | [Pages](pages.md) |
+| The page of the commander, and assets of a mod's own | [Commander](commander.md), [Assets](command-assets.md) |
+| The camera on a mate, and the satellite | [Cameras](cameras.md) |
+| Squads, orders by wheel, radio or line, plans of battle | [Squads](squads.md), [Orders](orders.md), [Battle plan](battle-plan.md) |
+| Kits that players put together, accessories, the arsenal | [Kits](kits.md), [Accessories](accessories.md), [Arsenal](arsenal.md) |
+| Ranks, weapons that open, badges and medals; what a man has done in this round | [Career](career.md), [Records](records.md) |
+| Rules of a match on one's own computer | [Match rules](match-rules.md) |
+| Bots: how they think, move, take cover, speak, come back, and obey | [Bot brain](bot-brain.md), [Snipers](bot-snipers.md), [Navigation mesh](navmesh.md), [Soldiers](bot-soldiers.md), [Voices](bot-auto-voices.md), [Waves](bot-waves.md), [Commander](bot-commander.md) |
+| Capture zones that a map draws | [Capture zones](capture-zones.md) |
+| A radar on any vehicle | [Ability radar](ability-radar.md) |
+| Sound: cover, reflections, ambient zones, the mix of a template, music, radio | [Acoustics](sound-acoustics.md), [Controls](sound-controls.md), [Music](music.md), [Closed vehicles](closed-vehicle-radio.md), [Radio gestures](radio-emotes.md) |
 
 ## macOS port
 

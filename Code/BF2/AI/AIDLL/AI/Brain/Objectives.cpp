@@ -4,6 +4,7 @@
 
 #include "BrainWorld.h"
 #include "CommanderBrain.h"
+#include "HuntRules.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIKnowledge/IPIMobile.h"
@@ -23,6 +24,9 @@ namespace {
 
 std::vector<Objective> all;
 std::vector<AIStrategicArea*> areas;        // where each comes from
+bool begun = false;                         // who had them at first is known
+std::vector<float> counters;                // how far each flag was at the last look
+double counted = -1000.0;
 
 IAIGame* game() { return static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame); }
 
@@ -43,6 +47,7 @@ void readConquest()
     {
         all.clear();
         areas.clear();
+        begun = false;
         for (std::size_t i = 0; i < objects.size(); ++i)
             if (AIStrategicArea* const area = dynamic_cast<AIStrategicArea*>(objects[i]))
             {
@@ -66,6 +71,33 @@ void readConquest()
         for (int side = 1; side <= 2; ++side)
             one.ours[side - 1] = area->m_status[side - 1] == StatusMap::Owned;
     }
+    const double time = now();
+    if (time < counted || time - counted > 0.5)
+    {
+        const bool known = counters.size() == all.size() && time - counted < 2.0 && time >= counted;
+        counters.resize(all.size(), 0.0f);
+        for (std::size_t i = 0; i < all.size(); ++i)
+        {
+            if (all[i].action != ObjectiveTake)
+                continue;
+            const float counter = game()->getControlPointTakeOverCounter(areas[i]->m_controlPointId), change = counter - counters[i];
+            const int owner = game()->getOwnerOfControlPoint(areas[i]->m_controlPointId);
+            for (int side = 1; side <= 2; ++side)
+                if (!known || goesWell(owner, side, counter, change))
+                    all[i].well[side - 1] = time;
+            counters[i] = counter;
+        }
+        counted = time;
+    }
+    if (begun)
+        return;
+    std::vector<int> owners;
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        owners.push_back(all[i].action == ObjectiveTake ? game()->getOwnerOfControlPoint(areas[i]->m_controlPointId) : 0);
+        begun = begun || owners.back() == 1 || owners.back() == 2;
+    }
+    findHomes(all, owners);
 }
 
 } // namespace
@@ -76,10 +108,21 @@ const std::vector<Objective>& objectives()
     return all;
 }
 
+float stalledFor(const Vec3& pole, int side)
+{
+    const std::vector<Objective>& known = objectives();
+    for (std::size_t i = 0; i < known.size(); ++i)
+        if (known[i].action == ObjectiveTake && isOpen(known[i]) && flat(known[i].place, pole) < 1.0f && (side == 1 || side == 2))
+            return static_cast<float>(now() - known[i].well[side - 1]);
+    return 0.0f;
+}
+
 void forgetObjectives()
 {
     all.clear();
     areas.clear();
+    counters.clear();
+    counted = -1000.0;
 }
 
 const Objective* objective(int id)

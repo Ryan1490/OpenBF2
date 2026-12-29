@@ -249,6 +249,14 @@ void consoleAITemplateSetSecondary(bool value)       { getActiveAITemplate()->m_
 void consoleAITemplateAddType(InformationType type)
 {
     AITemplate* const aiTemplate = getActiveAITemplate();
+    if (type >= ITFirstRole)                // [CHOSEN, not recovered] docs/bot-snipers.md
+    {
+        aiTemplate->m_roles |= 1 << (type - ITFirstRole);
+        AITemplate::s_roles |= 1 << (type - ITFirstRole);
+        return;
+    }
+    if (type < 0)
+        autoControllerAiLog("ai: %s: aiTemplate.addType %s is unknown, ignored (capitals count)", aiTemplate->m_name.c_str(), unknownInformationType().c_str());
     if (type >= 0)
         aiTemplate->m_types |= 1 << type;
 }
@@ -770,6 +778,19 @@ BF2_AI_WEAPON_USE(sniper, bool, overwatch)
 BF2_AI_WEAPON_USE(sniper, bool, priority)
 BF2_AI_WEAPON_USE(sniper, int, shotsBeforeMove)
 BF2_AI_WEAPON_USE(sniper, float, moveDistance)
+// docs/bot-soldiers.md
+BF2_AI_WEAPON_USE(mine, int, most)
+BF2_AI_WEAPON_USE(mine, float, delay)
+BF2_AI_WEAPON_USE(mine, float, apart)
+BF2_AI_WEAPON_USE(c4, bool, traps)
+BF2_AI_WEAPON_USE(c4, int, most)
+BF2_AI_WEAPON_USE(c4, float, reach)
+BF2_AI_WEAPON_USE(binoculars, float, every)
+BF2_AI_WEAPON_USE(binoculars, float, lasts)
+BF2_AI_WEAPON_USE(binoculars, float, range)
+BF2_AI_WEAPON_USE(grapple, float, highest)
+BF2_AI_WEAPON_USE(suppress, float, shortest)
+BF2_AI_WEAPON_USE(suppress, float, longest)
 #undef BF2_AI_WEAPON_USE
 
 BF2_CONSOLE_OBJECT("kitTemplate", 2, 0)

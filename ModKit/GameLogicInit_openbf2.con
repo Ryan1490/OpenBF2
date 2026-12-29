@@ -1,5 +1,0 @@
-rem The mod runs this file at the end of its GameLogicInit.con: run GameLogicInit_openbf2.con
-
-rem Healing. Soldiers and vehicles get well by themselves where their templates say so (ObjectTemplate.armor.regenEnabled 1). With this line whoever makes
-rem a match can turn that off, or have it for every soldier; without it nobody can. 0: off until somebody turns it on.
-gameLogic.regenEnabled 1

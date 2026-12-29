@@ -8,6 +8,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "UndergrowthSystem.h"
+#include "GrassScatter.h"
 #include "Weather/WeatherFx.h"                // [CHOSEN, not recovered] docs/weather.md
 #include "../Math/PortableX87.h"
 
@@ -515,6 +516,34 @@ void UndergrowthSystem::setViewDistanceScale(float scale)                       
     m_viewDistanceScale = clampRange(scale, 0.0f, 1.0f);
 }
 float UndergrowthSystem::getViewDistanceScale() const { return m_viewDistanceScale; }
+
+// [CHOSEN, not recovered] docs/mod-functions.md, openbf2.image.grass
+namespace grass {
+static bool s_scatters = false;
+bool scatters() { return s_scatters; }
+void setScatters(bool on)
+{
+    if (on == s_scatters)
+        return;
+    s_scatters = on;
+    if (g_UndergrowthSystem)
+        static_cast<UndergrowthSystem*>(g_UndergrowthSystem)->growAgain();
+}
+} // namespace grass
+
+// As setSimpleShaderEnable below does it.
+void UndergrowthSystem::growAgain()
+{
+    if (!isLoaded() || !m_patches)
+        return;
+    for (unsigned int i = 0; i < m_patchCount; ++i)
+        if (m_patches[i].cell)
+        {
+            m_patches[i].cell->patch = 0;
+            m_patches[i].cell = 0;
+        }
+    rebuildPatches(true, m_viewDistanceScale * m_viewDistance);
+}
 
 // Base editor hooks intentionally do nothing; the editor subclass supplies behavior.
 void UndergrowthSystem::editorHook50() {}

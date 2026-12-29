@@ -1,0 +1,36 @@
+/* The menu of the right button on a map: docs/commander.md */
+#mapMenu { position: absolute; left: -2000dp; top: 0; z-index: 20; width: 292dp; padding: 9dp 10dp 10dp 10dp; box-sizing: border-box; border-radius: 13dp; border: 1dp $tint/40; background-color: $panel/f6; animation: 0.12s cubic-out 1 menuComes; }
+@keyframes menuComes { from { opacity: 0; } to { opacity: 1; } }
+.menuTop { display: flex; align-items: center; margin: 0 0 7dp 4dp; }
+.menuTitle { flex: 1 1 0; font-size: 15dp; line-height: 21dp; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: $strong; }
+.menuAway { flex: 0 0 auto; width: 22dp; height: 22dp; border-radius: 11dp; font-size: 17dp; line-height: 21dp; text-align: center; color: $soft; cursor: pointer; }
+.menuAway:hover { color: $strong; background-color: $tint/30; }
+.menuWhom { display: flex; flex-wrap: wrap; gap: 5dp; margin-bottom: 7dp; }
+.menuWho { display: flex; align-items: center; height: 24dp; padding: 0 9dp 0 7dp; border-radius: 13dp; border: 1dp #5ab4ff; font-size: 13dp; line-height: 23dp; white-space: nowrap; opacity: 0.6; color: $text; cursor: pointer; }
+.menuWho:hover { opacity: 1; background-color: $tint/20; }
+.menuWho.on { opacity: 1; font-weight: bold; color: $strong; background-color: $tint/34; }
+.menuDot { width: 8dp; height: 8dp; margin-right: 6dp; border-radius: 4dp; }
+.menuHint { margin: 0 4dp 7dp 4dp; font-size: 13dp; line-height: 18dp; color: $warn; }
+.menuDeeds { display: flex; flex-wrap: wrap; gap: 5dp; }
+.menuDeed { display: flex; align-items: center; width: 132dp; height: 34dp; padding: 0 8dp; box-sizing: border-box; border-radius: 9dp; background-color: $tint/18; cursor: pointer; transition: background-color 0.1s; }
+.menuDeed:hover, .menuMean:hover { background-color: $accent; }
+.menuDeed.off, .menuMean.off { opacity: 0.45; cursor: arrow; }
+.menuDeed.off:hover { background-color: $tint/18; }
+.menuIcon { flex: 0 0 auto; width: 20dp; height: 20dp; margin-right: 9dp; image-color: $strong; }
+.menuName { flex: 1 1 auto; font-size: 14dp; line-height: 19dp; white-space: nowrap; color: $strong; }
+.menuMarks { display: flex; flex-wrap: wrap; gap: 4dp; }
+.menuMark { display: flex; flex-direction: column; align-items: center; width: 64dp; height: 42dp; padding: 4dp 0 0 0; box-sizing: border-box; border-radius: 8dp; background-color: $tint/18; cursor: pointer; transition: background-color 0.1s; }
+.menuMark:hover { background-color: $accent; }
+.menuSign { width: 18dp; height: 18dp; image-color: #ff4a4a; }
+.menuSays { font-size: 11dp; line-height: 15dp; white-space: nowrap; color: $text; }
+.menuDeed.word { height: 28dp; }
+.menuDeed.word .menuName { font-size: 13dp; }
+.menuPart { margin: 10dp 0 5dp 4dp; font-size: 12dp; line-height: 16dp; letter-spacing: 1dp; color: $soft; }
+.menuMean { display: flex; align-items: center; height: 32dp; padding: 0 8dp; border-radius: 9dp; cursor: pointer; transition: background-color 0.1s; }
+.menuMean.off:hover { background-color: transparent; }
+.menuMean .menuIcon { image-color: $good; }
+.menuMean.waits .menuIcon { image-color: $warn; }
+.menuMean.off .menuIcon { image-color: $danger; }
+.menuTold { flex: 0 1 auto; margin-left: 8dp; font-size: 12dp; line-height: 17dp; white-space: nowrap; overflow: hidden; color: $soft; }
+.menuMean:hover .menuTold { color: $strong; }
+.menuMean.off:hover .menuTold { color: $soft; }

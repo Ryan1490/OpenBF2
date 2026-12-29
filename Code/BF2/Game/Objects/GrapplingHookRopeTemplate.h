@@ -16,6 +16,7 @@ namespace world {
 class GrapplingHookRope;
 class GrapplingHookRopeContainer;
 class IPlayer;
+struct RopeThrow;
 class PlayerControlObject;
 struct GameTemplateConsoleAccess;                    // ModuleWorldObjTemplGame.cpp rope console bridge
 
@@ -43,6 +44,8 @@ public:
     // (528 B), PE 0x578F90 (372 B).  FireComp reaches this only for the
     // GrapplingHookRope projectile class-id arm.
     GrapplingHookRope* createGrapplingHookObject(IPlayer*, Mat4&, float);
+    // [CHOSEN, not recovered] docs/bot-soldiers.md: what its flight depends on.
+    void throwsAs(RopeThrow& how) const;
 
 protected:
     friend class GrapplingHookRope;

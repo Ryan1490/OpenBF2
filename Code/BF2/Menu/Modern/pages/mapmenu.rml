@@ -1,0 +1,20 @@
+<template name="mapmenu">
+<head>
+	<link type="text/rcss" href="mapmenu.rcss"/>
+</head>
+<body>
+	<!-- what can be done at that place of the map: beside the pointer, after a press of the right button -->
+	<div id="mapMenu" data-if="menuOpen">
+		<div class="menuTop"><div class="menuTitle">{{menuTitle}}</div><div class="menuAway" data-event-click="menuAway()">×</div></div>
+		<div class="menuWhom" data-if="menuWho.size &gt; 0"><div class="menuWho" data-for="one : menuWho" data-class-on="one.on" data-style-border-color="one.colour" data-event-click="menuWhom(it_index)"><div class="menuDot" data-style-background-color="one.colour"></div><div>{{one.name}}</div></div></div>
+		<div class="menuHint" data-if="menuHint != ''">{{menuHint}}</div>
+		<div class="menuDeeds" data-if="menuDeeds.size &gt; 0"><div class="menuDeed" data-for="one : menuDeeds" data-class-off="one.off" data-event-click="menuDeed(it_index)"><div class="menuIcon" data-style-decorator="one.icon"></div><div class="menuName">{{one.name}}</div></div></div>
+		<div class="menuPart" data-if="menuMeans.size &gt; 0">{{menuMeansOf}}</div>
+		<div class="menuMean" data-for="one : menuMeans" data-class-off="one.off" data-class-waits="one.waits" data-event-click="menuUse(it_index)"><div class="menuIcon" data-style-decorator="one.icon"></div><div class="menuName">{{one.name}}</div><div class="menuTold">{{one.told}}</div></div>
+		<div class="menuPart" data-if="menuMarks.size &gt; 0">{{menuMarksOf}}</div>
+		<div class="menuMarks" data-if="menuMarks.size &gt; 0"><div class="menuMark" data-for="one : menuMarks" data-event-click="menuMark(it_index)"><div class="menuSign" data-style-decorator="one.icon"></div><div class="menuSays">{{one.name}}</div></div></div>
+		<div class="menuPart" data-if="menuWords.size &gt; 0">{{menuWordsOf}}</div>
+		<div class="menuDeeds" data-if="menuWords.size &gt; 0"><div class="menuDeed word" data-for="one : menuWords" data-class-off="one.off" data-event-click="menuWord(it_index)"><div class="menuName">{{one.name}}</div></div></div>
+	</div>
+</body>
+</template>

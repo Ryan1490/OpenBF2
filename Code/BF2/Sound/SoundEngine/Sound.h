@@ -6,6 +6,8 @@
 #define SOUND_SOUNDENGINE_SOUND_H
 
 #include "../NullSound.h"
+#include "SoundCategory.h"
+#include "AmbienceRole.h"
 #include "../ISoundNode.h"
 #include "../ISoundEvaluator.h"
 #include "../ISoundObstructionEvaluator.h"
@@ -97,6 +99,7 @@ public:
     int        category() const;                    // [CHOSEN, not recovered] SoundCategory.h
     float      rangeScale() const;                  // the category's and this template's own
     float      gainScale() const;
+    void       foretell();                          // m_inWeather, of its files and of being the sound of a zone
     float      layerGain(float distance) const;     // this recording's share of a layered shot
 
     int                       m_refCount;           // +0x04
@@ -128,9 +131,11 @@ public:
     int                       m_category;           // [CHOSEN, not recovered] from the client, or -1
     float                     m_ownGain, m_ownRange;
     float                     m_subLevel = 1.0f;   // [CHOSEN, not recovered] #15. Per-template explosion sub.
+    ambience::Control         m_localRole = ambience::Preserve; // [CHOSEN, not recovered] #21
     struct Layer { float minDistance, halfDistance, volume, rolloff; };
     std::vector<Layer>        m_layers;             // all the recordings of the shot, nearest first
     int                       m_layer;              // this one's place among them
+    soundmix::InWeather       m_inWeather = soundmix::Stays;    // [CHOSEN, not recovered] docs/weather.md
     unsigned                  m_zoneReferences = 0; // [CHOSEN, not recovered] #16, DLL only
 };
 
@@ -195,6 +200,8 @@ public:
     virtual void* getSampleInfo(int index) const;
     virtual ISoundTemplate* getTemplate() const { return m_template; }
     virtual void  playFrom(float seconds);                                  // [CHOSEN, not recovered]
+    virtual void  setSide(float side) { m_side = side; }                    // [CHOSEN, not recovered]
+    float         side() const { return m_side; }
 
     // Non-virtual helpers.
     // BF2Audio.dll 0x10015A50.
@@ -224,6 +231,7 @@ public:
     const float*                 m_pitchParam;          // +0x20
     ISoundObstructionEvaluator*  m_obstructionEvaluator;// +0x24
     int                          m_loopOverride;        // +0x28 the loop count the last play* gave
+    float                        m_side = 0.0f;         // [CHOSEN, not recovered] of setSide
     Sample*                      m_samples[2];          // +0x2C the retrigger pair
     float                        m_slotDistance[2];     // +0x34
     int                          m_slotFlags[2];        // +0x3C bit 0 right, bit 1 front

@@ -24,13 +24,17 @@ namespace functions {
     ONE(HudSquadList, "hud.squadList", 0, 1, true, "while he plays, his squad at the side of the screen: who is hurt comes first") \
     ONE(HudDownScreen, "hud.downScreen", 0, 1, true, "who lies there sees how long a medic can still help him, and how to give up") \
     ONE(HudHealthLoss, "hud.healthLoss", 0, 1, true, "on the bar of his life, what he has just lost of it") \
+    ONE(HudTurnToContact, "hud.turnToContact", 0, 1, true, "a key turns the gun of his seat to the contact of the radar that he looks at, as fast as it turns and without a shot") \
     ONE(HudOrderWheel, "hud.orderWheel", 0, 1, true, "a leader and a commander hold the key of the rose: a wheel of orders opens in its place") \
     ONE(HudRadioList, "hud.radioList", 0, 1, true, "what waits for the answer of a leader or a commander is a list, with a key for yes and one for no") \
     ONE(HudOrderLine, "hud.orderLine", 0, 1, true, "a leader and a commander can write an order: two letters of a squad and of a place") \
+    ONE(HudSharpIcons, "hud.sharpIcons", 0, 1, true, "the small icons of the map are drawn with clean edges on every screen: the files stay as they are") \
     ONE(SpawnPlaceView, "spawn.placeView", 0, 1, true, "behind the page of the spawn, the place where he is going to come in") \
     ONE(SpawnFlyIn, "spawn.flyIn", 0, 1, true, "from there into the soldier, when he comes in") \
     ONE(SpawnWeaponView, "spawn.weaponView", 0, 1, true, "on that page, the thing of the kit that he has pressed stands before him in three dimensions") \
     ONE(CombatDamageNumbers, "combat.damageNumbers", 0, 1, true, "over whom he hits, how much it was; never without sv.hitIndicator") \
+    ONE(CombatHurts, "combat.hurts", 0, 1, false, "who is hit is told how, by a bullet, a blast or in the head: for hudBuilder.setHitEffect") \
+    ONE(CombatMissiles, "combat.missiles", 0, 1, false, "who sits in a vehicle that a missile follows is told where the missile is: for the Missile variables of a HUD") \
     ONE(CombatKillerPanel, "combat.killerPanel", 0, 1, true, "who is killed reads who did it, with what, from how far, and how much life that one has left") \
     ONE(CombatKillerView, "combat.killerView", -1, 60, true, "seconds that the dead may look at the one who has killed him; -1: until he is back") \
     ONE(KitsMixing, "kits.mixing", 0, 3, true, "what may be exchanged in a kit that has no file in Menu/KitBuilder: 1 things of the same class of both armies, 2 of the same army, 3 of both") \
@@ -41,7 +45,8 @@ namespace functions {
     ONE(SquadsNameAgain, "squads.nameAgain", 0, 3600, true, "a leader can name the next one, no sooner than so many seconds after the last time") \
     ONE(SquadsIdleLeader, "squads.idleLeader", 0, 3600, true, "members can replace a leader who has done nothing for so many seconds") \
     ONE(SquadsSpawnAfter, "squads.spawnAfter", 0, 600, true, "so many seconds nobody comes in at a leader who has just been named") \
-    ONE(SquadsCameras, "squads.cameras", 0, 1, true, "who waits to come in, and a leader, look through the eyes of a mate") \
+    ONE(SquadsMarks, "squads.marks", 0, 60, false, "a member points at something with a key, and his squad, bots as well, knows of it for so many seconds") \
+    ONE(SquadsCameras, "squads.cameras", 0, 2, true, "who waits to come in, and a leader, look through the eyes of a mate; 2: everybody does, while he fights as well") \
     ONE(SquadsRecords, "squads.records", 0, 1, true, "a leader reads what each of his men has done in this round, and a commander what each of his side has") \
     ONE(CommandPlans, "command.plans", 0, 1, true, "a commander draws a plan of several steps, and the server sends each squad its part") \
     ONE(CommandSky, "command.sky", 0, 1, true, "his map goes over into the level itself, seen from above") \
@@ -49,7 +54,24 @@ namespace functions {
     ONE(CommandRange, "command.range", 0, 5000, false, "so many metres he can be away from his posts and still command; 0: everywhere") \
     ONE(CommandLinkRange, "command.linkRange", 0, 5000, false, "and so many until his radio is gone for good; 0: two and a half times as far") \
     ONE(CommandPostsNeedFlag, "command.postsNeedFlag", 0, 1, true, "a post beside a flag serves nobody as long as the other side holds that flag") \
-    ONE(ImagePresets, "image.presets", 0, 1, true, "what OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing")
+    ONE(FeelShake, "feel.shake", 0, 1, true, "the view shakes by the components of a weapon, a round or a vehicle, and by who feels it: CameraShakeComp, VehicleShakeComp, CameraResponseComp") \
+    ONE(FeelStun, "feel.stun", 0, 1, true, "a bomb stuns who is close, bots as well, and who lies there has a sound of his own: ExplosionStunComp, DownStateComp") \
+    ONE(FeelHits, "feel.hits", 0, 1, true, "a hit throws the view and the weapon of a soldier, by where it came from and by what it took: HitReactionComp") \
+    ONE(FeelSuppression, "feel.suppression", 0, 1, true, "rounds that pass close narrow the view of an enemy, and bots keep their heads down by the same numbers: ProjectileSuppressionComp, SuppressionMeterComp") \
+    ONE(VisionDarkness, "vision.darkness", 0, 5000, false, "a level is dark: a bot without a device for the night sees no further than so many metres, but for who has a lamp on. In its Init.con") \
+    ONE(VisionBodies, "vision.bodies", 0, 1, false, "how warm a soldier is for who sees by warmth (ObjectTemplate.vision.add thermal), unless his template says so itself") \
+    ONE(VisionVehicles, "vision.vehicles", 0, 1, false, "the same of a vehicle that has been running, and of a wreck") \
+    ONE(ImagePresets, "image.presets", 0, 1, true, "what OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing") \
+    ONE(AudioMix, "audio.mix", 0, 1, true, "local sound mix, cover, ambience and volumes for radio reports on a compatible server") \
+    ONE(EffectsLines, "effects.lines", 0, 1, true, "the lines ObjectTemplate.fx... of its effects count, and one effect can stand in for another: openbf2.effects.replace") \
+    ONE(EffectsHide, "effects.hide", 0, 1, true, "the dust of an explosion hides who is behind it from bots, and his name from players, as much as its particles say; ObjectTemplate.fx.hides of an effect says it otherwise") \
+    ONE(SmokeVolume, "smoke.volume", 0, 1, true, "smoke of a round (ObjectTemplate.smoke...) fills the room it is in, stops at the walls and hides the same from everybody, bots as well") \
+    ONE(LampsMany, "lamps.many", 0, 1, true, "with Direct3D 12 every lamp, flash and fire lights what is about it, as many as there are, and walls hold it back; with Direct3D 9 the lamps are those of the original game") \
+    ONE(LampsBounce, "lamps.bounce", 0, 1, true, "with Direct3D 12 walls and ground throw back the light that they get, in their colour, and a house without a light map is darker inside") \
+    ONE(LampsShots, "lamps.shots", 0, 30, false, "with lamps.many, metres that a shot lights when the flame of its weapon (an effect with muzz in its name, and not silenced) has no lamp of its own; 0: none") \
+    ONE(LampsFires, "lamps.fires", 0, 40, false, "with lamps.many, metres that a fire which goes on lights (an effect with fire, flame or burning in its name) when it has no lamp of its own; 0: none") \
+    ONE(ImageGrass, "image.grass", 0, 1, true, "the grass of a level grows here and there, and not in the rows of the original game") \
+    ONE(AnimationBodyStride, "animation.bodyStride", 0, 1, true, "use the movement clips and speeds of the mod for the legs in first person")
 
 enum Id
 {

@@ -27,7 +27,9 @@ enum class Format : uint8_t {
     Unknown, RGBA8, BGRA8, BGRX8, B5G6R5, BGR5A1, BGRA4, R8, RG8, A8, R16, RG16, RGBA16, R16F, RG16F, RGBA16F,
     R32F, RG32F, RGBA32F, RG8Snorm, RGBA8Snorm, BC1, BC2, BC3, D16, D24S8, D32F,
     // vertex attribute formats
-    Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4, UShort2N, UShort4N
+    Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4, UShort2N, UShort4N,
+    // the depth of the world when it is reversed (Core/DepthMode.h), without a stencil and with one; last, for the archives of pipelines keep these numbers
+    ReversedDepth, ReversedDepthStencil
 };
 
 enum class Stage : uint8_t { Vertex, Pixel };
@@ -91,9 +93,40 @@ struct Object {
     Object& operator=(const Object&) = delete;
     const uint64_t id;
 };
-struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex; bool dynamic = false; };
+struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex; bool dynamic = false; bool storage = false; };     // storage: Device::createStorage
 // What a texture is for, declared at creation. Copying from and to it is always allowed.
 enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4, UsagePresent = 8 };
+
+inline bool formatHasStencil(Format f) { return f == Format::D24S8 || f == Format::ReversedDepthStencil; }
+inline bool formatIsReversedDepth(Format f) { return f == Format::ReversedDepth || f == Format::ReversedDepthStencil; }     // 1 at the eye
+inline bool formatIsFloatDepth(Format f) { return f == Format::D32F || formatIsReversedDepth(f); }
+// What the layer turns round for a pass or pipeline whose depth format is reversed, so that the game goes on giving the depths of Direct3D 9. Stencil
+// compares are not depth compares: they stay.
+inline Compare reverseDepthCompare(Compare c)
+{
+    switch (c) {
+    case Compare::Less: return Compare::Greater;
+    case Compare::LessEqual: return Compare::GreaterEqual;
+    case Compare::Greater: return Compare::Less;
+    case Compare::GreaterEqual: return Compare::LessEqual;
+    default: return c;   // Never, Equal, NotEqual, Always
+    }
+}
+inline Compare depthCompareFor(Compare c, Format depthFormat) { return formatIsReversedDepth(depthFormat) ? reverseDepthCompare(c) : c; }
+inline float depthBiasSign(Format depthFormat) { return formatIsReversedDepth(depthFormat) ? -1.0f : 1.0f; }
+inline float depthClearFor(float z, Format depthFormat) { return formatIsReversedDepth(depthFormat) ? 1.0f - z : z; }
+// The constant bias of a reversed buffer. The one of the rasterizer counts in steps of the number it meets, in a buffer of floating point: next to nothing
+// far away, where the depths are small and Direct3D 9 moves a road by metres. The range of the viewport moves every depth by the same amount instead:
+// `shift` is what a bias towards the eye adds. A bias away from it, which no draw of the world has, is left to the rasterizer.
+inline float depthShiftOf(float bias, Format depthFormat) { return formatIsReversedDepth(depthFormat) && bias < 0.0f ? (bias > -1.0f ? -bias : 1.0f) : 0.0f; }
+inline float rasterBiasOf(float bias, Format depthFormat) { return depthShiftOf(bias, depthFormat) > 0.0f ? 0.0f : bias * depthBiasSign(depthFormat); }
+inline void depthRangeFor(float& least, float& most, Format depthFormat, float shift)
+{
+    if (!formatIsReversedDepth(depthFormat)) return;
+    const float low = 1.0f - most + shift, high = 1.0f - least + shift;
+    least = low < 1.0f ? low : 1.0f;
+    most = high < 1.0f ? high : 1.0f;
+}
 
 // D3D9 depth bias is a fraction of the depth range; D3D10+ counts the smallest step of the buffer: 2^16 (D16), 2^24 (D24), and for
 // float depth 2^23 (the largest mantissa step below 1.0). [CHOSEN, not recovered] matches the D3D9 reference for fixed-point buffers.
@@ -161,8 +194,15 @@ enum class QueryKind : uint8_t { Occlusion, Event, Timestamp, TimestampDisjoint 
 struct Query : Object { QueryKind kind = QueryKind::Event; };
 using QueryRef = std::shared_ptr<Query>;
 struct Sampler : Object {};
+// [CHOSEN, not recovered] A program that the card runs without drawing (Direct3D 12): Device::createCompute, CommandList::dispatch. It reads one block of constants (b0) and textures (t0 to t3,
+// with s0, the nearest texel, and s1, a mean of four, both clamped), and it reads and writes buffers of createStorage (u0 to u7, as RWByteAddressBuffer or RWStructuredBuffer).
+struct Compute : Object {};
 using PipelineRef = std::shared_ptr<Pipeline>;
 using SamplerRef = std::shared_ptr<Sampler>;
+using ComputeRef = std::shared_ptr<Compute>;
+enum : uint32_t { MaxComputeWrites = 8, MaxComputeReads = 4 };
+// What every shader of every draw may read beside its own textures (Direct3D 12, CommandList::share): buffers from t16 on, textures after them. Nothing of it is set for a draw.
+enum : uint32_t { FirstShared = 16, MaxSharedBuffers = 3, MaxSharedTextures = 3 };
 
 struct TextureDesc {
     uint32_t width = 1, height = 1, depth = 1, levels = 1;
@@ -307,6 +347,12 @@ public:
                        uint32_t slicePitch, uint32_t size);
     uint8_t* updateTexture(const TextureRef& texture, const Region& region, uint32_t rowPitch, uint32_t slicePitch, uint32_t size);
     void copyTexture(const TextureRef& destination, const Region& to, const TextureRef& source, const Region& from);
+    // Runs a program in groups. Outside a pass: it ends an open one. What comes after it sees what it has written. An empty texture reads as 0.
+    void dispatch(const ComputeRef& program, const BufferRef (&writes)[MaxComputeWrites], const TextureRef (&reads)[MaxComputeReads], const void* constants, uint32_t size, const uint32_t (&groups)[3]);
+    // From here on, in the lists that follow as well, until the next one. The caller keeps them alive; none is a buffer of zeros or a black texture. Outside a pass.
+    void share(const BufferRef (&buffers)[MaxSharedBuffers], const TextureRef (&textures)[MaxSharedTextures]);
+    // What a program has written becomes texels, row after row, `rowPitch` bytes apart (a multiple of 256; `offset` one of 512). Outside a pass. Not for Direct3D 11.
+    void copyStorage(const TextureRef& destination, const Region& to, const BufferRef& source, uint32_t offset, uint32_t rowPitch);
     void beginQuery(const QueryRef& query); // not for Event and Timestamp
     void endQuery(const QueryRef& query);
 
@@ -345,6 +391,10 @@ public:
     // the card refuses it.
     virtual PipelineRef createPipelineSoon(const PipelineDesc& desc) { return createPipeline(desc); }
     virtual SamplerRef createSampler(const SamplerState& state) = 0;
+    // Compute, and buffers of vertices that it writes. Nothing where the backend has none (Direct3D 11): the caller does without.
+    virtual bool computes() const { return false; }
+    virtual ComputeRef createCompute(const void* bytecode, size_t size) { (void)bytecode; (void)size; return nullptr; }
+    virtual BufferRef createStorage(uint32_t size) { (void)size; return nullptr; }
 
     virtual void submit(const CommandList& list) = 0;
     // Several lists in order. A backend that records lists in parallel overrides it; the result is the same as submit() one by one.
@@ -383,6 +433,8 @@ public:
     virtual const std::string& adapterName() const = 0;
     // [CHOSEN, not recovered] copyTexture can turn a multisampled depth buffer into one with a sample per pixel, the nearest.
     virtual bool resolvesDepth() const { return false; }
+    // A shader reads the alpha of a TextureDesc::opaque image as 1, whatever lies in it. False: it has to be written there.
+    virtual bool readsOpaque() const { return false; }
     // Bytes of the memory that carries data to the card. For the lines of a measure, between two submits.
     virtual size_t uploadMemory() const { return 0; }
     virtual std::string lastError() const = 0;

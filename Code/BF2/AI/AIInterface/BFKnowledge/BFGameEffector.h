@@ -12,13 +12,14 @@
 #include <vector>
 
 #include "AIAdapterTypes.h"
+#include "InformationType.h"              // [CHOSEN] hasRole
 #include "../AutoControllerTemplate.h"     // [CHOSEN] AIX autoControllers
 
 namespace dice {
 namespace hfe {
 
 class IBase;
-namespace world { class IObject; }
+namespace world { class IObject; class IPlayer; struct HangingRope; struct RopeThrow; }
 
 namespace ai {
 
@@ -60,6 +61,13 @@ public:
     virtual int  setAutoControllerSiren(IAIPlayer* player, const std::string& sirenTemplate, bool on) = 0;
     // [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
     virtual bool smokeHides(const Vec3& from, const Vec3& to) = 0;
+    // [CHOSEN, not recovered] docs/bot-soldiers.md: the tear gas around a place, and for this player: null = whoever, else false
+    // behind a mask or in a closed vehicle.
+    virtual bool gasAt(const Vec3& at, world::IPlayer* player, Vec3& middle, float& radius) = 0;
+    // [CHOSEN, not recovered] docs/bot-soldiers.md: the ropes and lines somebody can use (Game/Objects/Game/HangingRopes.h), and how
+    // the weapon of that name throws one.
+    virtual void hangingRopes(std::vector<world::HangingRope>& out) = 0;
+    virtual bool ropeThrowOf(const std::string& weapon, world::RopeThrow& how) = 0;
     // [CHOSEN, not recovered] bot fire log (BF2_FIRE_LOG): the object the bot now fires at, null for
     // none. Appended last.
     virtual void setBotFireTarget(IAIPlayer* player, world::IObject* target) = 0;
@@ -67,6 +75,21 @@ public:
     virtual int runBrainFiles() = 0;
     // [CHOSEN, not recovered] docs/bot-brain.md: in coop too, this side shoots as well as its level says.
     virtual void setBotsAimByLevel(int side, bool on) = 0;
+    // [CHOSEN, not recovered] docs/visions.md: what he holds, or the seat that he has, shows warmth, and smoke does not hide it.
+    virtual bool seesThroughSmoke(IAIPlayer* player, const Vec3& from, const Vec3& to) = 0;
+    // [CHOSEN, not recovered] docs/bot-brain.md, What they hear: how much of what there is to hear the weather covers there, 0 to 1.
+    virtual float noiseCover(const Vec3& at) = 0;
+    // And what the radars of the mod tell this player just now (docs/ability-radar.md): a place that was measured, never who is there.
+    struct Echo { unsigned int key; Vec3 place; };
+    virtual void echoesFor(IAIPlayer* player, std::vector<Echo>& out) = 0;
+    // [CHOSEN, not recovered] docs/bot-snipers.md: whether any AI template of the mod has this role (ITSniper).
+    virtual bool hasRole(InformationType role) = 0;
+    // The middle of the head or of the chest of a soldier, as a bullet finds them. False: no soldier.
+    virtual bool bodyPoint(IAIObject* soldier, bool head, Vec3& at) = 0;
+    // Metres at which the fog of the level hides a man from a player, whatever he looks through.
+    virtual float furthestSight() = 0;
+    // The squad on whose leader one comes back at that spawn group; 0: anybody may.
+    virtual int squadOfSpawnGroup(int group) = 0;
 };
 
 class BFGameEffector : public IAIGameEffector
@@ -95,9 +118,19 @@ public:
     virtual void autoControllerLog(const std::string& line);
     virtual int  setAutoControllerSiren(IAIPlayer* player, const std::string& sirenTemplate, bool on);
     virtual bool smokeHides(const Vec3& from, const Vec3& to);
+    virtual bool gasAt(const Vec3& at, world::IPlayer* player, Vec3& middle, float& radius);
+    virtual void hangingRopes(std::vector<world::HangingRope>& out);
+    virtual bool ropeThrowOf(const std::string& weapon, world::RopeThrow& how);
     virtual void setBotFireTarget(IAIPlayer* player, world::IObject* target);
     virtual int runBrainFiles();
     virtual void setBotsAimByLevel(int side, bool on);
+    virtual bool seesThroughSmoke(IAIPlayer* player, const Vec3& from, const Vec3& to);
+    virtual float noiseCover(const Vec3& at);
+    virtual void echoesFor(IAIPlayer* player, std::vector<Echo>& out);
+    virtual bool hasRole(InformationType role);
+    virtual bool bodyPoint(IAIObject* soldier, bool head, Vec3& at);
+    virtual float furthestSight();
+    virtual int squadOfSpawnGroup(int group);
 
 private:
     // [TEMP] [CHOSEN, not recovered] Only the queue fixture defines this friend;

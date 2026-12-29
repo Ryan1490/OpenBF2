@@ -12,6 +12,7 @@
 #include "../AIBotBehaviourPattern/BBPFire.h"
 #include "../AIBot/BotMemory.h"
 #include "../AIUtils/AixSettings.h"   // [CHOSEN, not recovered] aiSettings.vehicleSystem
+#include "../Brain/BrainRules.h"
 #include "../Brain/SoldierBrain.h"
 #include "../AIBot/SensedObject.h"
 #include "../AIKnowledge/Information.h"
@@ -262,6 +263,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
     float bestDistance = zero;        // -0x208
     m_unknown24[bot->getBotId()] = static_cast<unsigned int>(-1);
 
+    bool currentCan = false, bestCan = false;       // [CHOSEN, not recovered] brain::goesBefore
     float currentTargetScore = zero;  // -0x1B0
     float bestScore = zero;           // -0x198
 
@@ -538,7 +540,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
                 weaponScores[i] = 0.0f;
             // [CHOSEN, not recovered] docs/retail-fixes.md: Weapons say what bots use them for.
             // The target is worth what the bot's gun does to it; chooseWeapon picks the grenade.
-            if (equipment->isOfType(ITSoldier) && weapon->getUse().role == WRGrenade)
+            if (equipment->isOfType(ITSoldier) && isLobbed(weapon->getUse().role))
                 weaponScores[i] = weaponScores[i] * 0.01f;
             else if (equipment->isOfType(ITSoldier) && weaponScores[i] > 0.0f
                      && weapon->getUse().role == WRAntiTank && gadget::holds(bot, weapon, info, object))
@@ -551,8 +553,9 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
                 bestWeaponScore = weaponScores[i];
                 bestWeaponInfo = weapon;
             }
-            if (weapon->getMaxRange() > maxRange)
-                maxRange = weapon->getMaxRange();
+            const float reach = brainFactor >= 0.0f ? brain::reachOf(bot, weapon) : weapon->getMaxRange();     // [CHOSEN, not recovered]
+            if (reach > maxRange)
+                maxRange = reach;
         }
         if (bestWeaponScore == 0.0f)
             continue;
@@ -756,13 +759,17 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             score = score * brainFactor;
         if (!info->getUnit())
             continue;
+        // [CHOSEN, not recovered] docs/bot-brain.md: in sight and within reach of his weapon.
+        const bool can = brainFactor >= 1.0f && distance < maxRange * 1.05f;
         if (currentTarget == it->first)
         {
             currentTargetScore = score;
             keepCurrentTarget = true;
+            currentCan = can;
         }
-        if (score > bestScore)
+        if (score > 0.0f && brain::goesBefore(can, score, bestCan, bestScore))
         {
+            bestCan = can;
             bestScore = score;
             targets[bot->getBotId()] = it->first;
             m_unknown24[bot->getBotId()] = bestWeapon;
@@ -775,7 +782,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
     {
         if (keepCurrentTarget)
             currentTargetScore = currentTargetScore * 1.2f;
-        if (keepCurrentTarget && currentTargetScore > bestScore)
+        if (keepCurrentTarget && currentTargetScore > bestScore && (currentCan || !bestCan))
         {
             if (targets[bot->getBotId()] != currentTarget)
             {
@@ -806,7 +813,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
                 armament->getWeapon(m_unknown24[bot->getBotId()]));
             const unsigned int handle = targets[bot->getBotId()];
             Information* const target = informationManager->getInformation(handle);
-            if (only && target && (only->getUse().role == WRGrenade
+            if (only && target && (isLobbed(only->getUse().role)
                                    || gadget::holds(bot, only, target, bot->getSensedObjectFromHandle(handle))))
             {
                 m_targetChanged[bot->getBotId()] = true;
@@ -1076,6 +1083,8 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
         float score = static_cast<float>(weapon->getStrength(targetPhysical->getStrengthType()));
         if (score == 0.0f)
             continue;
+        if (soldierAgainstSoldier)
+            score = score * brain::suitsNow(bot, weapon, distance, static_cast<int>(i) == armament->getActiveWeapon());    // [CHOSEN, not recovered] docs/bot-brain.md
         const WeaponRole role = ownIsSoldier ? weapon->getUse().role : WRUndeclared;   // [CHOSEN, not recovered]
         if (role != WRUndeclared && gadget::holds(bot, weapon, targetInfo, sensed))
             continue;
@@ -1211,7 +1220,7 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
         }
 
         // [CHOSEN, not recovered] without the static attack the fire plan makes none of its grenade checks.
-        if (role == WRGrenade && weapon->getUse().grenade.onlyHidden && !staticAttack)
+        if (isLobbed(role) && weapon->getUse().grenade.onlyHidden && !staticAttack)
             continue;
 
         // 0x20A9E1: an empty magazine that reloads slowly is nearly worthless.

@@ -17,7 +17,9 @@ class BotBehaviour;
 class BotMain;
 class Information;
 class BotScript;
+class WeaponInfo;
 class SensedObject;
+class IAIObject;
 
 namespace brain {
 
@@ -50,9 +52,19 @@ int gunToHold(Bot* bot);                    // the weapon to take in his hands, 
 bool plants(Bot* bot, Information* target); // whether he may run at this one with a charge
 // What the original's choice of target is multiplied with: whom he sees comes first. Negative: not the brain's bot.
 float targetFactor(Bot* bot, const SensedObject* target);
+// Metres from which he shoots with it now: weaponTemplate.maxRange, more from a rest (aiSettings.setBrain Fight.beyond).
+float suitsNow(Bot* bot, WeaponInfo* weapon, float distance, bool inHand);      // times what the mod says it does to a man; 1 for the others
+float reachOf(Bot* bot, WeaponInfo* weapon);
+// How many rounds of a burst go to somebody so far away.
+int roundsFor(Bot* bot, const WeaponInfo* weapon, float away, int rounds);
 // Whether another plan of ours may run instead (he travels or watches), and that one does.
 bool isIdle(BotMain* bot);
 bool isWorking(Bot* bot);                   // at an installation: the hands are the tool's (WorkBrain.h)
+// Charges of his own side are about to go off there, as he has just been told: he keeps out of their reach for the next four seconds. False: the
+// brain does not lead him.
+bool clearOut(Bot* bot, const Vec3& of, float metres);
+// Whether another of his side is about to run past there: what he throws goes off in more than three seconds.
+bool oursComeBy(Bot* bot, const Vec3& point, float radius);
 void lend(BotMain* bot, bool lent);
 bool isLent(BotMain* bot);
 unsigned int aimedAt(BotMain* bot);         // whom he shoots at: another one needs another plan
@@ -73,6 +85,7 @@ HeldStats& heldStats(int side);
 // What he is at, for the observer, also with the details; 0 or empty without the brain.
 const char* doing(Bot* bot);
 std::string doingWhat(Bot* bot);
+std::string howBehind(Bot* bot);            // and how he uses what hides him
 bool knowsThreat(Bot* bot);
 bool knows(Bot* bot, unsigned int enemy);
 float aimSkill(Bot* bot, float skill);
@@ -84,11 +97,29 @@ float pressureOn(Bot* bot);                 // 0 calm .. 1 pinned down
 // Why he may not leave what he is at for a vehicle so far off; 0 = he may. `called`: back to the one that has brought him.
 const char* busyFor(BotMain* bot, float away, bool called = false);
 float enemyInSight(Bot* bot);               // metres to the nearest enemy soldier he sees; < 0 without one
+float gunReach(Information* own);           // metres from which the gun in his hands is at its best, 0 = any
 
 // ---- what happens to him
 
-void shotNear(Bot* bot, float miss, const Vec3& from, bool hit);
+// `weight`: of the round, weightOf whoever fires it, or what the mod says about it (docs/suppression.md). `most`: a round alone never brings him beyond that part of his fear.
+void shotNear(Bot* bot, float miss, const Vec3& from, bool hit, float weight, float most = 1.0f, float carries = 0.0f);
+float weightOf(IAIObject* shooter);
+float noiseOf(IAIObject* shooter);         // metres from which the gun in his hands can be heard, as the mod says
 void explosion(const Vec3& at, float radius);
+// Blinds whoever is that close and has it in a clear line, for so many seconds: `shortest` at the edge, `longest` in the middle.
+void flash(const Vec3& at, float radius, float shortest, float longest);
+// A bomb has stunned him for so many seconds (docs/stun.md): the server has asked what stands in between, as for a player. Then a hit, which spoils his aim for a moment.
+void stun(Bot* bot, float seconds);
+void jolt(Bot* bot);
+bool isBlind(Bot* bot);
+
+// ---- how he uses what he hides behind (docs/bot-soldiers.md)
+
+// Each frame, after his plan: what he throws leaves his hand a moment after he has pressed; until then he stands still and looks where he aimed.
+void finishesThrow(Bot* bot);
+void hasThrown(Bot* bot);
+void pullsTrigger(Bot* bot);                // each frame: fire at where he saw one, a new magazine behind his cover
+void showsPose(Bot* bot);                   // to those who see him: how he leans, stands and holds his gun
 
 } // namespace brain
 } // namespace ai

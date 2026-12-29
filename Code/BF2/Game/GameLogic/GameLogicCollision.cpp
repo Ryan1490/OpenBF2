@@ -1,6 +1,7 @@
 // Collision damage and effects. [INFERRED] source path.
 
 #include "GameLogicCollision.h"
+#include "../Feel/FeelEngine.h"                // [CHOSEN, not recovered] docs/suppression.md
 #include "CollisionProjectionArithmetic.h"
 #include "CollisionDirectionArithmetic.h"
 #include "CollisionImpactArithmetic.h"
@@ -51,6 +52,7 @@
 #include "../../Geom/DecalSystem/DecalObjectAccess.h"     // decal_object::add - decal object PE +0x18
 #include "../../Sound/NullSound.h"                        // ISound - setSoundFlags +0x08 / playAt PE +0x18
 #endif
+#include "../Effects/EffectEngine.h"
 #include "../Weather/WeatherGround.h"
 #include "../Weather/WeatherTracks.h"
 
@@ -257,7 +259,7 @@ void GameLogicCollision::doImpact(int materialA, int materialB, MaterialCollisio
                                   IObject* objectA, IObject* objectB, IProjectileObject* projectile,
                                   CollisionFaceInfo* face, Vec3 effectRotation, bool ignoreUnderWater)
 {
-    (void)objectA;                         // never read by the client body either
+    // objectA: the client body of 2005 never reads it. [CHOSEN, not recovered] Here it says which round explodes when no projectile is given.
 
     if (isDedicated())
         return;
@@ -332,7 +334,11 @@ void GameLogicCollision::doImpact(int materialA, int materialB, MaterialCollisio
 
     // 7. the effect
     if (playEffect)
+    {
+        // [CHOSEN, not recovered] docs/effects.md: the mod may have one effect for this one and that of the round itself.
+        const effects::Explosion explosion(projectile ? static_cast<GenericProjectile*>(projectile) : objectA, effects::Explosion::Ground);
         playCollisionEffect(effectTemplate, m_effectTransformation);           // result dropped
+    }
 
     // 8. the decal
     if (!decalTemplate)
@@ -992,6 +998,7 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
                                proj, projectile, hitObject, armor, damaged, faceB);
         }
 
+        feel::serverStrikes(*projectile, contact);              // [CHOSEN, not recovered] docs/suppression.md
         // ELF 0x80DD04A: the AI collision handler hears the object hit (+0x0C) at the contact.
         if (ai::IBFCollisionHandler* const collision = static_cast<ai::IBFCollisionHandler*>(
                 ai::CommonSingletonServer::m_iBFCollisionHandler))
@@ -1010,6 +1017,7 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
                                proj, projectile, 0, 0, false, faceB);
         }
 
+        feel::serverStrikes(*projectile, contact);              // [CHOSEN, not recovered] docs/suppression.md
         // ELF 0x80DD468: a terrain hit is a miss (+0x30): the owner's id (-1 without one), the
         // round and its object id, the contact.
         if (ai::IBFCollisionHandler* const collision = static_cast<ai::IBFCollisionHandler*>(

@@ -42,6 +42,7 @@
 #include <cstdint>
 #include "../GeomMisc/FSQuadDrawer.h"   // textureHalfTexelSize, PE 0x100846A0
 #include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
+#include "Lamps/Lamps.h"                      // [CHOSEN, not recovered] docs/lamps.md
 
 namespace dice {
 namespace hfe {
@@ -214,6 +215,16 @@ void Terrain::update()
 }
 
 // Draws the main terrain and water before world objects (PE 0x100E0E50).
+void Terrain::readLightFrom(dx9rend::EngineTexture* accumulation)
+{
+    if (!m_drawMain || !m_effect || !accumulation)
+        return;
+    const Math::Vec2 half = textureHalfTexelSize(accumulation);
+    float            offset[4] = { half.x + 0.5f, half.y + 0.5f, 0.0f, 0.0f };
+    param(m_hTexLayer[1])->setValue(accumulation, 0);
+    param(m_hTexProjOffset)->setValue(offset, 0);
+}
+
 void Terrain::renderWorldPassBegin()
 {
     dx9rend::stateManagerPush();
@@ -1416,6 +1427,8 @@ void Terrain::drawDetailPass()
 
 void Terrain::drawMaskLights()
 {
+    if (lamps::draw())                                                    // [CHOSEN, not recovered] docs/lamps.md
+        return;
     static std::vector<world::LightSource*> s_lights;                     // unk_102592A4 (the once-only seed and atexit)
     s_lights.clear();                                                     // sub_100E1C20(0, 0)
     g_LightManager->getVisibleLightsByMask(s_lights, 2313u, 0u);          // +0x18

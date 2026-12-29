@@ -91,13 +91,35 @@ are picked as shipped, and so is everything with a human aboard or for a squad t
 - **Where it stops** is settled before it starts (`stopAlong`, `parks`): `Crew.dismount` metres before a flag to take, beside the way, where it is `Crew.room` metres wide from
   wall to wall there and seven metres before and after; else wherever a tank still gets past. The goal is the nearest place the vehicle's mesh reaches: a flag may be on
   a wall. An enemy in sight near the way stops what has no armour in front of him.
+- **When armour has taken much** (`fallsBack`): below `Crew.mends` (0.35) of its health it goes back to where the fewest of the enemies whom its crew knows see it, at most 125 metres away, stands there until it has 35 points
+  more, for a minute at most, and goes on. Whoever sits in it with a wrench and does not drive gets off and mends it, and so does anybody else with one within 40 metres (`WorkBrain.cpp`); what heals by itself does so there.
+  Nobody gets out of armour that drives and does not burn above `Crew.stays` (0.08), whatever the line of the mod says (`aiTemplatePlugIn.bailOutHealth`); once it burns (`armor.criticalDamage`), is stuck or lies on its side,
+  that line counts. 0 for either: as before.
+- **What stands is not stuck.** The shipped test (`BotNavigation::checkProgress`, twenty seconds without four metres) counted a tank that stood still to shoot, since its plan of fire turns the hull a little all the time. Its crew
+  got out of it whole, and `setIsAllowedByBots(false)` kept every bot off it for the rest of the round. Now only somebody whose pilot presses a key (`Road::pressed`) can be stuck, and that mark ends after 90 seconds (`caughtWith`).
+- **What is caught works itself free** (`worksFree`, `freeKeys` in `CrewRules.h`, tested): back the way it came for five seconds, then back to either side, then to and fro, four times at most; after each it goes back along its
+  trail and looks for its way from there. Armour with an enemy within 150 metres stays as a gun for a minute more. Only then does the crew get out. So does what has slid off the ground of its mesh.
+- **What it cannot hit** (`aimsInVain`): eight seconds before somebody in sight without a shot, because he is at its feet or below the edge of its mound. On its way it drives on, at its post it shoots from another place 30 to 45
+  metres away that has a clear line to him (`shifts`). At its post ten seconds with a target that something hides from it are enough for that: measured on Dalian, a quarter of the time that armour stood it aimed at
+  somebody behind a wall and waited.
+- **Orders that come late**: the plan of fire asked once, when it was made, whether its driver had been sent somewhere, and a plan lasts as long as its target lives. Whoever got his orders a second later stood for forty.
+  Now whoever drives a ride has a plan that asks again (`leadsWheels`).
+- **An order for one man alone** goes before that of his squad for what he drives, too: armour that covered those who had got off it went on to them, whatever its driver had been told. A passenger who has been told to
+  be somewhere else gets off.
+- **Boats**: whoever swims within 60 metres of a boat of his side that has room and is slow swims to it and gets in (`boatFor`), whether a player steers it, a bot, or nobody; before he looks for the shore.
+  He looks once a second for as long as he swims, on his way to another place too (`toBoat`): with a place to go to he used to swim past.
+  A boat is what `water::isBoat` says, as in [retail-fixes.md](retail-fixes.md): many mods leave `ITNaval` out, since the shipped bots never go to such a vehicle by themselves.
 - **Who stays at the gun**: what has no gun at the wheel but one elsewhere stops where that gun has the flag in sight (`viewsGoal`), if there is such a place. Whoever sits
   at it covers the others (`guardOf`, `cover`); alone in it, with others of his side there already, the driver moves over to the gun. The ride keeps the goal of those it
   brought. When that is done it calls them back from up to 90 m (`isCalled`, `comeBack`): one of them takes the wheel and the gunner stays where he is; after `Crew.wait`
   seconds, or when nobody can come, he drives on by himself. He gets off once he has covered nobody for 15 s.
 - **Getting in and off** go through the shipped `BBChange`, which asks `seatFor` first and then does as told at a fixed urgency: the mod's modifiers (`Change 0.01`) keep a
   bot in his seat whatever he is told. `refusesVehicle` keeps those on foot from picking a vehicle by themselves, and from the one they left less than 20 s ago (the idea is
-  BF2CE's, commit 3d6396a95 of their repository). `setsOutFor` keeps a bot to the gun, the boat or the aircraft he has set out for: shipped, he changes his mind at each look.
+  BF2CE's, commit 3d6396a95 of their repository). What he left is remembered as an object: the handle of what a side knows about a vehicle changes when somebody
+  gets in or out, and a gun that stands there was never recognized. `setsOutFor` keeps a bot to the gun, the boat or the aircraft he has set out for: shipped, he changes his mind at each look.
+- **At a gun that stands there** he stays `Fight.gunStay` seconds after he sat down or last saw an enemy from it (`keepsGun`), unless he is shot at by somebody he
+  does not see. Shipped, the seat is worth nothing with nobody in its field, and on foot it is worth what the gun could do: he got out at the next decision, and back in
+  at the one after, up to eight times in a row. The commander at his post gets into nothing: `bailsOut` had him out again at once, fifteen times in a row.
 - **Driving** is not decided here. `SquadMember::update` takes the driver's waypoint from `wheelsTo`, and `BotNavigation::drives` stands still while `holdsWheels` says so.
 - **What stops a passage up** (`WayBlocks.cpp`): a wreck or an empty vehicle that stands still is looked at once. It stops the way up for a body of the mesh when the ground
   beside it falls into parts and no short way leads from one to the other. A ride on its way there takes another way, inside the combat area as all of the mesh; it
@@ -121,6 +143,29 @@ are picked as shipped, and so is everything with a human aboard or for a squad t
   foot or come to life there too, near a free vehicle when the goal is far, away from an enemy. `Squad.together 0` leaves the choice to the original.
 - **Missions**: the strategy sends a squad to another flag every few seconds at times. `missionOf` in `SquadBrain.cpp` keeps the one it is on until that is done, lost, or
   another has stood for `Squad.settles` seconds.
+
+### Over the water
+
+`Cross.*` (`CrossingRules.h`, `CrewBrain.cpp`, `SquadBrain.cpp`). A ship, an islet, the other shore: the way of a squad on foot tells how much of
+it is swum. Up to `Cross.swims` metres at a stretch it swims. Before more than that the way ends on the shore, and the squad waits there for a boat, as
+long as one lies within `Cross.reach` metres or has lain there before in the round; without that, or after `Cross.patience` seconds, it swims up to
+`Cross.most` metres, and says that there is no way when it is more.
+
+A boat is a ride like a car: seats are promised, whoever is at the wheel waits up to `Cross.wait` seconds for those who are on their way, and
+nobody of the squad is too far off for a seat. Nobody swims to the other shore for the boat that is to take him there. It puts them ashore where a
+swimmer beside the goal would come out of the water: at the foot of the ladder of a carrier, on the nearest beach. The place of an order is brought
+down to the ground first, as for a squad on foot. It goes there by the boats' own mesh (docs/navmesh.md), which nothing had used so far: that mesh has
+no main zone, for no flag is afloat. Everybody gets off, and none of them gets back into it for a minute. Out at sea nobody gets off because there is no way on: it looks for
+another shore. A player of the squad who sits in it, but not at its wheel, is with them; one at the wheel has it to himself.
+
+`Cross.active 0`: as before, each for himself (docs/retail-fixes.md, "Bots use boats to cross water").
+
+### Whoever flies
+
+`AirBrain.cpp`. The shipped strategy hears of the orders of its own commander only: a pilot in a squad led by a player had nowhere to go and circled
+where he was. He flies to what a player has told him, or his squad, now; over a ship to its deck, not to the bottom of the sea. Those in the back get out
+within 60 m of the place, over a deck within 16 m of it, where they land on something dry; so does he when he is alone in it. Whoever has a gun
+stays with it, and so does everybody who is to stay with his leader. He does not land to pick somebody up.
 
 ### What stands in the way
 
@@ -206,11 +251,85 @@ and without a place of his own he heads for the first dry point on the way of hi
 What the engine calls a soldier's position is 1 m above the ground in every posture. All lines are counted from the
 ground (`standsAt`); the eyes are at 1.47, 0.96 and 0.37 m.
 
+### Who keeps the lookout
+
+When a squad stays at a place, longer than the few seconds in which it makes sure of a flag, one of three or more goes up to where one sees who comes, two
+of six or more: a roof, a floor, a rise at least 2.4 metres above it and within 45 metres, to which there is a way on foot or by a ladder. The others keep the
+ground. Who has a scope goes first, then who has a belt. `Lookouts.cpp` looks for these places once for each place that is held, a little every frame: it asks the
+mesh for floors on five levels, then looks in twelve directions from each; what counts is how high it is, how much of the ground 32 metres away
+he sees, how far it is, and whether something low stands at the edge to kneel behind (`lookoutWorth`). Up there he looks for a place that hides him, as anywhere.
+It takes a level with a mesh of the engine: the shipped ones know no roof. `Squad.log`: `lookouts around`, `goes up to keep the lookout`. `Squad.lookouts 0`: nobody.
+
 ### Targets
 
-`BBFire` still weighs the targets, but for the brain's bots an enemy he sees now counts twenty times as much as one
-he only knows of (`targetFactor`); the shipped choice can stay with a man behind a wall. Aiming without a shot for
-`Fight.noShot` seconds sends him on to another target. The shipped pause of 20 s after such a failure is left out.
+`BBFire` still weighs the targets, but for the brain's bots whoever is in sight now and within reach of his weapon goes first
+(`goesBefore`), whatever another is worth: the shipped score of a tank behind a house is hundreds of times that of the man
+in front of him. Among those he cannot shoot, one he sees counts twenty times as much as one he only knows of (`targetFactor`).
+Aiming without a shot for `Fight.noShot` seconds sends him on to another target. The shipped pause of 20 s after such a failure is
+left out.
+
+**Reach.** `weaponTemplate.maxRange` is where the shipped bots stop shooting, 75 to 110 metres for the guns of most mods, while
+they notice a standing man at 300: of all moments with an enemy soldier in sight and nobody aimed at, nine in ten were that. From a
+rest, not on his way somewhere, he shoots `Fight.beyond` times as far (`reachOf`), a round or two at a time and up to four from a
+belt (`roundsAt`), with a gun that hits with its round and reaches `Fight.beyondFrom` metres at least. How well he hits out there is
+what the deviation of the weapon and his level make of it. 1 gives the mod's own distance back.
+
+**Which gun.** The mod says what each weapon does to a man and from how near to how far; the shipped choice takes the strongest one in reach,
+so a sniper aims through his scope at somebody in the same room. Within 10 to 24 metres a rifle for aimed shots (`weaponType Sniper`, or one that
+reaches 130 metres with fewer than 30 rounds) counts for less, and he draws his pistol (`handy`, `suitsNow`); what he has in his hand already counts
+a little more, so he does not change it with every step of the other. A launcher he takes in his hands while he waits somewhere and hears a tank
+(`gunToHold`).
+
+### What they hear
+
+The shipped senses keep a list of what each bot hears: an engine, steps, a shot within the radius that the mod gives it
+(`aiTemplatePlugIn.setSoundSphereRadius`, `weaponTemplate.setSoundSphereRadius`), at the exact place, whatever the weather, always. Little comes of
+it: a turn of the head at times. And a round that passes within ten metres tells the shooter's place to the metre, with a silencer as well.
+
+For the brain's bots a noise is a clue (`EarBrain.cpp`, rules in `HearingRules.h`): something is over there, about that far.
+
+- **From how far.** The radius of the mod, times `Hear.reach`, less in rain, in a storm and in wind (`weather::noiseAt`), less while he runs, much less for a
+  second after his own shot, in a vehicle, and after a flash, and by the `perception` of his level. Whoever goes bent or lies makes no steps, as in retail.
+- **Where.** His own idea of it, metres beside the place, the more the further away and the fainter it is (`offBy`, `believed`); another one every 2.5 seconds
+  and another one for each bot. He never gets the place itself.
+- **What he does.** He looks there: at once when it is near, for a second or so every five to nine when all of it is far away, however many guns there are (`attends`), never away from somebody he has just seen.
+  Within `Hear.near` metres he stops running. Steps or a shot at two thirds of that behind his back make him stop and turn round, once in eight seconds. At a flag
+  that they hold one goes to where he hears somebody walk, whether the flag turns or not.
+- **What he does not.** Nobody shoots at a noise, looks for cover against it or plans a way round it, and the commander is not told.
+
+**A round without a shot.** Of a gun fired at him he hears the shot far further than its radius (`reportCarries`, the cube of it: 50 metres, what a weapon has that says
+nothing, become 139; 90 become 810), but one of 30 metres and less, a silencer, no further than that. Beyond it he knows the way the rounds
+came, 14 degrees to either side, and not from how far: he takes cover on the right side and looks for the man in the wrong place.
+
+**What a radar shows.** Tracks that a radar of the mod tells him or his side ([ability-radar.md](ability-radar.md)) turn his head as a noise does, no more.
+`Hear.radar 0` leaves them out.
+
+`BotBrain.log`: `hears`, `stops and turns round`, `hears somebody walk`. `BotStats.log`: `ears`. `Hear.active 0`: as before.
+
+### Whoever does not show himself any more
+
+An enemy they have seen near the place they hold or take, and who has gone into hiding, waits for them as they wait for him: up to
+83 seconds of watching a place 26 metres away, measured in a match of a player. A flag is not taken as long as he is in its zone.
+So one or two of them go round to where they see that place from its side (`HuntBrain.cpp`, rules in `HuntRules.h`), when nobody of
+their side has seen him for `Hunt.after` seconds, the bold sooner, and 0.6 times that for one in the zone of the flag; within
+`Hunt.within` metres, up to `Hunt.longest` seconds after he was seen, at most half of those who are there and `Hunt.most` after one
+man. A grenade or gas goes there first, `Hunt.grenade` seconds after he was seen last, from whoever has one, has nobody in sight and none
+of his own near the place or about to run past it (`grenadeAt`, thrown as smoke is, `AIBot/GadgetUse.cpp`; `oursComeBy`, for every grenade; its
+blast is the least it keeps from them, where the game takes 7 metres). Those who stay fire at the place for as long as one is on
+his way round it (`mateGoesTo`), however long ago the man was seen, and hold their fire once he sees it himself; what those rounds do to him, player or bot, is [suppression.md](suppression.md). Where to: `findCover` with `PurposeFlank` around four points 14
+metres from him, 35 to 105 degrees to his side; it has to see him, 10 to 34 metres from him, by a way that hides. There he looks for 2.5
+seconds: whoever is not there any more is forgotten by the whole side (`nobodyThere`), and he goes back to his place. No bot knows
+more than what one of them has seen. `BotStats.log`: `hunts`. `Hunt.active 0` turns it off.
+
+**On a roof, or another floor.** From beside him down there nobody sees him. When the navigation mesh has a way up, by stairs or a ladder, he goes
+up to him, to a few metres from where he was, to a place from which one walks straight to him: a street on a slope is as high as the roof
+beside it, and a gap lies between them. Without a way up he goes to where the roof can be seen from, 27 metres from it. The shipped navigation
+meshes know no ladder and no roof: this takes a level with a mesh of its own (docs/navmesh.md).
+
+**One nobody has seen.** Every player at a flag sees it stand still, or turn the wrong way, although he is at it: somebody is in its zone. `Hunt.search`
+seconds of that with nobody in sight, and one or two of them look for him (`goesLooking`, rule in `goesWell`): a place inside the zone that he does not
+see from where he stands and that none of his side has been to in the last 40 s, roofs and upper floors above him first. He looks there for 2.5 s, then
+at the next, for a minute, then a minute not. The others do not fire at a mere guess. `BotBrain.log`: `looks for him`, `has looked there`. `Hunt.search 0`: never.
 
 ### Armour
 
@@ -261,8 +380,8 @@ directions, or the squad waits one floor too low.
 
 ## What the bots know
 
-Nothing the team does not: an enemy counts once the shipped senses saw or heard him, for `Danger.contactAge`
-seconds, at the place where he was last noticed. Comrades learn it within `Danger.voice` metres, the squad always.
+Nothing the team does not: an enemy counts once the shipped senses saw him or his fire came in, for `Danger.contactAge`
+seconds, at the place where he was last noticed. What they only hear is a clue, no enemy: see *What they hear*. Comrades learn it within `Danger.voice` metres, the squad always.
 An enemy in a clear line of sight is noticed after a while, depending on distance, posture and movement
 (`Sight.*`); this can only delay what the shipped senses would have reported.
 
@@ -302,6 +421,7 @@ level works without the brain too).
 | `Commander.log` | how each squad takes a defended place: from where, with how many, in what time, and where it was beaten back |
 
 `Log.every 0` keeps only tasks and refusals; `Log.follow <bot>` writes every decision of one bot.
+No log of the engine grows beyond 48 MB (`Core/GameLogs.h`): its last line then says so. The next start begins anew.
 
 ## Not done yet
 

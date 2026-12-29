@@ -43,6 +43,11 @@
 #include "../../../../Core/Debug.h"
 #include "../../../../Core/Ids.h"
 #include "../../../GameServer/BotFireLog.h"   // [CHOSEN, not recovered] bot fire log
+#include "../../../Vision/VisionEngine.h"          // [CHOSEN, not recovered] docs/visions.md
+#include "../../../Effects/EffectRounds.h"         // [CHOSEN, not recovered] docs/effects.md
+#include "../../../Effects/EffectMoments.h"        // [CHOSEN, not recovered] docs/effects.md
+#include "../../../Feel/ShakeEngine.h"             // [CHOSEN, not recovered] docs/camera-shake.md
+#include "../../../Lamps/ShotLamps.h"               // [CHOSEN, not recovered] docs/lamps.md
 #include "../../../../IO/Stream/IStream.h"
 
 namespace dice {
@@ -856,18 +861,20 @@ const Mat4& FireComp::getProjectileOrigin() const
         }
         else
         {
-            ICameraObject* const camera = player->getCamera();
+            // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": a state can let the weapon of an empty seat
+            // fire. Without a player, or his camera, the round comes out of the weapon.
+            ICameraObject* const camera = player ? player->getCamera() : 0;
             if (!camera || camera->getViewMode() != static_cast<CameraViewMode>(2))
             {
                 // Retail asks the player for its camera a second time on this arm.
-                ICameraObject* const currentCamera = player->getCamera();
+                ICameraObject* const currentCamera = player ? player->getCamera() : 0;
                 IObject* cameraObject = 0;
                 if (currentCamera)
                 {
                     cameraObject = static_cast<IObject*>(
                         currentCamera->queryInterface(IID_IObject));
                 }
-                m_projectileOrigin = cameraObject->getAbsoluteTransformation();
+                m_projectileOrigin = cameraObject ? cameraObject->getAbsoluteTransformation() : firearm()->getAbsoluteTransformation();
             }
             else
             {
@@ -880,11 +887,11 @@ const Mat4& FireComp::getProjectileOrigin() const
         IPlayerControlObject* const pco = findPlayerControlObject(firearm());
         if (!pco)
         {
-            ICameraObject* const camera = player->getCamera();
+            ICameraObject* const camera = player ? player->getCamera() : 0;
             IObject* cameraObject = 0;
             if (camera)
                 cameraObject = static_cast<IObject*>(camera->queryInterface(IID_IObject));
-            m_projectileOrigin = cameraObject->getAbsoluteTransformation();
+            m_projectileOrigin = cameraObject ? cameraObject->getAbsoluteTransformation() : firearm()->getAbsoluteTransformation();
         }
         else
         {
@@ -1110,6 +1117,16 @@ bool FireComp::launchProjectile(int index)
 
     if (launched && m_template->getBatchSize() > 0)
         m_dummyShotsFired = m_template->getBatchSize() - 1;
+#if !DEDICATED
+    if (launched)
+    {
+        vision::fired(*firearm());                          // [CHOSEN, not recovered] docs/visions.md: its barrel gets warm
+        const Vec3 muzzle = { origin.m[12], origin.m[13], origin.m[14] };
+        feel::fired(*firearm(), muzzle);                    // [CHOSEN, not recovered] docs/camera-shake.md
+        effects::fired(*firearm());                         // [CHOSEN, not recovered] docs/effects.md, "Of a weapon"
+        lamps::fired(*firearm(), origin);                   // [CHOSEN, not recovered] docs/lamps.md
+    }
+#endif
     return launched;
 }
 
@@ -1323,6 +1340,9 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
                     }
                 }
                 tracer->initOnLaunch();
+#if !DEDICATED
+                effects::traced(*tracerObject);                                     // [CHOSEN, not recovered] docs/effects.md, tracer.effect
+#endif
             }
         }
     }

@@ -33,6 +33,7 @@ const Number kNumbers[] = {
     { "duration",   &AssetSheet::duration,   1, 600,  kSees | kMen | kShip },
     { "radius",     &AssetSheet::radius,     0, 2000, kFalls | kFlies | kMen | kShip },
     { "follow",     &AssetSheet::follow,     0.1f, 20, kFlies },
+    { "pace",       &AssetSheet::pace,       10, 400, kLooks },
     { "burn",       &AssetSheet::burn,       0, 1000, of(KindJam) },
     { "top",        &AssetSheet::top,        10, 5000, of(KindJam) },
     { "shells",     &AssetSheet::shells,     1, 60,   kFalls },
@@ -61,7 +62,7 @@ const Word kWords[] = {
 // Of what jams or looks: words out of a list, as a line of their own or as the notches of a dial.
 struct Choice { const char* name; std::string AssetSheet::* field; unsigned int kinds; const char* words; };
 const Choice kChoices[] = {
-    { "effect",  &AssetSheet::effect,  of(KindJam), "map, lock, both, cover or decoys" },
+    { "effect",  &AssetSheet::effect,  of(KindJam), "blind, shield, both or decoys" },
     { "targets", &AssetSheet::targets, kFlies,      "all, or some of foot, ground, air, sea" },
     { "share",   &AssetSheet::share,   kLooks,      "commander, squad or team" },
     { "measure", &AssetSheet::measure, kLooks,      "radar or original" },
@@ -70,6 +71,39 @@ const Choice kChoices[] = {
     { "who",     &AssetSheet::who,     kMen,        "squad or team" },
     { "gunner",  &AssetSheet::gunner,  kShip,       "commander, auto or none" },
 };
+std::string lower(std::string text);
+
+// What a client may be told to draw: a word, or a picture in Menu/Pages of its mod.
+bool isLook(const std::string& word, std::string& read)
+{
+    static const char* const kLookWords[] = { "lost", "snow", "waves", "glitch", "dead", "beam", "rings" };
+    read = lower(word);
+    for (const char* const one : kLookWords)
+        if (read == one)
+            return true;
+    read = word;
+    return word.find('.') != std::string::npos && link::isPlain(word);
+}
+bool isColour(const std::string& word, std::string& read)
+{
+    static const char kDigits[] = "0123456789abcdef";
+    read = lower(word);
+    if (read.size() == 7 && read[0] == '#' && read.find_first_not_of(kDigits, 1) == std::string::npos)
+        return true;
+    int part[3] = { -1, -1, -1 };
+    char rest = 0;
+    if (std::sscanf(word.c_str(), "%d/%d/%d%c", &part[0], &part[1], &part[2], &rest) != 3)
+        return false;
+    read = "#";
+    for (const int one : part)
+    {
+        if (one < 0 || one > 255)
+            return false;
+        read += kDigits[one / 16];
+        read += kDigits[one % 16];
+    }
+    return true;
+}
 bool isChoice(const std::string& of, const std::string& word)
 {
     return of == "effect" ? jam::effectOf(word) != 0 : of == "targets" ? jam::whoOf(word) != 0
@@ -273,7 +307,7 @@ void AssetBook::made(const std::string& owner, const std::string& type, const st
     const std::string id = found->kind < KindStrike ? kKinds[found->kind] : name;
     if (found->kind >= KindStrike)
     {
-        if (!isName(id, 40) || sheet(id))
+        if (!isName(id, link::kAssetName) || sheet(id))
             m_wrong.push_back(where + owner + ": left out, for its name is one of the game or longer than 40 letters");
         else if (m_all.size() >= static_cast<std::size_t>(kMostAssets))
             m_wrong.push_back(where + owner + ": left out, for there are " + std::to_string(kMostAssets) + " already");
@@ -335,8 +369,8 @@ void AssetBook::say(const std::string& owner, const std::vector<std::string>& wo
 const std::vector<std::string>& AssetBook::lines()
 {
     static const std::vector<std::string> all = { "enabled", "name", "hint", "icon", "post", "from", "group", "team", "order", "minPlayers", "reloadTime", "first", "charges", "choice", "range",
-        "noChoice", "start", "radius", "duration", "follow", "path", "speed", "mode", "targets", "share", "measure", "radar", "effect", "burn", "top", "projectile", "shells", "rhythm", "delay",
-        "angle", "height", "safe", "object", "count", "life", "who", "places", "clear", "glide", "orbit", "gun", "noGun", "gunner", "health", "body" };
+        "noChoice", "start", "radius", "duration", "follow", "path", "speed", "pace", "mode", "targets", "share", "measure", "radar", "effect", "burn", "top", "projectile", "shells", "rhythm", "delay",
+        "angle", "height", "safe", "object", "count", "life", "who", "places", "clear", "glide", "orbit", "gun", "noGun", "gunner", "health", "body", "look", "lookColor", "lookFrames" };
     return all;
 }
 
@@ -420,10 +454,39 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
             else if (!isChoice(what, all))
                 why = one.words;
             else
-                sheet.*one.field = all;
+                sheet.*one.field = what == "effect" ? jam::effectWord(all) : all;
             return why.empty();
         }
-    if (what == "group")
+    if (what == "look" || what == "lookcolor" || what == "lookframes")
+    {
+        if (!(kFlies & of(sheet.kind)))
+            why = "it has none" + kind;
+        else if (what == "lookframes")
+        {
+            float frames = 0.0f, rate = 12.0f;
+            if (!number(first, frames) || frames < 1.0f || frames > 64.0f || (words.size() > 2 && (!number(words[2], rate) || rate < 0.0f || rate > 60.0f)))
+                why = "how many frames the picture has side by side (1 to 64), and how many of them a second (0 to 60; 12)";
+            else
+            {
+                sheet.lookFrames = static_cast<int>(frames + 0.5f);
+                sheet.lookRate = rate;
+            }
+        }
+        else
+        {
+            std::string read[2];
+            for (std::size_t i = 1; i < 3 && i < words.size() && why.empty(); ++i)
+                if (what == "look" ? !isLook(words[i], read[i - 1]) : !isColour(words[i], read[i - 1]))
+                    why = what == "look" ? "beam, lost, snow, waves, glitch, dead, rings or a picture like images/my_jam.png, for its side and then for the other one"
+                                         : "a colour, #ff605a or 255/96/90, for its side and then for the other one";
+            if (first.empty())
+                why = "a word for its side, and one for the other one";
+            for (int side = 0; side < 2 && why.empty(); ++side)
+                if (!read[side].empty())
+                    (what == "look" ? sheet.look : sheet.lookColour)[side] = read[side];
+        }
+    }
+    else if (what == "group")
     {
         const std::string name = lower(first);
         if (!isName(name, 16))
@@ -509,7 +572,8 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
     }
     else if (what == "choice")
     {
-        const std::string name = lower(first), notch = words.size() > 2 ? lower(words[2]) : std::string(), times = words.size() > 3 ? lower(words[3]) : std::string();
+        const std::string name = lower(first), times = words.size() > 3 ? lower(words[3]) : std::string();
+        std::string notch = words.size() > 2 ? lower(words[2]) : std::string();
         float factor = 0.0f;
         if (!isName(name, 12) || !isName(notch, 12) || times.size() < 2 || times[0] != 'x' || !number(times.substr(1), factor) || factor < 0.1f || factor > 20.0f)
         {
@@ -522,6 +586,8 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
                 why = std::string(one.words) + ", as one word: ground-air";
                 return false;
             }
+        if (name == "effect")                   // two older words for the same are one notch, and the later one says what it costs
+            notch = jam::effectWord(notch);
         std::size_t at = 0;
         while (at < sheet.dials.size() && sheet.dials[at].name != name)
             ++at;
@@ -592,7 +658,9 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
     }
     else if (what == "start")
     {
-        const Start one = { sheet.id, lower(first), words.size() > 2 ? lower(words[2]) : std::string(), where };
+        Start one = { sheet.id, lower(first), words.size() > 2 ? lower(words[2]) : std::string(), where };
+        if (one.dial == "effect" && !jam::effectWord(one.notch).empty())
+            one.notch = jam::effectWord(one.notch);
         m_starts.push_back(one);                // its notches may come later
     }
     else
@@ -875,6 +943,15 @@ void spread(int number, int all, float radius, unsigned int lot, float& x, float
     z = away * std::sin(turn);
 }
 
+std::string lookOf(const AssetSheet& sheet, bool other)
+{
+    const int side = other ? 1 : 0;
+    if (sheet.look[side].empty() && sheet.lookColour[side].empty())
+        return std::string();
+    return (sheet.look[side].empty() ? std::string("-") : sheet.look[side]) + "," + (sheet.lookColour[side].empty() ? std::string("-") : sheet.lookColour[side]) + ","
+        + std::to_string(sheet.lookFrames) + "," + shortest(sheet.lookRate);
+}
+
 std::string tellOf(const AssetSheet& sheet)
 {
     std::string line = safe(sheet.id) + "|" + std::to_string(sheet.kind) + "|" + std::to_string((sheet.standard ? 1 : 0) + (sheet.removed ? 2 : 0) + 4 * sheet.from) + "|" + shortest(sheet.radius)
@@ -895,7 +972,7 @@ bool readTold(const std::string& line, AssetSheet& sheet)
     const std::vector<std::string> fields = fieldsOf(line);
     AssetSheet one;
     float kind = 0.0f, flags = 0.0f;
-    if (fields.size() < 16 || fields.back() != "." || !isName(fields[0], 40) || !number(fields[1], kind) || kind < 0.0f || kind >= kAssetKinds || !number(fields[2], flags) || flags < 0.0f || flags > 11.0f
+    if (fields.size() < 16 || fields.back() != "." || !isName(fields[0], link::kAssetName) || !number(fields[1], kind) || kind < 0.0f || kind >= kAssetKinds || !number(fields[2], flags) || flags < 0.0f || flags > 11.0f
         || !number(fields[3], one.radius) || !number(fields[4], one.delay) || !number(fields[5], one.order) || !number(fields[6], one.duration)
         || !number(fields[7], one.reloadTime) || !number(fields[12], one.follow) || !number(fields[13], one.speed))
         return false;
@@ -907,7 +984,8 @@ bool readTold(const std::string& line, AssetSheet& sheet)
     one.needs = fields[8];
     one.name = fields[9];
     one.hint = fields[10];
-    one.icon = fields[11];
+    if (link::isPicture(fields[11]))
+        one.icon = fields[11];
     one.path = fields[14];
     for (std::size_t at = 15; at + 1 < fields.size();)
     {

@@ -186,6 +186,11 @@ inline ID3DXBuffer* compile(const void* source, std::size_t size, const D3DXMACR
 bool leaveOutThoseOfTheMod(const char* effect);
 unsigned int timesLeftOut();            // what was read of the shaders before counts no more when this has changed
 
+// Whether that effect of the engine's own is there, "shaders/openbf2_hud". A mod with a manifest of its own goes without all of them, and so does a
+// level of the night (BF2Engine.cpp); what needs one is left out then. Ask before shaderManagerGetEffect: the loader shows a box for a file that is
+// not there, and the game stands still behind it. Asked with every picture, it looks again every two seconds.
+bool isThere(const char* effect);
+
 } // namespace engineshader
 } // namespace dx9rend
 } // namespace hfe

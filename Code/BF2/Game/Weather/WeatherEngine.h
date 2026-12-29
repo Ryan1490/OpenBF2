@@ -6,6 +6,7 @@
 
 #include "WeatherFile.h"
 #include "WeatherLand.h"
+#include "WeatherPlan.h"
 
 #include "../../Math/Vec3.h"
 
@@ -27,13 +28,19 @@ const File&  file();
 float halfOfMap();                      // its half width in metres; 0: not known yet
 const Land& land();                     // not ready before some seconds of weather; on a dedicated server, of one with a mist
 Weather::Place placeOf(const Vec3& at);
+// The wind over the level without its gusts, that of the map and that of the weather, metres a second: the server and every computer that knows the weather have the same.
+Vec3 windNow();
 // How far a bot sees from there, metres, that would see `own` on a clear day. The player beside it sees the same through the picture.
 float sightFrom(const Vec3& eye, float own);
 // And whether it sees through what stands on the way to a place, such as the wall of a storm of sand that has not come to the bot yet.
 bool sees(const Vec3& eye, const Vec3& place);
+// How much of what a bot could hear there the rain, the storm and the wind cover, 0 to 1.
+float noiseAt(const Vec3& at);
 
 // --- the server, a player's own game among them ---
 // Before the level's scripts. `demo`: one is played back; who watches it decides, unless the demo has a weather of its own.
+// openbf2.con of the mod runs, or has run. What it says counts where nobody has chosen anything: a server has read its own settings by then, and they stay.
+void modLines(bool run);
 void levelBegins(const std::string& levelPath, const std::string& levelName, bool server, bool demo);
 void levelScriptsRan();                 // before the rules of the match speak: what the map sets itself, openbf2_weather.con
 void roundBegins();
@@ -59,6 +66,7 @@ struct Settings
     bool  maps;                         // what a map asks for counts
     float from;                         // degrees, where the wind comes from; below 0: as the climate has it
     float log;                          // seconds between two lines on stderr; 0: none
+    std::vector<Turn> then;             // what comes in the course of each round
 
     Settings();
 };
@@ -74,6 +82,8 @@ std::string setRestarts(bool restarts);
 std::string setMaps(bool count);
 std::string setFrom(float degrees);
 void        setLog(float seconds);
+// "blizzard 10 5 again" adds one, "none" takes all of them away; without words it answers what they are.
+std::string setThen(const std::vector<std::string>& words);
 // On this map alone, or on all of them while none is loaded. A part of a weather (WeatherFile.h): of a kind, of "all", or without one of the
 // weather that is there; how often a kind comes, and the minutes that one stays, in the mode "dynamic".
 // "default" takes back what has been set.

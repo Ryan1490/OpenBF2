@@ -15,7 +15,7 @@ of its tab: *This mod does not offer it. The mod has to write: openbf2.combat.ki
 | Bots return in waves | `aiSettings.spawnWaves` | `ai/AIDefault.ai` |
 | Healing, and how fast | `gameLogic.regenEnabled` | `GameLogicInit.con` |
 | Weather | `openbf2.weather.mode` | `openbf2.con`, or `openbf2_weather.con` of the level |
-| Kits, idle leader, wait counted from the death, unlockable weapons, card of the killer, look at the killer, numbers of a hit, battle plan, installations at a lost flag, range of the commander, cameras of the mates | `openbf2.kits.mixing`, `squads.idleLeader`, `kits.waitAfterDown`, `kits.unlocks`, `combat.killerPanel`, `combat.killerView`, `combat.damageNumbers`, `command.plans`, `command.postsNeedFlag`, `command.range`, `command.cameras` | `openbf2.con` |
+| Kits, idle leader, wait counted from the death, unlockable weapons, card of the killer, look at the killer, numbers of a hit, battle plan, installations at a lost flag, range of the commander, cameras of the mates, marks of the squad, missile warning, shaking of the view, stunned by bombs, thrown by hits, suppression | `openbf2.kits.mixing`, `squads.idleLeader`, `kits.waitAfterDown`, `kits.unlocks`, `combat.killerPanel`, `combat.killerView`, `combat.damageNumbers`, `command.plans`, `command.postsNeedFlag`, `command.range`, `command.cameras`, `squads.marks`, `combat.missiles`, `feel.shake`, `feel.stun`, `feel.hits`, `feel.suppression` | `openbf2.con` |
 
 *Bot Brain* turns on each system of the bots that the mod has a line for, its navigation as well, and no other one.
 
@@ -136,6 +136,8 @@ server, and `drops::levelRan` puts it in the place of what the map has said, onc
 *Commander* has a switch for each thing that the commanders of this mod have, the five of the game and those in `Weapons/common/RemoteControlledObjects` ([command-assets.md](command-assets.md)). One that is switched off is not there for either side in this
 match, for players and for bots. It is a word at the end of the line of a match, `drone,jammercontrolobject` (`GameSetup::without`), and `matchrules::withoutOfMatch` tells it when the book of the assets is read.
 
+One that the chosen map does not have (its guns, its dish or its trailer do not stand on it in this size, or nothing is let fall there) is grey and says so; one that a side alone has says which one (`Rules::assetRow`).
+
 ## Several maps
 
 A list of layouts that follow each other, up to 64 on each side, kept in the same file (`list` lines, `shuffled`). Each entry has all of its own
@@ -153,13 +155,15 @@ whether it has bots, where the engine would go by the one before.
 | Wait at the start | `m_startDelay`; with bots the engine has always used 0, and still does unless it is chosen |
 | Healing | `gameLogic.regen*` of [armour regeneration](armor-regeneration.md); `regenAIDefault` lets bots heal where a model says that only players do |
 | Weather | `openbf2.weather.*` of [the weather](weather.md): what the map [sets itself](weather.md#the-weather-of-a-map), its original sky without any weather, one that changes as the climate of the map has it, or one kind for the whole match |
+| Until; then; until; … | `openbf2.weather.then` ([weather.md](weather.md#what-comes-in-the-course-of-a-round)): the weather of a match goes on like a programme, six of them at most. Each stays for so many minutes, until a side is down to so much of its tickets, or till the round ends; then comes another one, or all of it begins again. What comes after is asked only where something can, and nothing of it beside *The map's settings* |
 | Kits to put together | `openbf2.kits.mixing` of [the kits](kits.md) |
 | Wait counted from the death | `openbf2.kits.waitAfterDown`: with it the time on the ground and the wait are two numbers of their own; without it, as in retail, the first is taken off the second |
 | Unlockable weapons | `openbf2.kits.unlocks`: locked, all open, or by [the career](career.md) of the player |
 | Free camera | `sv.allowFreeCam`: whether the dead may fly over the map; a realistic match never has it |
 | Bots return | one after the other, or a whole side together every 10 to 60 seconds: `aiSettings.spawnWaves` of [bots in waves](bot-waves.md) |
-| Battle plan | `openbf2.command.plans`: whether the commander may lead his side by [a plan](battle-plan.md) |
+| Orders one after the other | `openbf2.command.plans`: whether an order of the commander can wait until the squad is done with [the one before](commander.md#an-arrow-is-an-order) |
 | Bot commander | `aiSettings.commanderSystem` and `Command.assist` of [the bot commander](bot-commander.md): as the mod has it (nothing is said), off, or ours, who then has with him those of our bots, squads and navigation that the mod has a line for. Not with the original bots |
+| Artillery, drones, scans and paradrops of the bot commander | seconds between two that he uses by himself, or never: `Command.guns`, `Command.drones`, `Command.scan`, `Command.men` of [the bot commander](bot-commander.md) |
 | Commander near his installations | `openbf2.command.range`, [how far he may go](commander.md): anywhere, 60, 120, 200 or 300 m |
 | Installations at a lost flag | `openbf2.command.postsNeedFlag`: off for whoever has lost it, or as in the original game |
 | Cameras of the mates | `openbf2.command.cameras`: over the [dish](cameras.md), always, never |

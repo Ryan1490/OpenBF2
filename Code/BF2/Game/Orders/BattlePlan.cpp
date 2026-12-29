@@ -223,6 +223,40 @@ bool Runner::fails(const Field& now)
     return true;
 }
 
+const Next* Chain::look(const Field& now, int squad)
+{
+    if (!m_on || m_next.empty() || squad < 1 || squad > kSquads)
+        return 0;
+    const Point& goal = m_now.part.goal();
+    const Field::Squad& his = now.squads[squad];
+    const float x = his.at.x - goal.x, z = his.at.z - goal.z;
+    const bool there = his.there && x * x + z * z < 45.0f * 45.0f;
+    const std::map<int, int>::const_iterator flag = now.flags.find(m_now.flag);
+    const bool attacks = m_now.part.tool == Arrow && flag != now.flags.end();
+    const bool ours = attacks && flag->second == now.team;
+    if (!m_known)
+    {
+        m_known = true;
+        m_ours = ours;
+    }
+    if (!there || now.time < m_there)
+        m_there = -1.0;
+    else if (m_there < 0.0)
+        m_there = now.time;
+    const double stays = m_now.part.tool == Position || m_now.part.tool == Watch ? 20.0 : 3.0;
+    const bool taken = ours && !m_ours;             // whoever took it, and wherever its leader is by now
+    const float east = his.to.x - goal.x, north = his.to.z - goal.z;
+    const bool lies = his.told && east * east + north * north < 60.0f * 60.0f;
+    const bool gone = m_lay && !lies;               // taken off them: a place that they cannot reach would keep all the others waiting
+    m_lay = m_lay || lies;
+    if (!taken && !gone && (m_there < 0.0 || now.time - m_there < stays || (attacks && !ours)))
+        return 0;
+    const Next next = m_next.front();
+    m_next.erase(m_next.begin());
+    begins(next);
+    return &m_now;
+}
+
 } // namespace plan
 } // namespace hfe
 } // namespace dice

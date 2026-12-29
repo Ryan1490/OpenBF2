@@ -1314,7 +1314,26 @@ void SquadCoordinator::getSquadPosition(Vec3& position)
 // used directly, including the absence of an empty-vector or negative-index guard.
 SquadMember* SquadCoordinator::getSquadLeader()
 {
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives": the game names the next leader some steps after
+    // the last one is gone. Until then his number may lie past the end of the list: the first of them stands in.
+    if (m_squadLeaderIndex < 0 || m_squadLeaderIndex >= static_cast<int>(m_squadMembers.size()))
+        return m_squadMembers.empty() ? 0 : m_squadMembers[0];
     return m_squadMembers[m_squadLeaderIndex];
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A squad may look at a vehicle that has no record yet": whether each living member who
+// sits in something the bots know has the record of it for his side. What a squad does in one step asks for these records in some twenty places,
+// and retail checks none of them.
+bool SquadCoordinator::membersKnown()
+{
+    for (std::size_t index = 0; index < m_squadMembers.size(); ++index)
+    {
+        IAIPlayer* const player = m_squadMembers[index]->getPlayer();
+        IAIObject* const vehicle = player && player->getIsAlive() ? player->getCurrentVehicle() : 0;
+        if (vehicle && !informationManager->getInformation(vehicle->getInformation(m_side + 1)))
+            return false;
+    }
+    return true;
 }
 
 // Signed count consumed by the manager's comparisons.

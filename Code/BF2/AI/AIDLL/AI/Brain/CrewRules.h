@@ -342,6 +342,41 @@ float stopAlong(float length, float before, float from, float back, const Fits& 
     return -1.0f;
 }
 
+// ---- what is caught somewhere
+
+const double kFrees = 5.0;                  // seconds that one try lasts
+const int kMostFrees = 4;                   // tries before it is given up
+
+// The keys of one try, `since` seconds after it began: back the way it came; back, to one side and to the other; to and fro. `ahead`: it was
+// going forward when it was caught.
+inline void freeKeys(int tries, double since, bool ahead, float& throttle, float& turn)
+{
+    throttle = turn = 0.0f;
+    if (since < 0.0 || since > kFrees)
+        return;
+    const float back = ahead ? -1.0f : 1.0f;
+    throttle = back;
+    if (tries == 2)
+        turn = since < 0.5 * kFrees ? 1.0f : -1.0f;
+    else if (tries > 2)
+    {
+        throttle = static_cast<int>(since / 1.25) % 2 ? -back : back;
+        turn = (tries % 2 ? 1.0f : -1.0f) * (since < 0.5 * kFrees ? 1.0f : -1.0f);
+    }
+}
+
+// The last place of its trail that is so far from where it is caught, the first one if none is; -1 without a trail.
+inline int backAlong(const std::vector<Vec3>& trail, const Vec3& caught, float metres)
+{
+    for (std::size_t i = trail.size(); i-- > 0;)
+    {
+        const float x = trail[i].x - caught.x, z = trail[i].z - caught.z;
+        if (x * x + z * z >= metres * metres)
+            return static_cast<int>(i);
+    }
+    return trail.empty() ? -1 : 0;
+}
+
 // Beside its way: metres to the right (left: negative) it stands, so that the widest of the others gets past. `left` and `right`:
 // how far its middle can go to each side; `half`: its own half width; `keep`: what its mesh keeps off every wall; `lane`: what
 // the others need; `room`: metres from wall to wall below which it is a passage. False where it would stop the way up.

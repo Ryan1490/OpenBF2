@@ -265,6 +265,47 @@ void thingsInTheWay()
     check(!world.joined(BodySoldier, kWest, {0.0f, 2.0f, 0.0f}), "the top of a crate is not joined to the ground");
 }
 
+// Where one looks round something: beside each corner that sticks out, on either side of it, and in no corner of a room.
+void corners()
+{
+    World world;
+    NavmeshShape house;
+    box(house, -4.0f, -1.0f, -3.0f, 4.0f, 3.0f, 3.0f);
+    add(world.scene, house);
+    world.build();
+    const NavmeshStore& store = world.stores[BodySoldier];
+    std::vector<Vec3> places;
+    store.corners({0.0f, 0.0f, 0.0f}, 12.0f, 2.0f, 2.0f, places);
+    check(places.size() == 8, "a house has four corners, and each two sides");
+    int beside[4] = {0, 0, 0, 0};
+    bool close = true;
+    for (std::size_t i = 0; i < places.size(); ++i)
+    {
+        const Vec3& at = places[i];
+        const float x = std::fabs(at.x) - 4.0f, z = std::fabs(at.z) - 3.0f;
+        ++beside[(at.x > 0.0f ? 1 : 0) + (at.z > 0.0f ? 2 : 0)];
+        // Along one of its walls, a step from the end of it, and no further from the wall than a man is wide.
+        close = close && ((x > 0.08f && x < 0.6f && z < -0.1f && z > -0.8f) || (z > 0.08f && z < 0.6f && x < -0.1f && x > -0.8f));
+    }
+    check(beside[0] == 2 && beside[1] == 2 && beside[2] == 2 && beside[3] == 2, "two at each corner");
+    check(close, "right behind the edge of a wall");
+    places.clear();
+    store.corners({0.0f, 0.0f, 0.0f}, 2.0f, 2.0f, 2.0f, places);
+    check(places.empty(), "none further off than asked");
+    // The four walls round a yard: from inside, corners in which there is nothing to look round.
+    World yard;
+    const float walls[4][6] = {{-8.0f, -1.0f, -8.0f, 8.0f, 3.0f, -7.5f}, {-8.0f, -1.0f, 7.5f, 8.0f, 3.0f, 8.0f}, {-8.0f, -1.0f, -8.0f, -7.5f, 3.0f, 8.0f}, {7.5f, -1.0f, -8.0f, 8.0f, 3.0f, 8.0f}};
+    for (int i = 0; i < 4; ++i)
+    {
+        NavmeshShape one;
+        box(one, walls[i][0], walls[i][1], walls[i][2], walls[i][3], walls[i][4], walls[i][5]);
+        add(yard.scene, one);
+    }
+    yard.build();
+    yard.stores[BodySoldier].corners({0.0f, 0.0f, 0.0f}, 7.3f, 2.0f, 2.0f, places);
+    check(places.empty(), "nothing to look round in the corners of a yard");
+}
+
 void doors()
 {
     const struct { float width; int body; bool passes; const char* what; } cases[] = {
@@ -1446,6 +1487,79 @@ void sameBytes()
     many.scene.level.solids[0].place[12] += 0.01f;
     many.scene.pack(second);
     check(navmeshHash(&first[0], first.size(), 0) != navmeshHash(&second[0], second.size(), 0), "another level, another key");
+}
+
+// docs/bot-soldiers.md: the ropes and lines somebody throws during the game. A line is longer than two squares, which is as far as
+// Detour joins them.
+void hungWays()
+{
+    World world;
+    NavmeshShape house;
+    box(house, -30.0f, -1.0f, -6.0f, -20.0f, 9.0f, 6.0f);
+    add(world.scene, house);
+    world.build();
+    const Vec3 roof = {-27.0f, 9.0f, 0.0f}, goal = {29.0f, 0.0f, -9.0f};
+    NavmeshStore& store = world.stores[BodySoldier];
+    NavmeshWays ways;
+    ways.open(store, BodySoldier, 0.3f, 0, 16);
+    std::vector<WayPoint> way;
+    check(!goes(ways, kEast, roof, way) && !goes(ways, roof, goal, way), "nothing leads up to a roof, and nothing down");
+    const auto crossings = [&](int crossing) {
+        int count = 0;
+        for (std::size_t i = 0; i < way.size(); ++i)
+            count += way[i].crossing == crossing;
+        return count;
+    };
+    const auto lay = [&](const std::vector<NavmeshJoin>& joins) {
+        ways.rest();
+        store.setJoins(joins);
+        store.join();
+        ways.changed();
+    };
+    const NavmeshJoin rope = {{-19.3f, 0.0f, 1.0f}, {-20.6f, 9.0f, 1.0f}, CrossRope, false, -1, 0.0f};
+    const NavmeshJoin line = {{-20.6f, 9.0f, 0.0f}, {22.0f, 0.0f, 4.0f}, CrossZipline, false, -1, 0.0f};
+    lay({rope, line});
+    NavmeshSpot from, to;
+    check(store.laid(0) == 1 && store.laid(1) == 1 && !store.isFar(0, from, to) && store.isFar(1, from, to), "both are ways, one way each");
+    check(goes(ways, kEast, roof, way) && crossings(CrossRope) == 1 && !crossings(CrossZipline), "he goes up the rope, not up the line");
+    check(goes(ways, roof, goal, way) && crossings(CrossZipline) == 1 && !crossings(CrossRope), "and down the line");
+    bool starts = false, comes = false;
+    for (std::size_t i = 1; i < way.size(); ++i)
+        if (way[i].crossing == CrossZipline)
+        {
+            starts = std::fabs(way[i - 1].at.x + 20.6f) < 0.8f && way[i - 1].at.y > 8.0f;
+            comes = std::fabs(way[i].at.x - 22.0f) < 0.8f && std::fabs(way[i].at.y) < 0.5f && i + 1 < way.size();
+        }
+    check(starts && comes && std::fabs(way.back().at.x - goal.x) < 0.5f && std::fabs(way.back().at.z - goal.z) < 0.5f,
+          "to where it begins, along it, and on from where it ends");
+    check(goes(ways, kWest, goal, way) && !crossings(CrossRope) && !crossings(CrossZipline), "who is down there stays there: it is no shorter");
+    // Whatever changes in the squares it leaves, crosses or ends in, it goes on leading there.
+    const NavmeshGrid& grid = store.grid();
+    for (int square = 0; square < grid.count(); ++square)
+    {
+        ways.rest();
+        store.put(square % grid.across, square / grid.across, world.tiles[BodySoldier][square]);
+        store.join();
+        ways.changed();
+        check(goes(ways, roof, goal, way) && crossings(CrossZipline) == 1, "a square made again does not cut the line");
+    }
+    ways.rest();
+    const int last = static_cast<int>((22.0f - grid.originX) / grid.size) + static_cast<int>((4.0f - grid.originZ) / grid.size) * grid.across;
+    store.put(last % grid.across, last / grid.across, NavmeshTile());
+    store.join();
+    ways.changed();
+    check(store.laid(1) == 0 && !goes(ways, roof, goal, way), "without a floor where it ends it is no way");
+    ways.rest();
+    store.put(last % grid.across, last / grid.across, world.tiles[BodySoldier][last]);
+    store.join();
+    ways.changed();
+    check(goes(ways, roof, goal, way) && crossings(CrossZipline) == 1, "with the floor it is back");
+    NavmeshJoin jump = line;
+    jump.crossing = CrossJump;
+    lay({rope, jump});
+    check(store.laid(1) == 0 && !goes(ways, roof, goal, way), "nobody jumps that far");
+    lay(std::vector<NavmeshJoin>());
+    check(!goes(ways, kEast, roof, way) && !goes(ways, roof, goal, way), "gone, they lead nowhere");
 }
 
 // Squares that somebody has tampered with. What passes for sound is used as the game uses it: nothing may look beyond its bytes,
@@ -3549,6 +3663,7 @@ int main()
     }
     openGround();
     thingsInTheWay();
+    corners();
     doors();
     headroom();
     floorsAndSlopes();
@@ -3572,6 +3687,7 @@ int main()
     ways();
     slopes();
     sameBytes();
+    hungWays();
     tampered();
     folded();
     crowded();

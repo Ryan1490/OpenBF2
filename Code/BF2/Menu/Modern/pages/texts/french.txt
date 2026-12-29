@@ -76,12 +76,6 @@ image.fineColors=1 | Oui
 image.loadingPictures | Images de chargement | Quatre photos de la carte, ou un fond dessiné sans image. Le fond léger économise jusqu'à 80 Mo.
 image.loadingPictures=1 | Photos
 image.loadingPictures=0 | Fond léger
-image.autoPictures | Photos automatiques | À la première partie sur une carte sans photo, le jeu en prend quatre et les range dans son dossier Info. Une image faite à la main n'est jamais remplacée.
-image.autoPictures=1 | Oui
-image.autoPictures=0 | Non
-image.autoMinimap | Minicarte automatique | À la première partie sur une carte, le jeu dessine sa minicarte vue du dessus et la range dans son dossier Info. Une minicarte faite à la main n'y est jamais remplacée.
-image.autoMinimap=1 | Oui
-image.autoMinimap=0 | Non
 image.textureMips | Textures calmes au loin | Fabrique les versions réduites qui manquent à certaines textures : le sol et les murs ne scintillent plus au loin.
 image.textureMips=0 | Non
 image.textureMips=1 | Oui
@@ -149,6 +143,13 @@ video.lights=3 | 200 m
 shadows.contact | Ombre de contact | Assombrit le pied des objets et des soldats, là où ils touchent le sol.
 shadows.contact=0 | Non
 shadows.contact=1 | Oui
+light.lamps | Lampes en nombre | Chaque lampe, éclair ou incendie éclaire ce qui l'entoure, et les murs arrêtent la lumière.
+light.lamps=0 | Non
+light.lamps=1 | Oui
+light.bounce | Lumière qui rebondit | Les murs et le sol renvoient la lumière qu'ils reçoivent, avec leur couleur.
+light.bounce=0 | Non
+light.bounce=1 | Oui
+light.lamps.ofMod | Ce mod ne l'a pas : openbf2.con
 video.shadows | Ombres calculées | Non : aucune ombre calculée, ni celles de 2005, ni les complètes.
 video.shadows=0 | Non
 video.shadows=3 | Oui
@@ -174,6 +175,51 @@ video.antialiasing=16Samples | 16×
 screen.fitHud | Interface au format de l'écran | Pour un mod dont l'interface en jeu est faite pour un seul format, comme le 21:9 : elle garde ses proportions et reste aux bords en 16:9, 16:10 ou 32:9.
 screen.fitHud=0 | Non
 screen.fitHud=1 | Oui
+hud.zone | Largeur de l'interface en jeu | Sur un écran large, garde l'interface plus près du centre, comme sur un écran moins large. Vaut pour tous les mods. Un viseur ou un masque couvre toujours tout l'écran.
+hud.zone=0 | Tout l'écran
+hud.zone=2.3333 | Comme en 21:9
+hud.zone=1.7778 | Comme en 16:9
+hud.zone=1.3333 | Comme en 4:3
+hud.size | Taille de l'interface en jeu | Vaut pour tous les mods : ce qui se trouve dans un coin de l'écran grandit ou rapetisse. Le viseur et ce qui est au centre ne changent pas.
+hud.size.unit | %%
+hud.opacity | Opacité de l'interface en jeu | Vaut pour tous les mods.
+hud.opacity.unit | %%
+hud.colours | Couleurs de l'interface en jeu | Vaut pour tous les mods : écarte les couleurs que certains yeux confondent.
+hud.colours=usual | Celles du mod
+hud.colours=deutan | Rouge et vert distincts
+hud.colours=tritan | Bleu et jaune distincts
+hud.key.hide | Cacher toute l'interface | Une touche qui enlève toute l'interface de l'écran, et la rend.
+hud.key.mark | Repère rapide | Montre à l'escouade, bots compris, l'endroit que vous regardez. Deux fois de suite : danger. Seulement si le serveur le permet.
+hud.key.page | Page suivante de l'interface | Quand le mod donne plusieurs pages à son interface.
+hud.motion | Secousses de l'interface | Quand le mod fait trembler ou bouger son interface. Un brouillage ennemi reste toujours visible.
+hud.motion=full | Celles du mod
+hud.motion=less | Légères
+hud.motion=none | Aucune
+hud.key.turn | Tourner l'arme vers le contact | Sur un véhicule qui a un radar : l'arme du poste va vers le contact que vous regardez, à sa vitesse, sans tirer. Bouger la souris la rend.
+vision.key.next | Vision suivante | Jour, nuit, chaleur : ce que l'arme ou le véhicule sait montrer, l'un après l'autre.
+vision.key.1 | Vision 1 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.2 | Vision 2 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.3 | Vision 3 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.4 | Vision 4 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.5 | Vision 5 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.6 | Vision 6 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.7 | Vision 7 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.8 | Vision 8 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.9 | Vision 9 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+hud.relief | Relief de l'interface | Quand le mod pose son interface sur une visière bombée qui suit la tête avec un léger retard.
+hud.relief=1 | Comme le mod le veut
+hud.relief=0 | À plat
+screens.live | Écrans du décor | Les écrans d'une carte ou d'un véhicule qui montrent ce que voit une caméra. Seulement avec un mod qui en a.
+screens.live=auto | Selon le préréglage
+screens.live=full | En direct
+screens.live=half | En direct, deux fois moins d'images
+screens.live=still | Une image toutes les cinq secondes
+hud.volume | Volume de l'interface en jeu | Les sons que le mod donne à son interface : alertes, touches, boutons. À part des autres volumes.
+hud.volume.unit | %%
+screen.frameLimit | Limite d'images par seconde | En partie, le jeu ne dépasse pas cette cadence : moins de chaleur et de bruit, et une carte graphique qui garde de la marge pour les moments difficiles.
+screen.frameLimit=0 | Aucune
+screen.frameLimit=screen | Celle de l'écran
+screen.frameLimit.unit | # i/s
 screen.wantedRate | Cadence visée | Sous cette cadence, le jeu réduit de lui-même la portée des ombres, leur mise à jour au loin et la distance des modèles détaillés, puis les remonte. Jamais la distance de vue ni l'herbe.
 screen.wantedRate=0 | Aucune
 screen.wantedRate.unit | # i/s
@@ -259,6 +305,8 @@ sound.music.unit | %%
 sound.voices.unit | %%
 sound.camera | Caméra d'un coéquipier | Ce que l'on entend en regardant à travers la caméra d'un autre. Le même curseur est à côté de l'image.
 sound.camera.unit | # %
+sound.wait | Combats pendant l'attente | Ce qui reste du bruit des combats quand vous êtes mort et choisissez où revenir. 0 : silence.
+sound.wait.unit | # %
 sound.spotted.unit | # %
 sound.spottedRepeat.unit | # %
 sound.voipReceive.unit | %%
@@ -450,73 +498,18 @@ fact.magazines | Chargeurs
 fact.carried | Quantité emportée
 fact.reload | Rechargement
 fact.noise | Entendue par les bots à
+fact.speed.launcher | Vitesse du projectile
+fact.speed.thrown | Vitesse du lancer
+fact.shots.thrown | Explosions pour abattre
+fact.shots.placed | Explosions pour abattre
+fact.shots.blade | Coups pour abattre
+fact.damage.blade | Dégâts d'un coup
+fact.magazine.launcher | Coups par chargeur
 fact.perMinute | /min
-plan.map | Carte
-plan.plan | Plan
-plan.cameras | Caméras
-plan.steps | LES ÉTAPES
-plan.add | Ajouter une étape
-plan.instead | Si ça rate
-plan.when | L'ÉTAPE # PART QUAND
-plan.signal | Mon signal
-plan.taken | Drapeau pris
-plan.lost | Drapeau perdu
-plan.delay | Après # s
-plan.placed | Tous en place
-plan.spotted | Ennemi repéré
-plan.title.signal | À mon signal
-plan.title.taken | Dès que # est pris
-plan.title.lost | Si # est perdu
-plan.title.delay | # s après
-plan.title.placed | Dès que tous sont en place
-plan.title.spotted | Dès qu'un ennemi est repéré
-plan.title.instead | Si ça rate
-plan.empty | Tracez sur la carte.
-plan.arrow | #1 va à #2
-plan.attack | #1 attaque #2
-plan.position | #1 tient #2
-plan.watch | #1 surveille #2
-plan.meet | #1 se retrouve à #2
-plan.artillery | Artillerie : #2
-plan.crate | Ravitaillement : #2
-plan.drone | Drone : #2
-plan.vehicle | Véhicule : #2
-plan.everybody | Tout le monde
-plan.point | ce point
-plan.kept | PLANS POUR CETTE CARTE
-plan.keptAbout | #1 étapes · #2
-plan.keptAbout1 | 1 étape · #2
-plan.mine | à vous
-plan.ofMod | livré avec le mod
-plan.new | Nouveau
-plan.copy | Copier
-plan.erase | Effacer
-plan.name | Plan #
-plan.for | TRACER POUR
-plan.all | Toutes
-plan.tool.arrow | Flèche
-plan.tool.position | Position
-plan.tool.watch | Guet
-plan.tool.meet | Rendez-vous
-plan.tool.artillery | Artillerie
-plan.tool.crate | Caisse
-plan.tool.drone | Drone
-plan.tool.vehicle | Véhicule
-plan.hint.none | Choisissez une escouade et un outil. Clic droit sur un tracé : l'effacer.
-plan.hint.arrow | Clic, glissez, lâchez. Sur un drapeau, la flèche est une attaque.
-plan.hint.place | Cliquez l'endroit.
-plan.go | Donner le signal
-plan.next | Signal suivant
-plan.stop | Arrêter
-plan.begin | Lancer le plan
-plan.over | Dernière étape
-plan.on | EN COURS : #
-plan.about | environ #
-plan.stay | tenir
-plan.bots | Les bots partent à l'étape. Un chef joueur accepte ou refuse sa part, comme un ordre normal.
-plan.yours | Le plan du commandant
-plan.step | Étape #
-plan.secret | La suite est réservée aux chefs d'escouade et au commandant.
+command.map | Carte
+command.cameras | Caméras
+command.point | ce point
+command.after | ensuite
 tab.command | Commandement
 camera.look | Image des caméras | Celle d'un coéquipier, et la vue satellite : grain, lignes, bords courbés. Une antenne abîmée se voit toujours.
 camera.look=full | Comme une vraie caméra
@@ -540,12 +533,12 @@ command.key.hold | Tenir la position | Un ordre pour les escouades choisies : re
 command.key.all | Choisir toutes les escouades, ou aucune | Pour donner le même ordre à tout le camp. Une seule escouade se choisit par son numéro.
 command.key.eyes | Caméras, ou la carte | La caméra d'un homme de l'escouade choisie, ou de la première. Il faut une antenne debout.
 command.key.live | Vue du ciel, ou la carte | Passe de la carte à l'image en direct. Il faut une antenne debout.
-command.key.plan | Plan de bataille, ou la carte | Dessiner un plan de bataille, ou revenir à la carte.
 command.key.artillery | Artillerie | Se sert de ce moyen. Le lieu se clique ensuite sur la carte.
 command.key.drone | Drone | Se sert de ce moyen. Le lieu se clique ensuite sur la carte.
 command.key.scan | Balayage | Se sert de ce moyen.
 command.key.crate | Ravitaillement | Se sert de ce moyen. Le lieu se clique ensuite sur la carte.
 command.key.vehicle | Véhicule | Se sert de ce moyen. Le lieu se clique ensuite sur la carte.
+command.key.jam | Brouilleur, page Escouade | Un chef le demande au commandant. Le lieu se clique ensuite sur la carte.
 command.page=modern | Le nôtre
 command.page=original | Celui du mod
 command.chief | COMMANDANT
@@ -598,7 +591,7 @@ command.why.there | déjà tous sur la carte
 command.why.empty | plus aucun
 command.why.busy | remorque prise : #
 command.asset.jammer | Brouilleur
-command.jammer.hint | un lieu, ou une escouade à suivre
+command.jammer.hint | lieu, ou escouade à suivre
 command.asset.paradrop | Parachutage
 command.paradrop.hint | un lieu, pour l'escouade choisie ou tout le camp
 command.room | places : #
@@ -606,16 +599,17 @@ command.forSquad | pour l'escouade #
 command.aims | encore # · cliquez pour viser
 command.aiming | encore # · visée depuis l'avion
 command.pressGunner | Cliquez l'endroit dans l'image : l'avion y tire pendant 15 s.
-command.whereOrSquad | un lieu, ou une escouade à suivre
+command.whereOrSquad | lieu, ou escouade à suivre
 command.along | suit l'escouade #
 command.costAlong | en suivant une escouade : #
-command.foe | brouillage ennemi, vers ici
-jam.map | Cartes brouillées
-jam.lock | Missiles brouillés
-jam.both | Cartes et missiles brouillés
-jam.cover | Alliés protégés des missiles
+command.foe | Brouillage ennemi
+jam.lost | SIGNAL PERDU
+jam.blind | Brouillage
+jam.shield | Protection
+jam.both | Brouillage et protection
 jam.decoys | Leurres
-jam.told.map | BROUILLÉ
+jam.foe.shield | Missiles brouillés
+jam.told.map | SIGNAL PERDU
 jam.told.lock | VERROUILLAGE BROUILLÉ
 command.charges | reste #
 command.cost | Recharge après ce tir : #
@@ -630,17 +624,18 @@ dial.kind | Type
 dial.mode | Recherche
 sum.shells | # obus
 sum.places | # places
-dial.path | Trajet
+dial.path | Parcours
 notch.still | fixe
 notch.once | aller
 notch.back | aller-retour
 notch.loop | boucle
+dial.pace | Vitesse du balayage
 dial.own | d'origine
 notch.mode.sweep | tournante
 notch.mode.cone | cône
 notch.mode.pulse | impulsions
 notch.mode.steady | continue
-dial.effect | Brouille
+dial.effect | But
 dial.targets | Vise
 dial.targets.look | Cherche
 dial.share | Pour
@@ -656,11 +651,14 @@ notch.radius.x1.6 | large
 notch.duration.x0.6 | courte
 notch.duration.x1 | normale
 notch.duration.x1.6 | longue
-notch.map | carte
-notch.lock | missiles
+notch.blind | aveugler
+notch.shield | protéger
+notch.decoys | tromper
 notch.both | les deux
-notch.cover | protéger
-notch.decoys | leurres
+notch.about.blind | Leurs cartes et leurs caméras ne montrent plus rien dans la zone.
+notch.about.shield | Leurs missiles ne trouvent aucune cible dans la zone, ni depuis elle.
+notch.about.decoys | Leurs cartes montrent des hommes qui n'existent pas.
+notch.about.both | Aveugle et protège à la fois. Plus long à recharger.
 notch.all | tous
 notch.foot | à pied
 notch.ground | véhicules
@@ -716,16 +714,27 @@ command.reach.notIn | Pas encore sur le terrain : caisse et véhicule seulement,
 command.reach.soon | coupé dans # s
 command.press | Cliquez l'endroit sur la carte. Clic droit : annuler.
 command.pressWheel | Cliquez l'endroit. Molette : le rayon ; Ctrl et molette : la carte. Clic droit : annuler.
-command.pressWay | Dessinez son trajet en gardant le clic, ou cliquez étape par étape. Molette : le rayon ; Ctrl et molette : la carte.
-command.pressWayOn | #. Entrée, ou un clic sur la dernière étape : il part. Clic droit : l'enlever.
-command.whereWay | dessinez son trajet
+command.pressWay | Cliquez chaque étape du parcours, ou dessinez-le en gardant le clic. Molette : le rayon ; Ctrl et molette : la carte.
+command.pressWayOn | #. Entrée, le bouton Envoyer, ou un clic sur la dernière étape : il part. Clic droit : enlever l'étape.
+command.whereWay | cliquez les étapes du parcours
+command.whereAll | cliquez les étapes, ou une escouade à suivre
+command.waySteps | Parcours : # étapes
+command.waySteps1 | Parcours : # étape
+command.wayBack | Enlever la dernière
+command.wayNone | Tout effacer
+command.wayGo | Envoyer
+command.goesWith | Suivre #
+command.spottedMan | Soldat signalé
+command.spottedRide | Véhicule signalé
+mark.whatever | Ce qui est là
 command.wayEnds | il s'arrête là : #
 command.pressTurn | Tournez le cône vers ce qu'il doit voir, puis cliquez. Clic droit : annuler.
 command.pressScan | Cliquez encore sur le balayage pour le lancer. Clic droit : annuler.
 command.again | cliquez encore
-command.pressRight | Choisissez un ordre, puis cliquez l'endroit. Clic droit : ne plus choisir d'escouade.
-command.chooseSquad | Choisissez une escouade : dans la liste, sur la carte, ou par son numéro au clavier. Le rond du numéro en ajoute une.
+command.pressRight | Tirez une flèche depuis une escouade pour l'envoyer. Avec Maj : après ce qu'elle fait déjà. Clic droit : tous les ordres et moyens.
+command.chooseSquad | Tirez une flèche depuis une escouade pour l'envoyer. Avec Maj : après ce qu'elle fait déjà. Clic droit : tous les ordres et moyens.
 command.sent | Envoyé : #
+command.unsent | Pas envoyé : le chef de cette escouade n'est pas en jeu
 command.job.other | #
 command.job.move | Va vers #
 command.job.take | Prend #
@@ -734,6 +743,8 @@ command.job.destroy | Détruit : #
 command.job.repair | Répare : #
 command.job.transport | Transporte vers #
 command.job.follow | Suit #
+command.asked | attend sa réponse
+command.agreed | accepté
 command.progress.2 | Fait
 command.progress.3 | Abandonné
 command.progress.4 | Refusé
@@ -822,10 +833,93 @@ radio.voteKick | Exclure #1 ?
 radio.voteChief | Remplacer le commandant #1 ?
 radio.for | Pour
 radio.against | Contre
+radio.offers.artillery | Artillerie prête : la demander où vous regardez ?
+radio.offers.drone | Drone prêt : le demander où vous regardez ?
+radio.offers.vehicle | Véhicule prêt : le demander où vous regardez ?
+radio.offers.crate | Caisse prête : la demander où vous regardez ?
+radio.there | Ici
 radio.wants.artillery | Artillerie : #1 ?
 radio.wants.drone | Drone : #1 ?
 radio.wants.vehicle | Véhicule : #1 ?
 radio.wants.crate | Ravitaillement : #1 ?
+radio.wants.own | #1 : #2 ?
+radio.wants.now | #1 ?
+radio.chief | #1 · commandant
+radio.commander | Commandant
+radio.you | Vous
+radio.asks.artillery | Artillerie demandée
+radio.asks.drone | Drone demandé
+radio.asks.vehicle | Véhicule demandé
+radio.asks.crate | Ravitaillement demandé
+radio.asks.scan | Balayage demandé
+radio.asks.own | Demandé : #1
+radio.askedFor | #1 : #2
+radio.askedForOwn | Demandé : #1, #2
+radio.no.artillery | Artillerie refusée
+radio.no.drone | Drone refusé
+radio.no.vehicle | Véhicule refusé
+radio.no.crate | Ravitaillement refusé
+radio.no.scan | Balayage refusé
+radio.no.own | Refusé : #1
+radio.because | #1 : #2
+radio.becauseOwn | Refusé : #1, #2
+radio.soon | #1 : accordé, dès que c'est prêt
+radio.go.artillery | Tir d'artillerie sur #1
+radio.go.drone | Drone envoyé sur #1
+radio.go.vehicle | Véhicule envoyé sur #1
+radio.go.crate | Ravitaillement envoyé sur #1
+radio.go.scan | Balayage en cours
+radio.go.own | #1 : en route vers #2
+radio.goes | #1 : en route
+ask.of | DEMANDER AU COMMANDANT
+ask.show | Voir sur la carte
+ask.said | MESSAGES
+ask.all | tout voir
+ask.fold | replier
+ask.where | cliquez l'endroit sur la carte
+ask.now | pour toute la carte
+ask.ready | prêt chez le commandant
+ask.unknown | à demander
+ask.or | ou
+ask.refusedFor | #1 : #2
+ask.refused | refusé
+ask.refused.artillery | refusée
+ask.promised | accordé, dès que c'est prêt
+ask.promised.artillery | accordée, dès que c'est prêt
+ask.promisedIn | accordé · dans #
+ask.promisedIn.artillery | accordée · dans #
+ask.comes | accepté · en route
+ask.comes.artillery | acceptée · en route
+ask.comes.scan | accepté · en cours
+ask.comesTo | accepté · arrive sur #
+ask.comesTo.artillery | acceptée · tir sur #
+ask.waits | demandé il y a #
+ask.waits.artillery | demandée il y a #
+ask.why.allies | des alliés sont trop près
+ask.why.base | trop près d'une base ennemie
+ask.why.busy | un autre est déjà en route
+ask.why.cooldown | en recharge
+ask.why.cooldown.artillery | canons en recharge
+ask.why.destroyed | installation détruite
+ask.why.destroyed.artillery | canons détruits
+ask.why.destroyed.drone | station détruite
+ask.why.destroyed.scan | antenne détruite
+ask.why.empty | plus rien à envoyer
+ask.why.enemies | des ennemis sont trop près
+ask.why.few | pas assez de joueurs
+ask.why.flag | installation à un drapeau perdu
+ask.why.nobody | escouade inconnue
+ask.why.none | il n'y en a pas sur cette carte
+ask.why.off | pas sur ce serveur
+ask.why.old | son jeu ne connaît pas ce moyen
+ask.why.other | impossible maintenant
+ask.why.place | pas à cet endroit
+ask.why.post | personne au poste
+ask.why.range | trop loin
+ask.why.rank | c'est au chef de le demander
+ask.why.rate | trop de demandes à la suite
+ask.why.sky | pas de ciel ouvert à cet endroit
+ask.why.there | un autre est encore sur la carte
 radio.advice | Conseil de l'IA
 radio.advice.other | Envoyer #1 : #2 ?
 radio.advice.take | Envoyer #1 prendre #2 ?
@@ -839,9 +933,18 @@ radio.because.damaged | Abîmé : #1.
 radio.because.charge | Une charge sur : #1.
 radio.told.other | #1
 radio.told.done | Fait : #1.
+radio.told.taken | Bien reçu. #1 #2
+radio.told.yes | Bien reçu.
+radio.told.no | Refuse l'ordre.
 radio.told.abandoned | Abandonne. #1
 radio.told.refused | Refuse. #1
 radio.refused | Refusé
+radio.why.busy | Un autre est déjà en route.
+radio.why.flag | Son installation est à un drapeau perdu.
+radio.why.off | Pas sur ce serveur.
+radio.why.range | C'est trop loin.
+radio.why.rank | C'est au chef de le demander.
+radio.why.rate | Trop de demandes à la suite.
 radio.why.other | Impossible maintenant.
 radio.why.cooldown | En recharge.
 radio.why.allies | Des alliés sont trop près.
@@ -931,8 +1034,8 @@ order.toMeans | demandes
 group.combat | COMBAT
 group.command | SUR LA PAGE DU COMMANDANT
 field.hits | Dégâts que vous faites | Un petit nombre au-dessus de celui que vous touchez. Le serveur peut l'interdire.
-field.hits=total | Un nombre qui monte
-field.hits=each | Un par tir
+field.hits=total | Cumulés
+field.hits=each | Par tir
 field.hits=never | Jamais
 field.hitHead | Tir à la tête en couleur | Le nombre d'un tir à la tête est plus grand et d'une autre couleur.
 field.hurt | Dégâts que vous recevez | Le morceau de vie perdu reste rouge un instant sur votre barre, avec le nombre à côté.
@@ -974,6 +1077,26 @@ killer.nothing | Vous ne l'avez pas touché
 killer.in | en
 killer.head | # à la tête
 killer.heads | # à la tête
+menu.marks | SIGNALER ICI
+menu.sayAll | DIRE À TOUS LES CHEFS
+menu.sayTo | DIRE AUX ESCOUADES CHOISIES
+mark.soldier | Soldats
+mark.sniper | Sniper
+mark.tank | Char
+mark.apc | Blindé
+mark.jeep | Jeep
+mark.aa | Antiaérien
+mark.heli | Hélico
+mark.jet | Avion
+mark.boat | Bateau
+say.artillery | Artillerie prête
+say.drone | Drone prêt
+say.crate | Caisse prête
+say.vehicle | Véhicule prêt
+say.commend | Félicitations
+say.rebuke | Réprimande
+say.follow | Suivez les ordres
+say.danger | Tir d'artillerie !
 menu.whoPlays | Qui joue ?
 menu.localProfile | LOCAL
 menu.onlineProfile | EN LIGNE
@@ -1196,6 +1319,10 @@ menu.cancel | Annuler
 menu.newProfile | Nouveau profil
 menu.otherProfile | Changer de profil
 menu.original | Menu d'origine
+menu.mods | Changer de mod
+menu.modNow | EN COURS
+menu.modStart | Relancer avec ce mod
+menu.modsAbout | Le jeu se ferme, puis revient avec le mod choisi et le même profil. Un mod qui ne déclare pas nos pages garde son menu d'origine : on y change de mod sous « Communauté ».
 menu.quit | Quitter le jeu
 menu.resume | Reprendre
 menu.leave | Quitter la partie
@@ -1270,29 +1397,77 @@ tab.game | Jeu | Ce que le jeu fait pour vous pendant une partie.
 tab.menu | Interface | Style, couleurs et taille de ces pages. Un mod peut apporter les siens.
 group.feet | À PIED
 group.play | PARTIE
+group.feel | SENSATIONS
+view.shake | Secousses de la vue | Explosions, tirs de canon et véhicules qui passent. 100 % : comme le mod les a réglées. À 0, la vue ne bouge plus.
+view.shake.unit | # %
+view.blur | Flou de l'écran | La part de ce qu'une bombe proche et la suppression font à l'image : flou, traînées, éclair. 100 % : comme le mod l'a réglé. Un serveur peut l'imposer en entier à tout le monde.
+view.blur.unit | # %
+view.ringing | Sifflement d'oreille | Le volume du sifflement après une bombe, du cœur quand on est à terre et du son de la suppression. Les autres sons restent étouffés.
+view.ringing.unit | # %
+group.shaking | ATELIER : CE QUI SE RESSENT
+shaking.what | Objet | Tout ce que vous avez ressenti depuis le début de la carte : armes, projectiles, véhicules, votre soldat quand il est touché. Rien n'est écrit dans le mod.
+shaking.none | Vous n'avez encore rien ressenti sur cette carte. Tirez, lancez une grenade, prenez un coup ou approchez d'un véhicule réglé, puis revenez.
+shaking.isBurst | CameraShakeComp actif | Coupé : cet objet redevient celui du jeu d'origine. Ligne : active.
+shaking.isPass | VehicleShakeComp actif | Coupé : cet objet redevient celui du jeu d'origine. Ligne : active.
+shaking.isStun | ExplosionStunComp actif | Coupé : cet objet redevient celui du jeu d'origine. Ligne : active.
+shaking.isHit | HitReactionComp actif | Coupé : cet objet redevient celui du jeu d'origine. Ligne : active.
+shaking.isFright | ProjectileSuppressionComp actif | Coupé : cet objet redevient celui du jeu d'origine. Ligne : active.
+shaking.power | Puissance | La force au plus près. 60 : un obus de char, 120 : une grosse bombe, 6 : un char qui roule. Ligne : power.
+shaking.whole | Pleine force jusqu'à | En deçà, toute la puissance. Ligne : radius, premier nombre.
+shaking.whole.unit | # m
+shaking.gone | Plus rien après | Au-delà, rien ne se sent. Ligne : radius, second nombre.
+shaking.gone.unit | # m
+shaking.time | Durée du choc | Le reste s'éteint ensuite de lui-même. Ligne : time.
+shaking.time.unit | # s
+shaking.roll | Part de roulis | La vue penche d'un côté et de l'autre. Ligne : axes, premier nombre.
+shaking.side | Part de côté | La vue part à gauche et à droite. Ligne : axes, deuxième nombre.
+shaking.rise | Part de haut en bas | Ligne : axes, troisième nombre.
+shaking.slow | Tremble à partir de | Vitesse du véhicule. Ligne : speed, premier nombre.
+shaking.slow.unit | # m/s
+shaking.fast | Toute sa force à | Vitesse du véhicule. Ligne : speed, second nombre.
+shaking.fast.unit | # m/s
+shaking.frequency | Tremblements par seconde | Ligne : frequency.
+shaking.stun | Durée de l'état sonné | Au plus près ; de moins en moins en s'éloignant, et la moitié derrière un mur. Ligne : time.
+shaking.stun.unit | # s
+shaking.trail | Traînée | Le temps que laisse derrière lui ce qui bouge. Ligne : trail.
+shaking.trail.unit | # s
+shaking.blur | Flou | Ligne : blur.
+shaking.blur.unit | # %
+shaking.sway | Vue qui flotte | Surtout penchée sur le côté, pour que le viseur reste juste. Ligne : sway.
+shaking.sway.unit | #°
+shaking.muffle | Autres sons étouffés | Ligne : muffle.
+shaking.muffle.unit | # %
+shaking.speed | Vitesse des autres sons | 100 : comme d'habitude. Ligne : soundSpeed.
+shaking.speed.unit | # %
+shaking.view | Mouvement de la vue | Au plus, pour un coup. Ligne : view.
+shaking.view.unit | #°
+shaking.weapon | Mouvement de l'arme | En part de la largeur d'écran. Ligne : weapon.
+shaking.weapon.unit | # %
+shaking.comes | Arrive en | Ligne : time, premier nombre.
+shaking.comes.unit | # s
+shaking.goes | Passe en | Ligne : time, second nombre.
+shaking.goes.unit | # s
+shaking.damage | Entier à partir de | En part de vie perdue. Une petite blessure pousse moins. Ligne : fullDamage.
+shaking.damage.unit | # %
+shaking.miss | Une balle qui passe | Sur une jauge de 100. Compter par seconde de tir : ce nombre fois les balles par seconde. Ligne : nearMiss.
+shaking.missRadius | Compte jusqu'à | Pleine force jusqu'à la moitié. Ligne : nearMissRadius.
+shaking.missRadius.unit | # m
+shaking.impact | Une balle qui frappe tout près | Même derrière un abri. Ligne : impact.
+shaking.burst | Son explosion | Ligne : explosion.
+shaking.hold | Tenue après l'explosion | Ligne : explosionHold.
+shaking.hold.unit | # s
+shaking.most | Jamais au-delà de | Un pistolet inquiète, il ne cloue personne. Ligne : maxLevel.
+shaking.most.unit | # %
+shaking.distance | Distance de l'essai | À quelle distance de vous l'essai a lieu.
+shaking.distance.unit | # m
+shaking.try | Essayer | Joue l'effet maintenant, derrière cette page. Bouger un curseur le joue aussi.
+shaking.try=play | Jouer
+shaking.write | Garder les lignes | Écrit dans Documents\Battlefield 2\OpenBF2_shakes.con ce que vous avez changé, prêt à recopier dans le mod.
+shaking.write=write | Écrire
+shaking.written | OpenBF2_shakes.con écrit, objets : #.
+shaking.nothing | Rien n'a été changé.
+shaking.failed | Le fichier n'a pas pu être écrit.
 group.sight | RÉTICULE
-group.bots | NAVMESH DES BOTS
-bots.makeNavmesh | Le fabriquer au chargement | Une carte sans navmesh à elle s'en fait un au premier chargement (10 à 20 s de plus), gardé pour les fois suivantes. Coupé : les bots y prennent l'ancien. Vaut pour les mods qui utilisent le nouveau navmesh.
-navmesh.all | Toutes les cartes du mod | Fabrique d'avance le navmesh de chaque carte qui n'en a pas et le range avec la carte. Le jeu reste utilisable ; un nouveau clic arrête, et les cartes déjà faites gardent le leur.
-navmesh.all=make | Générer
-navmesh.all=stop | Arrêter
-navmesh.all=wait | Arrêt…
-navmesh.level | Carte à faire seule | La carte que vise le bouton du dessous.
-navmesh.one | Cette carte seulement | Fabrique le navmesh de cette carte, même si elle en a un : l'ancien est gardé à côté.
-navmesh.one=make | Générer
-navmesh.one=again | Générer de nouveau
-navmesh.one=stop | Arrêter
-navmesh.one=wait | Arrêt…
-navmesh.starting | Navmesh : préparation des cartes…
-navmesh.going | Navmesh en cours : #
-navmesh.stopping | Navmesh : arrêt en cours…
-navmesh.stopped | Navmesh arrêté. Cartes faites : #.
-navmesh.done | Navmesh terminé. Cartes faites : #. Détails dans NavmeshPreparation.log.
-navmesh.none | Rien à faire : chaque carte où des bots peuvent jouer a déjà son navmesh.
-navmesh.unfit | Aucune de ces cartes ne peut accueillir de bots : aucun navmesh fabriqué.
-navmesh.failed | Navmesh impossible pour : #. Raison dans NavmeshPreparation.log.
-navmesh.nothing | Le serveur dédié n'a pas pu démarrer : aucun navmesh fabriqué.
-navmesh.noServer | Il manque à côté du jeu le serveur dédié de cette version (bf2_w64ded.exe) : c'est lui qui les fabrique.
 group.style | STYLE
 ui.exchange | Échanger les deux touches
 mouse.raw | Souris brute | Lit la souris directement, sans l'accélération de Windows ni perte avec une souris rapide.
@@ -1481,6 +1656,7 @@ card.level2 | Tout
 card.note | Passez sur un drapeau, ou cliquez dessus : le reste vient de lui-même.
 chief.note | Passez sur un drapeau, ou cliquez sur lui ou sur une escouade : le reste vient de lui-même.
 card.atPlaces | DE PRÈS, AUTOUR DES DRAPEAUX
+card.seeks | CHERCHER SUR LA CARTE
 card.ground | FOND DE CARTE
 group.card | FICHE DE LA CARTE
 card.vehicles | Véhicules | Où sont les blindés, les avions et les hélicoptères.
@@ -1526,6 +1702,13 @@ down.about | On peut encore vous relever.
 down.medic | Médecin le plus proche
 down.nobody | aucun à moins de 150 m
 down.hold | maintenir pour abandonner
+roam.wheel | Molette
+roam.pace | vitesse
+roam.right | Clic droit
+roam.zoom | zoom, réglé à la molette
+roam.glide | mouvement fluide
+roam.hide | tout cacher
+roam.show | tout remontrer
 roam.key | Entrée
 roam.back | écran d'apparition
 roam.follow | voler ou suivre un allié
@@ -1533,8 +1716,11 @@ who.life | Vie
 who.vehicle | Véhicule
 who.aboard | À bord
 who.squad | Escouade
+who.empty | Vide
 who.leader | Chef d'escouade
 who.down | À terre
+who.destroyed | Détruit
+who.commander | Commandant
 card.names | Noms des drapeaux | À côté de chaque drapeau, là où ils ne couvrent rien.
 card.inset | Vignette | La carte entière dans un coin, quand la fiche n'en montre qu'une partie.
 card.delays | Délais de retour | Dans la liste des véhicules : le temps avant le suivant.
@@ -1617,6 +1803,7 @@ rule.vehicles1 | Sans aviation
 rule.vehicles2 | Sans blindés
 rule.vehicles3 | Infanterie seule
 rule.weather | Météo
+rule.weatherNone | Rien d'autre
 rule.weather0 | Réglages de la carte
 rule.weather1 | Changeante
 rule.weather2 | Ciel d'origine
@@ -1630,6 +1817,20 @@ rule.weather9 | Neige
 rule.weather10 | Tempête de neige
 rule.weather11 | Brouillard
 rule.weather12 | Tempête de sable
+rule.weatherNext | Puis
+rule.weatherNext3 | Puis
+rule.weatherNext4 | Puis
+rule.weatherNext5 | Puis
+rule.weatherNext6 | Puis
+rule.weatherWhen | Jusque
+rule.weatherFor2 | Jusque
+rule.weatherFor3 | Jusque
+rule.weatherFor4 | Jusque
+rule.weatherFor5 | Jusque
+rule.weatherAnew | Recommencer du début
+rule.forMinutes | pendant # min
+rule.untilTickets | à # % des tickets
+rule.toTheEnd | la fin de la manche
 rule.downTime | Temps à terre, pour être relevé
 rule.waitFrom | Attente comptée depuis la mort
 rule.waitFrom.about | Non : le temps passé à terre en est déduit, comme dans le jeu d'origine.
@@ -1637,6 +1838,14 @@ rule.unlocks | Armes à débloquer
 rule.unlocks0 | Verrouillées
 rule.unlocks1 | Toutes ouvertes
 rule.unlocks2 | Selon votre carrière
+rule.shakes | Secousses de la vue
+rule.shakes.about | Explosions, tirs de canon et véhicules proches font trembler la vue, comme le mod l'a réglé. Coupé : la secousse du jeu d'origine. Chaque joueur peut encore les réduire dans ses options.
+rule.stuns | Sonné par les bombes
+rule.stuns.about | Qui est tout près d'une bombe du mod est sonné quelques secondes : il entend mal et ne peut pas courir ; les bots n'y voient plus rien. Coupé : le flou et le sifflement du jeu d'origine.
+rule.hitJolts | Secoué par les coups
+rule.hitJolts.about | Un coup reçu pousse la vue et l'arme sur le côté, et gâche un instant la visée d'un bot.
+rule.suppression | Suppression
+rule.suppression.about | Les balles qui passent près rétrécissent la vue d'un ennemi, et les bots baissent la tête selon les mêmes nombres.
 rule.killerPanel | Fiche du tueur
 rule.killerPanel.about | Une fois mort, on lit qui vous a tué, avec quoi, de quelle distance et la vie qui lui reste. Le mode réaliste ne le dit jamais.
 rule.killerView | Vue du tueur
@@ -1645,8 +1854,8 @@ rule.untilBack | jusqu'au retour
 rule.waves | Bots : retour en jeu
 rule.waves.about | Par vagues, les bots morts d'un camp reviennent ensemble. Une attaque arrive alors groupée.
 rule.waves0 | Chacun son tour
-rule.plans | Plan de bataille
-rule.plans.about | Le commandant trace un plan en plusieurs étapes, et chaque escouade reçoit sa part.
+rule.plans | Ordres à la suite
+rule.plans.about | Avec Maj, l'ordre du commandant attend que l'escouade ait fini le précédent.
 rule.plans0.about | Les escouades ne reçoivent que des ordres simples.
 rule.plans1.about | Les chefs voient les étapes suivantes ; leurs soldats, l'étape en cours.
 rule.plans0 | Refusé
@@ -1661,6 +1870,18 @@ rule.commander0 | Coupé
 rule.commander1 | Il propose
 rule.commander2 | Il complète
 rule.commander3 | Il décide
+rule.assetNone | Absent de cette carte.
+rule.assetSide | Sur cette carte, seulement pour : #
+rule.botGuns | Artillerie du commandant bot
+rule.botGuns.about | Ce qu'il tire de lui-même, dans les deux camps. Il répond toujours à la demande d'un joueur.
+rule.botDrones | Drones du commandant bot
+rule.botDrones.about | En plus du temps de recharge du drone.
+rule.botScans | Balayages du commandant bot
+rule.botScans.about | En plus du temps de recharge du satellite.
+rule.botMen | Parachutages du commandant bot
+rule.botMen.about | Les renforts qu'il fait sauter près d'une escouade, si la carte les permet.
+rule.every | toutes les #
+rule.whenReady | Dès que possible
 rule.commandRange | Commandant près de ses installations
 rule.commandRange.about | Plus loin, il garde la caisse et le véhicule, deux fois moins souvent ; encore plus loin, ses ordres seulement.
 rule.commandRange0.about | Tous ses moyens marchent d'où qu'il soit sur la carte.
@@ -1703,6 +1924,11 @@ rule.kits1 | Objets de la même classe
 rule.kits2 | Objets de la même armée
 rule.kits3 | Tous les objets de la carte
 rule.idleLeader | Chef inactif remplacé après
+rule.marks | Repères de l'escouade
+rule.marks.about | Une touche montre un endroit à son escouade, bots compris, pendant autant de secondes. Deux fois de suite : danger.
+rule.marks0 | Aucun
+rule.missiles | Alerte missile
+rule.missiles.about | L'équipage qu'un missile poursuit sait d'où il vient et à quelle distance il est.
 rule.never | Jamais
 rule.realistic | Mode réaliste
 rule.realistic.about | Aucune marque quand un tir touche, pas de vue extérieure des véhicules, pas de caméra libre.
@@ -1742,7 +1968,7 @@ group.distance | DISTANCES ET DÉTAILS
 group.light | LUMIÈRE ET EFFETS
 group.pictures | IMAGES DES CARTES
 group.entering | FIN DE CHARGEMENT
-group.hud | FORMAT
+group.hud | INTERFACE EN JEU
 group.map | MINICARTE ET FONDS
 group.keyboard | CLAVIER
 group.colours | COULEURS
@@ -1783,6 +2009,9 @@ ui.backToStyle | Celle du style
 card.air | Drones et brouilleurs | Ceux de votre camp, avec le temps qu'il leur reste, et les parachutages.
 card.air=1 | Oui
 card.air=0 | Non
+card.feed | Fil des combats | Qui a abattu qui, et les messages radio, dans un coin de la carte.
+card.feed=1 | Oui
+card.feed=0 | Non
 card.ways | Trajets des drones | Le chemin que le commandant a dessiné, tant qu'ils volent.
 card.ways=1 | Oui
 card.ways=0 | Non
@@ -1825,14 +2054,18 @@ spawn.where | Choisir un point d'apparition
 spawn.keep | Garder pour la prochaine fois
 spawn.next | Vous êtes dans la partie : ces choix comptent à la prochaine apparition.
 spawn.change | Un autre clic permet encore de changer quelque chose.
-spawn.kept | L'équipement est retenu pour cette classe.
-spawn.ownSide | votre camp
+spawn.lost | Point perdu : #. Choisissez-en un autre.
+spawn.fixed | Points fixes
+spawn.leaders | Chef d'escouade
+spawn.vehicles | Véhicules
+spawn.landings | Parachutage
+spawn.youAre | VOTRE CAMP
 spawn.man | 1 soldat
 spawn.men | soldats
 spawn.sureSide | Vous allez mourir. Cliquez encore
 spawn.refusedSide | Refusé : camps à garder égaux
 spawn.vehicle | Véhicule (#)
-spawn.landing | Parachutage · places : #1 · #2
+spawn.landing | Places : #1 · #2
 spawn.end | Abandonner
 spawn.die | Suicide
 spawn.sureEnd | Confirmer ?
@@ -1851,6 +2084,7 @@ spawn.open | Ouvrir
 spawn.openSure | Confirmer ?
 spawn.heavy | Trop lourd
 fit.none | Rien
+fit.none.camo | De la carte
 fit.optic | VISEUR
 fit.barrel | CANON
 fit.under | SOUS LE CANON
@@ -1871,6 +2105,9 @@ fit.is.bipod | Bipied
 spawn.taken | Limite atteinte
 spawn.squads | ESCOUADES
 spawn.newSquad | + Créer une escouade
+spawn.nameIt | Nommer
+spawn.makeIt | Créer
+spawn.nameHint | Son nom, ou rien
 spawn.squadsFull | Neuf escouades : rejoignez-en une
 spawn.leaveSquad | Quitter l'escouade
 spawn.lock | Fermer l'escouade
@@ -1934,7 +2171,22 @@ squad.vehicle | Véhicule
 squad.far | Distance
 squad.fromCommander | ORDRE DU COMMANDANT
 squad.fromLeader | ORDRE DE L'ESCOUADE
+squad.mission | OBJECTIF DE L'ESCOUADE
+squad.gaveUp | Renonce
+squad.yours | À vos ordres
+squad.botLeads | Un bot mène cette escouade.
 squad.accepted | accepté
+menu.square | Carré #
+menu.whom | Choisissez l'escouade à qui donner l'ordre.
+squad.to | Ordre à
+squad.whole | Toute l'escouade
+squad.askChief | Demander au commandant #
+squad.noChief | Aucun commandant à qui demander
+squad.sent | Ordre donné : #
+squad.asked2 | Demandé : #
+squad.orderHint | Choisissez un ordre puis l'endroit, ou clic droit sur la carte : ordres et demandes à cet endroit.
+squad.orderAlive | Vos ordres se donnent une fois en vie.
+squad.chiefShort | Cdt
 squad.order.4 | Aller
 squad.order.5 | Attaquer
 squad.order.6 | Défendre
@@ -1943,7 +2195,10 @@ squad.order.8 | Détruire
 squad.order.9 | Miner
 squad.order.10 | Prendre
 squad.alone | Vous êtes seul dans l'escouade.
+squad.blind | L'antenne de votre camp est détruite ou prise : pas d'image de vos équipiers.
+squad.nineHint | Il y a déjà neuf escouades. Rejoignez-en une menée par un bot, puis prenez sa tête.
 squad.noneHint | Une escouade donne des ordres et un point d'apparition sur son chef.
+squad.askedFor | demandé, # s
 squad.eyesLater | Vous verrez par ses yeux quand vous serez mort.
 squad.says.1 | Vous parlez à l'escouade
 squad.says.2 | Vous parlez au commandant
@@ -2009,6 +2264,7 @@ rule.byDefault | par défaut :
 leave.menu | Retour au menu principal
 leave.quit | Fermeture du jeu
 leave.lost | Partie terminée
+leave.next | Carte suivante
 
 page.arrange | Page derrière ces options | Déplacer, agrandir ou masquer ce qui est derrière ces options. Touche F8 sur la page elle-même.
 page.arrange= | Disposer
@@ -2036,6 +2292,7 @@ arrange.fixed | fixé par le mod
 arrange.exported | Écrit dans #, au format d'un mod.
 
 arrange.block.army | Camp
+arrange.block.close | Fermer
 arrange.block.classes | Classes
 arrange.block.squad | Escouade
 arrange.block.question | Question
@@ -2073,7 +2330,9 @@ screen.renderer=d3d9 | Direct3D 9
 screen.renderer=dx11 | DirectX 11
 screen.renderer=dx12 | DirectX 12
 screen.renderer.fellBack | Le choix n'a pas pu démarrer sur cette machine. En service : #.
-screen.renderer.needed | Demande DirectX 12 : onglet Affichage, moteur graphique.
+screen.renderer.needed | Demande DirectX 12 : onglet Graphismes, moteur graphique.
+renderer.restart | Relancer le jeu | Le jeu se ferme et revient au menu avec le moteur choisi, le même mod et le même profil.
+renderer.restart=now | Relancer
 shaders.rebuild | Cache des shaders | Vide les shaders déjà préparés pour ce mod et les prépare de nouveau. Utile si des objets ont de mauvaises couleurs ou manquent. Le jeu reste utilisable pendant ce temps.
 shaders.rebuild=make | Refaire
 shaders.rebuild=sure | Confirmer

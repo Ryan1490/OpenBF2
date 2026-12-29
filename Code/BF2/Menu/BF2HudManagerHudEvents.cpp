@@ -20,6 +20,7 @@
 #include "HudScoreboard.h"
 #include "HudSquad.h"
 #include "HudVehicleInformation.h"
+#include "Modern/ModernMenuRadio.h"
 #include "../Core/EventManager.h"
 #include "../Core/LoadStat.h"
 #include "../Core/StringUtil.h"
@@ -34,6 +35,7 @@
 #include "../Scene/Object/PlayerScoreData.h"
 #include "../Sound/BfSound.h"
 #include "../Sound/NullSound.h"
+#include "../Game/Command/CommandEngine.h"            // [CHOSEN, not recovered] docs/commander.md
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -184,7 +186,8 @@ void BF2HudManager::handleHudEvent(unsigned int id, EventNode*, void* data)
                 m_field13c->setSuppliesReloading(true);
                 m_field13c->setVehicleDropReloading(true);
                 hudMap->resetSatelliteReload();
-                hudMap->resetUAVReload();
+                // [CHOSEN, not recovered] docs/commander.md. On a server of ours the drone of the one before him flies on, and stays on his map.
+                if (!command::state().speaks) hudMap->resetUAVReload();
             }
         }
         if (m_field138) m_field138->m_field09f = true;
@@ -242,6 +245,7 @@ void BF2HudManager::handleHudEvent(unsigned int id, EventNode*, void* data)
         const int squad = eventValue<int>(data);
         if (squad && local) {
             ISquadInfo* info = static_cast<ISquadManager*>(squadManager)->getSquadInfo(local->getTeam(), squad);
+            if (!info) return;   // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": no such squad
             addServerChat(replaceWideTokenFromString(replaceWideInputKeys(getLocalizedString(
                 "HUD_HUD_SQUAD_EXISTS")), "#SQUADNAME#", info->getSquadName().c_str()), 0);
             g_bfSound->playSound("warning");
@@ -334,6 +338,12 @@ void BF2HudManager::handleHudEvent(unsigned int id, EventNode*, void* data)
                 if (m_field100) m_field100->removeQuestions(2, -1, true, 0.0f);
             } else if (m_field100) m_field100->addQuestion(2, 1, true);
         }
+        return;
+    case 25:                                    // [CHOSEN, not recovered] docs/orders.md. The answer of a leader, whom only the radio told of
+#if defined(_WIN32)
+        if (data && local && local->getIsCommander() && (eventValue<int>(data, 8) == 2 || eventValue<int>(data, 8) == 3))
+            modern::radio::answered(eventValue<int>(data), eventValue<int>(data, 8) == 2);
+#endif
         return;
     case 27: {
         const int squad = eventValue<int>(data);

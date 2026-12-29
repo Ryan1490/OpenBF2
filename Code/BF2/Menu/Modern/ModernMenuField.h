@@ -89,6 +89,10 @@ private:
     Rml::String               m_says;                                  // to whom he talks
     bool                      m_down = false;                          // he lies there
     bool                      m_roams = false;                         // or is dead and flies about
+    Rml::String               m_roamPace, m_roamHide, m_roamGlide;
+    bool                      m_roamGlides = false;
+    int                       m_roamBare = 0;                          // he has put all of it away: 1 for a moment, 2
+    double                    m_bareAt = -1.0, m_now = 0.0;
     bool                      m_jamMap = false, m_jamLock = false;      // docs/command-assets.md
     Rml::String               m_jamLeft = "0px", m_jamTop = "0px";
     Rml::String               m_left, m_part = "0%", m_medic, m_giveKey, m_gives = "0%";

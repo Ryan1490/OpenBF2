@@ -18,6 +18,7 @@
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 #include "../AIPlanInterpreter/BAPContext.h"
 #include "../AIPlanInterpreter/BotScriptDebugger.h"
 #include "../AIStrategic/SAI.h"
@@ -77,7 +78,7 @@ BotScript* BBPChangeTeleport::createPlan(Bot* bot)
     bot->getSquadMember()->clearRequestAction();
     Information* const current = informationManager->getInformation(bot->getCurrentEquipment());
     Information* const target = informationManager->getInformation(m_target[bot->getBotId()]);
-    IPIUnit* const targetUnit = target->getUnit();
+    IPIUnit* const targetUnit = target ? target->getUnit() : 0;     // [CHOSEN, not recovered] docs/retail-fixes.md, "What a bot gets out of the way of may be gone"
     if (bot->getDebugger())
         static_cast<BotScriptDebugger*>(bot->getDebugger())->clear();
     if (bot->getPlan()) {
@@ -85,7 +86,9 @@ BotScript* BBPChangeTeleport::createPlan(Bot* bot)
         bot->setPlan(0);
     }
     bot->getScriptContext()->clear();
-    if (!current)
+    if (!target)
+        BF2_AI_GUARD("BBPChangeTeleport::createPlan", "target gone", bot, m_target[bot->getBotId()]);
+    if (!current || !target)
         return 0;
 
     bot->setChangeTarget(m_target[bot->getBotId()]);

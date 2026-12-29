@@ -6,6 +6,8 @@
 #include "../../../Core/Ids.h"
 #include "../../../Core/StringUtil.h"              // compareIgnoreCase - the name-table parsers
 #include "../../../Geom/ParticleSystem/ParticleSystemManager.h"
+#include "../../Effects/EffectEngine.h"            // [CHOSEN, not recovered] docs/effects.md
+#include "../../Effects/EffectVeils.h"             // the same, "What hides"
 #include "../IObject.h"                            // createObject's (always null) product type
 #if !DEDICATED
 #include "../../../Geom/GeometryTemplateManager.h"
@@ -87,6 +89,7 @@ ParticleSystemTemplateBase::ParticleSystemTemplateBase()
     , m_byte40(true)
     , m_byte41(true)
 {
+    effects::cardsGone(this);                       // [CHOSEN, not recovered] docs/effects.md
     setEmitPrio(std::string("High"));
     setEmitterType(std::string("Standard"));
 }
@@ -95,6 +98,7 @@ ParticleSystemTemplateBase::ParticleSystemTemplateBase()
 // here), ~ObjectTemplate. Nothing manual survives the translation.
 ParticleSystemTemplateBase::~ParticleSystemTemplateBase()
 {
+    effects::cardsGone(this);                       // [CHOSEN, not recovered] docs/effects.md
 }
 
 // setEmitterType - 0x820F300, 131 B. Parse the token against SpriteParticleEmitterTypeNames[0..3]
@@ -112,6 +116,7 @@ void ParticleSystemTemplateBase::setEmitterType(const std::string& name)
             break;
         }
     }
+    effects::cardsOf(this).shape = m_emitterType;    // [CHOSEN, not recovered] docs/effects.md
     if (m_impl)
         m_impl->setEmitterType(m_emitterType);       // ELF +0x44 / PE +0x40, no derived-state call
 }
@@ -176,6 +181,7 @@ void ParticleSystemTemplateBase::setQualityLevel(const std::string& name)
 // derived state is recomputed through ELF +0x0C / PE +0x08.
 void ParticleSystemTemplateBase::setEmitRadius(Vec3 radius)
 {
+    { float* const wide = effects::cardsOf(this).wide; wide[0] = radius.x; wide[1] = radius.y; wide[2] = radius.z; }
     if (m_impl)
     {
         m_impl->setEmitRadius(radius);
@@ -232,9 +238,20 @@ float ParticleSystemTemplateBase::getRandomRadialDirection() const
     return m_impl->getRandomRadialDirection();
 }
 
+namespace {
+// [CHOSEN, not recovered] docs/effects.md: from where to where.
+void keep(const RandomDistribution& value, int axis, effects::Cards& cards)
+{
+    const bool spread = value.distribution != CRD_NONE;
+    cards.least[axis] = spread && value.distribution == CRD_NORMAL ? value.value - 1.7f * value.variation : value.value;
+    cards.most[axis] = !spread ? value.value : value.distribution == CRD_NORMAL ? value.value + 1.7f * value.variation : value.variation;
+}
+}
+
 // / 0x8210130, 64 B / 24 B. Impl ELF +0x48 / +0x4C, PE +0x44 / +0x48.
 void ParticleSystemTemplateBase::setEmitRangeX(const RandomDistribution& value)
 {
+    keep(value, 0, effects::cardsOf(this));
     if (m_impl)
     {
         m_impl->setEmitRangeX(value);
@@ -251,6 +268,7 @@ const RandomDistribution& ParticleSystemTemplateBase::getEmitRangeX() const
 // / 0x8210190, 64 B / 24 B. Impl ELF +0x50 / +0x54, PE +0x4C / +0x50.
 void ParticleSystemTemplateBase::setEmitRangeY(const RandomDistribution& value)
 {
+    keep(value, 1, effects::cardsOf(this));
     if (m_impl)
     {
         m_impl->setEmitRangeY(value);
@@ -267,6 +285,7 @@ const RandomDistribution& ParticleSystemTemplateBase::getEmitRangeY() const
 // / 0x82101F0, 64 B / 24 B. Impl ELF +0x58 / +0x5C, PE +0x54 / +0x58.
 void ParticleSystemTemplateBase::setEmitRangeZ(const RandomDistribution& value)
 {
+    keep(value, 2, effects::cardsOf(this));
     if (m_impl)
     {
         m_impl->setEmitRangeZ(value);
@@ -437,6 +456,7 @@ void SpriteParticleSystemTemplate::setParticleType(const std::string& name)
             break;
         }
     }
+    effects::cardsOf(this).solid = particleType == 0 ? effects::Cards().solid : 0.0f;        // [CHOSEN, not recovered] docs/effects.md: fire and sparks only add light
     if (m_impl)
     {
         static_cast<geom::IParticleSystemTemplateType0*>(m_impl)->setParticleType(particleType);
@@ -956,6 +976,7 @@ bool SpriteParticleSystemTemplate::makeScript(io::IStream* stream)
         out << "ObjectTemplate.windAgingFactor " << static_cast<geom::IParticleSystemTemplateType0*>(m_impl)->getWindAgingFactor() << std::endl;
         out << "ObjectTemplate.windSpeedAgeDistance " << static_cast<geom::IParticleSystemTemplateType0*>(m_impl)->getWindSpeedAgeDistance() << std::endl;
     }
+    out << effects::script(getName());                                 // [CHOSEN, not recovered] docs/effects.md
     const std::string text = out.str();
     return stream->write(text.c_str(), static_cast<unsigned int>(text.size())) == text.size();
 }

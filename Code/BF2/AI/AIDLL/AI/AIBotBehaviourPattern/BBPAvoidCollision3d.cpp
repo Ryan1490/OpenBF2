@@ -20,6 +20,7 @@
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 #include "../AIPlanInterpreter/BAPContext.h"
 #include "../AIPlanInterpreter/BotScriptDebugger.h"
 #include "../AIUtils/checkPointer.h"
@@ -105,6 +106,13 @@ BotScript* BBPAvoidCollision3d::createPlan(Bot* bot)
     Information* const self = informationManager->getInformation(bot->getCurrentEquipment());
     IPIMobile* const mobile = self->getMobile();
     Information* const obstacle = informationManager->getInformation(m_obstacle[bot->getBotId()]);
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "What a bot gets out of the way of may be gone": unchecked in retail; BBPAvoidCollision2d
+    // makes no plan then.
+    if (!obstacle || !obstacle->getMobile())
+    {
+        BF2_AI_GUARD("BBPAvoidCollision3d::createPlan", "obstacle gone", bot, m_obstacle[bot->getBotId()]);
+        return 0;
+    }
 
     Vec2 selfXZ;
     vec3ToVec2XZ(self->getPosition(), selfXZ);

@@ -2,6 +2,10 @@
 // Runtime recovered from complete client PE 0x641360..0x643632 and symbolized ELF
 
 #include "EffectBundle.h"
+#include "../../Effects/EffectRounds.h"
+#include "../Projectiles/SmokeClouds.h"          // [CHOSEN, not recovered] docs/smoke-volume.md
+#include "../../Effects/EffectEngine.h"        // [CHOSEN, not recovered] docs/effects.md
+#include "../../Lamps/FireLamps.h"             // [CHOSEN, not recovered] docs/lamps.md
 #include "../Base/Wreck.h"
 #include "EffectMotionArithmetic.h"
 #include "../../../Platform/X87Compat.h"
@@ -11,6 +15,8 @@
 #include "Emitter.h"                                  // init's LOD cap - Emitter::m_lodDistance
 #include "../TemplateLeaves.h"
 #include "../ObjectLayoutAccess.h"
+#include "../Visual/LightSource.h"                    // [CHOSEN, not recovered] scaleLamps
+#include "../Visual/LightSourceTemplate.h"
 #include "../GeometryPartAccess.h"
 #include "../IPlayer.h"
 #include "../Game/EngineBase.h"
@@ -212,9 +218,21 @@ IObject* EffectBundleTemplate::createObject() const
 {
     if (isDedicated())
         return 0;
+    bool meshes = false, unseen = false;                                // [CHOSEN, not recovered] docs/effects.md
+    if (IObjectTemplate* const other = effects::insteadOf(*this, meshes, unseen))
+    {
+        IObject* const made = other->createObject();
+        if (made && other->getClassID() == CID_EffectBundleTemplate)
+            static_cast<EffectBundle*>(made)->standFor(this, meshes);
+        return made;
+    }
     if ((getFlags() & 0x20) == 0)
         preCacheGeoms();
-    return new EffectBundle(this);
+    EffectBundle* const made = new EffectBundle(this);
+#if !DEDICATED
+    if (unseen) made->hide();
+#endif
+    return made;
 }
 #endif
 // ELF 0x081FBDF0 is empty in the dedicated image; BF2.exe 0x006417B0 warms client meshes.
@@ -236,6 +254,14 @@ void EffectBundleTemplate::addBundleInstances(EffectBundle* bundle) const
     if (!isDedicated() || manager)
     {
         const float ageScale = sample(m_dist2F4);
+#if !DEDICATED
+        // [CHOSEN, not recovered] docs/effects.md, fx.scale: of this effect and of those that it is a part of.
+        float scale = effects::scaleOf(getName());
+        for (IObject* over = bundle->getParent(); over && L::objectTemplate(over)->getClassID() == CID_EffectBundleTemplate; over = over->getParent())
+            scale *= effects::scaleOf(L::objectTemplate(over)->getName());
+        const effects::Large large(scale);
+        bundle->scaleLamps(scale);
+#endif
         for (std::vector<TemplateInfo*>::const_iterator i = m_templateInfos.begin(); i != m_templateInfos.end(); ++i)
         {
             IObjectTemplate* child = objectTemplateManager->getTemplate((*i)->m_templateName);
@@ -257,7 +283,13 @@ void EffectBundleTemplate::addBundleInstances(EffectBundle* bundle) const
                     {
                         unsigned char viewMask = system->m_byte40 ? 1 : 0;
                         if (system->m_byte41) viewMask |= 2;
+#if !DEDICATED
+                        Mat4 place = (*i)->m_transformation;    // [CHOSEN, not recovered] docs/effects.md
+                        for (int k = 12; k < 15 && scale != 1.0f; ++k) place.m[k] *= scale;
+                        instance->reserved14(&place);
+#else
                         instance->reserved14(&(*i)->m_transformation);
+#endif
                         bundle->addParticleSystemInstance(instance, viewMask);
 #if DEDICATED && !defined(_MSC_VER)
                         instance->reserved30(bf2x87::store(bf2x87::mul(bf2x87::wide(instance->reserved31()),bf2x87::wide(ageScale))));
@@ -274,6 +306,131 @@ void EffectBundleTemplate::addBundleInstances(EffectBundle* bundle) const
         }
     }
 }
+
+#if !DEDICATED
+// [CHOSEN, not recovered] docs/effects.md
+void EffectBundleTemplate::addMeshInstances(EffectBundle* bundle) const
+{
+    geom::IParticleSystemManager* const manager = particleManager();
+    for (std::vector<TemplateInfo*>::const_iterator i = m_templateInfos.begin(); manager && i != m_templateInfos.end(); ++i)
+    {
+        IObjectTemplate* const child = objectTemplateManager->getTemplate((*i)->m_templateName);
+        if (!child || child->getClassID() != CID_MeshParticleSystemTemplate)
+            continue;
+        ParticleSystemTemplateBase* const system = static_cast<ParticleSystemTemplateBase*>(child);
+        geom::IParticleSystemInstance* const instance = manager->createInstance(system->m_impl);
+        if (!instance)
+            continue;
+        instance->reserved14(&(*i)->m_transformation);
+        bundle->addParticleSystemInstance(instance, static_cast<unsigned char>((system->m_byte40 ? 1 : 0) | (system->m_byte41 ? 2 : 0)));
+        instance->setEffectController(static_cast<IEffectController*>(bundle));
+    }
+}
+
+// Light reaches farther from a larger fire, but not as many times as far.
+void EffectBundle::scaleLamps(float scale)
+{
+    if (scale == 1.0f)
+        return;
+    for (IObject* child = getChild(); child; child = child->getSibling())
+        if (L::objectTemplate(child)->getClassID() == CID_LightSourceTemplate)
+        {
+            const LightSourceTemplate* const made = static_cast<const LightSourceTemplate*>(L::objectTemplate(child));
+            LightSource* const lamp = static_cast<LightSource*>(child);
+            const float far = std::pow(scale, 0.6f);
+            lamp->setAttenuationRange1(made->getAttenuationRange1() * far);
+            lamp->setAttenuationRange2(made->getAttenuationRange2() * far);
+        }
+}
+
+static bool isSeen(unsigned int cid)
+{
+    return cid == CID_SpriteParticleSystemTemplate || cid == CID_NonScreenAlignedParticleSystemTemplate || cid == CID_TrailSystemTemplate || cid == CID_MeshParticleSystemTemplate
+        || cid == CID_ParticleSystemEmitterTemplate || cid == CID_EmitterTemplate || cid == CID_LightSourceTemplate || cid == CID_DecalTemplate;
+}
+
+bool EffectBundleTemplate::nothingToSee() const
+{
+    for (std::vector<TemplateInfo*>::const_iterator i = m_templateInfos.begin(); i != m_templateInfos.end(); ++i)
+    {
+        IObjectTemplate* const child = objectTemplateManager->getTemplate((*i)->m_templateName);
+        if (!child || child == this)
+            continue;
+        const unsigned int cid = child->getClassID();
+        if (isSeen(cid) || (cid == CID_EffectBundleTemplate && !static_cast<const EffectBundleTemplate*>(child)->nothingToSee()))
+            return false;
+    }
+    return true;
+}
+
+// Once its own parts are there: those of the old one that are no pictures. Sounds have effects of their own in many mods, one for each distance.
+void EffectBundle::keepOfOld()
+{
+    bool acts = false;
+    for (const auto* const part : m_old->m_templateInfos)
+    {
+        IObjectTemplate* const made = objectTemplateManager->getTemplate(part->m_templateName);
+        if (!made || made == m_old || isSeen(made->getClassID()) || (made->getClassID() == CID_EffectBundleTemplate && !static_cast<const EffectBundleTemplate*>(made)->nothingToSee()))
+            continue;
+        IObject* const child = made->createObject();        // 0 for a sound: that one is taken by standFor
+        if (!child)
+            continue;
+        child->setChildId(0);                               // it begins and ends with the others
+        addChild(child);
+        child->setRelativeTransformation(part->m_transformation);
+        child->init();
+        acts = true;
+    }
+    if (acts) lives(sample(m_old->m_dist2E0));              // what heals, burns or supplies does it as long as it always did
+}
+
+// What an explosion shows is shown by another effect: this one keeps its sounds, those of its parts, and what does something in the game.
+void EffectBundle::dropSeen()
+{
+    m_unseen = true;
+    for (IObject* child = getChild(); child; )
+    {
+        IObject* const next = child->getSibling();
+        const unsigned int cid = L::objectTemplate(child)->getClassID();
+        if (cid == CID_EffectBundleTemplate)
+            static_cast<EffectBundle*>(child)->dropSeen();
+        else if (isSeen(cid))
+        {
+            removeChild(child);
+            objectManager->destroyObject(child);
+        }
+        child = next;
+    }
+}
+
+void EffectBundle::lives(float seconds)
+{
+    const EffectBundleTemplate* const made = static_cast<const EffectBundleTemplate*>(L::objectTemplate(this));
+    m_timeToLive = seconds;
+    m_keepUpdating = seconds > 0.0f || made->m_field2D8 >= 0.0f || made->physicsUsed();         // as the constructor does
+    if (!m_keepUpdating) return;
+    updateFlags(0, 1);
+    updateFlags(0x800, 0);
+}
+
+void EffectBundle::standFor(const EffectBundleTemplate* old, bool meshes)
+{
+    m_old = old;
+    m_oldMeshes = meshes;
+    // A fire of half a minute is not one that burns until it is told to stop, nor the other way round. Of two that end by themselves the longer one counts: the smoke of a new one may stay.
+    const float before = sample(old->m_dist2E0);
+    if ((before > 0.0f) != (m_timeToLive > 0.0f) || before > m_timeToLive) lives(before);
+    if (m_startSound)
+        return;
+    m_startSound = static_cast<ISound*>(old->createSoundFromTemplate("Start", this));
+    if (m_startSound)
+    {
+        m_startSound->setParent(this);
+        m_startSound->setVolumeEvaluator(0, &m_soundIntensity);
+        m_startSound->setPitchEvaluator(0, &m_soundIntensity);
+    }
+}
+#endif
 
 EffectBundle::EffectBundle(const EffectBundleTemplate* objectTemplate)
     : Bundle(objectTemplate), m_startOnNextUpdate(false), m_keepUpdating(false),
@@ -314,6 +471,7 @@ EffectBundle::~EffectBundle()
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#3
     auto& effects=wreck::registry<Vec3>().effects;
     if (!effects.empty()) effects.erase(static_cast<IObject*>(this));
+    lamps::fireEnds(*this);                                             // [CHOSEN, not recovered] docs/lamps.md
 #endif
     removeInstances();
     if (m_startSound)
@@ -352,6 +510,10 @@ const std::vector<unsigned int>& EffectBundle::getWorkOnMaterials()
 void EffectBundle::init()
 {
     Bundle::init();
+#if !DEDICATED
+    if (m_unseen) dropSeen();                                           // [CHOSEN, not recovered] docs/effects.md
+    if (m_old) keepOfOld();                                             // [CHOSEN, not recovered] docs/effects.md
+#endif
     const EffectBundleTemplate* t = static_cast<const EffectBundleTemplate*>(L::objectTemplate(this));
     if (!m_overrideTimeToLive && m_timeToLive < 0.0f && !getParent())
     {
@@ -406,6 +568,9 @@ void EffectBundle::addParticleSystemInstance(geom::IParticleSystemInstance* inst
 {
     m_instances.push_back(instance);
     m_viewMasks.push_back(viewMask);
+#if !DEDICATED
+    effects::carried(instance, *this);                              // [CHOSEN, not recovered] docs/effects.md, fx.beam
+#endif
 }
 void EffectBundle::removeParticleSystemInstance(geom::IParticleSystemInstance* instance)
 {
@@ -492,12 +657,35 @@ void EffectBundle::startEffects()
 #endif
             return;
     }
+#if !DEDICATED
+    if (m_instances.empty() && !m_unseen)                               // [CHOSEN, not recovered] docs/effects.md: another one is shown in its place
+#else
     if (m_instances.empty())
+#endif
+    {
         t->addBundleInstances(this);
+#if !DEDICATED
+        if (m_old && m_oldMeshes) m_old->addMeshInstances(this);    // [CHOSEN, not recovered] docs/effects.md
+#endif
+    }
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/effects.md: the game gives a floor to what strikes something and to wheels. Whatever else an effect throws fell through the ground.
+    Plane3 floor;
+    if (!m_planeGiven && effects::floorUnder(*this, floor))
+        for (std::vector<geom::IParticleSystemInstance*>::iterator i = m_instances.begin(); i != m_instances.end(); ++i)
+            (*i)->reserved18(&floor);
+    if (!m_unseen) effects::leaves(*this);                            // [CHOSEN, not recovered] docs/effects.md, fx.mark
+    if (!m_unseen) lamps::fireStarts(*this, m_timeToLive);            // [CHOSEN, not recovered] docs/lamps.md
+#endif
     updateEffectProperties();
     for (IObject* child = getChild(); child; child = child->getSibling())
     {
         const int id = static_cast<signed char>(child->getChildId());
+#if !DEDICATED
+        const unsigned int cid = L::objectTemplate(child)->getClassID();
+        if (m_unseen && (isSeen(cid) || (cid == CID_EffectBundleTemplate && !static_cast<const EffectBundleTemplate*>(L::objectTemplate(child))->nothingToSee())))
+            continue;
+#endif
         if (id >= 0 && id < static_cast<int>(t->m_templateInfos.size()))
             child->handleMessage(static_cast<TemplateMessage>(0), 0, false);
     }
@@ -518,7 +706,11 @@ void EffectBundle::startEffects()
     int startedInstances = 0;   // [TEMP] counted for the trace below only
     std::vector<unsigned char>::iterator mask = m_viewMasks.begin();
     for (std::vector<geom::IParticleSystemInstance*>::iterator i = m_instances.begin(); i != m_instances.end(); ++i, ++mask)
+#if !DEDICATED
+        if (!m_unseen && ((firstPerson && (*mask & 1)) || (!firstPerson && (*mask & 2))))
+#else
         if ((firstPerson && (*mask & 1)) || (!firstPerson && (*mask & 2)))
+#endif
         {
             (*i)->setFovOverride(fovOverride && firstPerson);
             (*i)->reserved03(firstPerson);
@@ -536,6 +728,9 @@ void EffectBundle::startEffects()
 }
 void EffectBundle::stopEffects()
 {
+#if !DEDICATED
+    lamps::fireEnds(*this);                                             // [CHOSEN, not recovered] docs/lamps.md
+#endif
     const EffectBundleTemplate* t = static_cast<const EffectBundleTemplate*>(L::objectTemplate(this));
     for (IObject* child = getChild(); child; child = child->getSibling())
     {
@@ -568,8 +763,19 @@ EFFECT_SETTER(setEmitDirectionScaleFactorForAllEffects, reserved28, const Vec3&)
 EFFECT_SETTER(setAgeScaleFactorForAllEffects, reserved30, float)
 EFFECT_SETTER(setStartAgeForAllEffects, reserved32, float)
 #undef EFFECT_SETTER
+#if !DEDICATED
+bool EffectBundle::bounces() const
+{
+    for (std::vector<geom::IParticleSystemInstance*>::const_iterator i = m_instances.begin(); i != m_instances.end(); ++i)
+        if ((*i)->getTemplate()->getCollisionEnable()) return true;
+    return false;
+}
+#endif
 void EffectBundle::setCollisionPlane(const Plane3& value)
 {
+#if !DEDICATED
+    m_planeGiven = m_planeGiven || !m_instances.empty();            // [CHOSEN, not recovered] docs/effects.md: one that comes before its sources are made is lost
+#endif
     for (std::vector<geom::IParticleSystemInstance*>::iterator i = m_instances.begin(); i != m_instances.end(); ++i)
         (*i)->reserved18(&value);
 }
@@ -671,6 +877,9 @@ void EffectBundle::handleMessage(TemplateMessage message, IPlayer*, bool)
         if (starts & mask) start = true;
         else if (stops & mask) stop = true;
     }
+#if !DEDICATED
+    if (m_held && static_cast<int>(message) != 64 && static_cast<int>(message) != 65) start = stop = false;    // [CHOSEN, not recovered]
+#endif
     if (start && static_cast<int>(message)==4 && getParent() &&
         getParent()->getTemplate()->getClassID()==CID_EngineTemplate) {
         const auto fd=functional::feedback(getParent());

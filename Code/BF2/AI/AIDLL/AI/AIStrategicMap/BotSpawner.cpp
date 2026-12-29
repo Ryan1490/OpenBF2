@@ -1,6 +1,7 @@
 #include "../AIUtils/AixSettings.h"   // [CHOSEN] AIX
 #include "BotSpawner.h"
 #include "../Brain/CrewBrain.h"
+#include "../Brain/SniperBrain.h"          // [CHOSEN, not recovered]
 #include "../Brain/CommanderBrain.h"
 #include <cfloat>
 #include <cmath>
@@ -113,7 +114,7 @@ bool BotSpawner::findSuitableSpawnGroup(float* enemyStrengths, float* enemyCount
     {
         IAIMain::m_instance->getSAI(side)->addSpawnToPoint(together);
         object = AIStrategicObjectManager::getInstance()->getClosestObject(game->getSpawnPointPosition(together), side);
-        const int kit = findSuitableKit(enemyStrengths, enemyCounts, friendlyStrengths, friendlyCounts, object, side, bot);
+        const int kit = brain::kitFor(bot, findSuitableKit(enemyStrengths, enemyCounts, friendlyStrengths, friendlyCounts, object, side, bot));   // [CHOSEN, not recovered] docs/bot-snipers.md
         if (object)
             bot->setSpawnTarget(object->getIndex(), together, kit);
         else
@@ -189,8 +190,8 @@ bool BotSpawner::findSuitableSpawnGroup(float* enemyStrengths, float* enemyCount
     else
         group = findSuitableSpawnGroup(side, object, bot);
 
-    const int kit = findSuitableKit(enemyStrengths, enemyCounts, friendlyStrengths,
-        friendlyCounts, object, side, bot);
+    const int kit = brain::kitFor(bot, findSuitableKit(enemyStrengths, enemyCounts, friendlyStrengths,
+        friendlyCounts, object, side, bot));   // [CHOSEN, not recovered] docs/bot-snipers.md
     if (object)
         bot->setSpawnTarget(object->getIndex(), group, kit);
     else
@@ -252,8 +253,8 @@ bool BotSpawner::findSuitableSpawnGroup(const Vec3& position, Bot* bot)
 
     AIStrategicObject* const object =
         AIStrategicObjectManager::getInstance()->getClosestObject(spawnPosition, side);
-    const int kit = findSuitableKit(enemyStrengths, enemyCounts, friendlyStrengths,
-        friendlyCounts, object, side, bot);
+    const int kit = brain::kitFor(bot, findSuitableKit(enemyStrengths, enemyCounts, friendlyStrengths,
+        friendlyCounts, object, side, bot));   // [CHOSEN, not recovered] docs/bot-snipers.md
     if (object)
         bot->setSpawnTarget(object->getIndex(), group, kit);
     else

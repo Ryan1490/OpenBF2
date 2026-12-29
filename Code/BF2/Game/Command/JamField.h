@@ -16,21 +16,27 @@ namespace jam {
 
 enum Effect
 {
-    Map = 1,                                // whoever stands in it is told nothing of the enemy that others have found; the drone, the scan and the radars of his side see nothing there
+    Map = 1,                                // a hole in the maps of the enemy; whoever stands in it is told nothing that others have found, and the drone, the scan and the radars of his side see nothing there
     Lock = 2,                               // his missiles find no target
     Cover = 4,                              // nobody's missiles find what is in it of the side that jams
-    Decoys = 8                              // the maps of the other side show men who are not there
+    Decoys = 8,                             // the maps of the other side show men who are not there
+    Shield = Lock | Cover                   // no missile of the enemy finds a target in it, nor out of it
 };
 enum Who { Foot = 1, Ground = 2, Air = 4, Sea = 8, Everybody = 15 };
 
-// 0: there is no such word
+// Three things that he chooses from, and the first two at once. "map", "lock" and "cover" are the words of the files of before 29 December 2026. Empty: there is no such word.
+inline std::string effectWord(const std::string& name)
+{
+    return name == "blind" || name == "map" ? "blind" : name == "shield" || name == "lock" || name == "cover" ? "shield" : name == "both" || name == "decoys" ? name : std::string();
+}
 inline unsigned int effectOf(const std::string& name)
 {
-    return name == "map" ? Map : name == "lock" ? Lock : name == "both" ? Map | Lock : name == "cover" ? Cover : name == "decoys" ? Decoys : 0u;
+    const std::string word = effectWord(name);
+    return word == "blind" ? Map : word == "shield" ? Shield : word == "both" ? Map | Shield : word == "decoys" ? Decoys : 0u;
 }
 inline std::string effectName(unsigned int effect)
 {
-    return effect == Map ? "map" : effect == Lock ? "lock" : effect == (Map | Lock) ? "both" : effect == Cover ? "cover" : effect == Decoys ? "decoys" : "-";
+    return effect == Map ? "blind" : effect == Shield ? "shield" : effect == (Map | Shield) ? "both" : effect == Decoys ? "decoys" : "-";
 }
 // "all", or some of foot, ground, air and sea with a line, a comma or a space between them
 inline unsigned int whoOf(const std::string& names)
@@ -135,22 +141,9 @@ inline bool refuses(const std::vector<Zone>& zones, const Body& shooter, const B
     return false;
 }
 
-// What the commander of the other side is told: a wide circle beside the true one, that closes in on it. Known after `kFound` seconds.
-struct Trace { float x = 0.0f, z = 0.0f, radius = 0.0f; };
-const double kFound = 10.0;
-inline Trace traceOf(const Zone& zone, double now)
-{
-    const double part = (std::max)(0.0, (std::min)(1.0, (now - zone.since) / kFound));
-    // From the number of the zone, so that he cannot take the mean of many circles for the place.
-    const unsigned int lot = static_cast<unsigned int>(zone.id) * 2654435761u;
-    const float turn = static_cast<float>((lot >> 8) % 6283u) * 0.001f, wide = 4.0f - 3.0f * static_cast<float>(part);
-    Trace trace;
-    trace.radius = zone.radius * wide;
-    const float away = 0.6f * (trace.radius - zone.radius);
-    trace.x = zone.x + away * std::cos(turn);
-    trace.z = zone.z + away * std::sin(turn);
-    return trace;
-}
+// Whether the whole other side is told of it, where it is and for how long: their maps have a hole there, or a ring where missiles find nothing. Whoever lays false tracks does
+// not say so.
+inline bool isKnown(const Zone& zone) { return (zone.effect & ~static_cast<unsigned int>(Decoys)) != 0; }
 
 // A man who is not there, at one moment: he walks from one place in the zone to the next, and stands now and then.
 struct Ghost { float x = 0.0f, z = 0.0f; unsigned int number = 0; };

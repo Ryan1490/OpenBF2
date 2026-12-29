@@ -9,6 +9,7 @@
 
 #include <stddef.h>   // offsetof - the layout assertions below
 #include <string>
+#include "HeatDraw.h"
 #include "../Math/Mat4.h"
 #include "../RendDX9/Ra/RaShader.h"   // RaObjectParameters, RaLightRecord
 #include "GeometryInstanceData.h"
@@ -142,6 +143,7 @@ public:
     // two would corrupt the stack on every retail call (the callee cleans).
     void draw(void*, void*, void*);                          // +0x18
     // Draws the shadow pass; only caster and alphaPass are consumed.
+    void drawHeat(const HeatPass& pass);        // [CHOSEN, not recovered] docs/visions.md
     void drawShadowMap(void* caster, unsigned int, unsigned int, unsigned int,
                        bool alphaPass, unsigned int);        // +0x20
     // the real destructor, reached through the +0x34 scalar deleting destructor.

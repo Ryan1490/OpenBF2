@@ -21,7 +21,9 @@ enum Stage {
     Request, MissingFile, Culled, OtherLayer, NoSample, Scheduled, Late,
     Limited, Voice, NoVoice, Empty, Stolen, Level, Expired, Cancelled,
     // [CHOSEN, not recovered] #16. Only this stage uses layer for peak and obstruction for cover.
-    ShockRaise
+    ShockRaise,
+    // #1. Append only. Keep the event layout and the original stage numbers.
+    UnavailableSlot, NotLoaded, SlotExpired
 };
 
 constexpr int MaxModels = 24576;

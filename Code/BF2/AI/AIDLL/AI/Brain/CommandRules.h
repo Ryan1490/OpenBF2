@@ -2,7 +2,9 @@
 // [CHOSEN, not recovered] docs/bot-commander.md: how the commander of a side decides; nothing here needs the engine.
 // Tested by Code/Tests/bot_commander.cpp.
 
+#include <cstring>
 #include <cmath>
+#include <string>
 #include <vector>
 
 #include "BrainContracts.h"
@@ -212,6 +214,41 @@ inline Ending judge(const MissionFacts& in)
     return going;
 }
 
+// ---- an order for a squad that a player leads: he says yes or no, or lets it lie
+
+enum Reply { ReplyWaits, ReplyTaken, ReplyDeclined, ReplyNone };
+
+struct OfferFacts
+{
+    bool lies = false;                      // on his map still: both a yes and a no take it off
+    bool taken = false;                     // he has said yes: it is his own order now
+    double since = 0.0, longest = 45.0;     // seconds; how long it waits for him, 0: for good
+};
+
+inline Reply replyOf(const OfferFacts& in)
+{
+    if (in.taken)
+        return ReplyTaken;
+    if (!in.lies)
+        return ReplyDeclined;
+    return in.longest > 0.0 && in.since > in.longest ? ReplyNone : ReplyWaits;
+}
+
+// Seconds until he hears of the next one.
+inline double offerRest(Reply reply) { return reply == ReplyTaken ? 10.0 : reply == ReplyDeclined ? 45.0 : 60.0; }
+
+// Whether using one of them keeps another from whoever it is promised to: it is the same, or it goes up in the same group (ObjectTemplate.asset.group), of which one alone flies.
+inline bool takesFrom(int used, const std::string& usedGroup, int promised, const std::string& promisedGroup)
+{
+    return used == promised || (!usedGroup.empty() && usedGroup == promisedGroup);
+}
+
+// A player who leads a squad asks for something that is not ready: it is his as soon as it is, when that is soon.
+inline bool promises(bool player, const char* why, float left, float longest)
+{
+    return player && left > 0.0f && left <= longest && std::strcmp(why, "cooldown") == 0;
+}
+
 // Whether a bot gets into what stands there without having been told to. Not who has been told by his leader to keep a place, nor who is to stay with him, unless
 // that one sits in it.
 inline bool getsInto(bool toldByLeader, MissionKind kind, bool along, bool withHim)
@@ -229,6 +266,7 @@ struct StrikeFacts
     float friendly = 1000.0f;               // metres from the middle to the nearest of ours, now or by then
     bool asked = false;                     // by a squad
     float spread = 0.0f;                    // metres from the middle to the farthest of them
+    bool spared = false;                    // where they come in from the beginning of the round on (Objective::home)
 };
 
 // How wide it fires, where the guns can be told: on those it has seen, and a little more, for they move until then; never as far as its own side. Metres.
@@ -248,7 +286,7 @@ struct StrikeRules
 // 0 when it must not be fired.
 inline float strikeWorth(const StrikeFacts& in, const StrikeRules& rules)
 {
-    if (in.friendly < rules.safe || in.men + in.vehicles < 1)
+    if (in.friendly < rules.safe || in.men + in.vehicles < 1 || in.spared)
         return 0.0f;
     const float fresh = clamp01(1.0f - in.age / rules.stale);
     const int passing = in.men > in.held ? in.men - in.held : 0;
@@ -401,6 +439,9 @@ inline Say sayOf(const AssistFacts& in)
         return SayProposes;
     return in.quiet > in.takes ? SayAll : SayFills;
 }
+
+// What is ready stays his for a while: `from`, since when it is.
+inline bool isHis(Say say, bool ready, double from, double time, double leaves) { return say == SayFills && ready && time - from < leaves; }
 
 // ---- a leader who is a player: his bots are on their own when he has been away for that long
 

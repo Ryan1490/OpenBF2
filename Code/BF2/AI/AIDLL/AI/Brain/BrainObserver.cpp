@@ -13,6 +13,8 @@
 #include "BrainSettings.h"
 #include "BrainWorld.h"
 #include "CoverMap.h"
+#include "EarBrain.h"
+#include "HuntBrain.h"
 #include "Detour.h"
 #include "DriverBody.h"
 #include "SoldierBrain.h"
@@ -87,9 +89,10 @@ struct Totals
     int armourRuns = 0;
     double armourLongest = 0.0;
     double noGun = 0.0, noAmmo = 0.0;       // something else in his hands; nothing left in it
+    double rests[2] = {0.0, 0.0}, stares[2] = {0.0, 0.0};      // still and upright, and with a wall before his eyes: nobody about, somebody
     int stops[2] = {0, 0}, longStops[2] = {0, 0};       // he pushes on, or waits, and does not get on: 2 s, 5 s
     double stopped[2] = {0.0, 0.0}, longestStop = 0.0;
-    std::map<std::string, double> doing, lostDoing, armourDoing, hands, orders;
+    std::map<std::string, double> doing, lostDoing, armourDoing, hands, orders, staring, behind;
 };
 
 const int kSteps = 11;
@@ -198,6 +201,14 @@ void writePace(int side)
         s.armourRuns ? s.armour / s.armourRuns : 0.0, s.armourLongest, shares(s.armourDoing, s.armour, 8).c_str());
     say(LogStats, "fired %d: gun=%d launcher=%d thrown=%d charge=%d carriers=%d looks=%d", side, s.fired[0], s.fired[1],
         s.fired[2], s.fired[3], s.launchers, s.looks);
+    const HuntStats& hunts = huntStats(side);
+    if (hunts.sent + hunts.looked > 0)
+        say(LogStats, "hunts %d: %d went after one who hid: %d had him in sight or down, %d found nobody there, %d broken off; %d looked for one nobody had "
+                      "seen, %d found him", side, hunts.sent, hunts.met, hunts.empty, hunts.broken, hunts.looked, hunts.found);
+    const EarStats& ears = earStats(side);
+    if (ears.heard + ears.quiet > 0)
+        say(LogStats, "ears %d: %d noises, %d times one turned round for somebody close by, %d of them saw him within 5 s; %d rounds came in without a shot "
+                      "to be heard", side, ears.heard, ears.startled, ears.found, ears.quiet);
     const HeldStats& held = heldStats(side);
     if (held.all > 0)
         say(LogStats, "held %d: %d decisions with an enemy soldier in sight: shoots %.0f%%, no target %.0f%%, reaction %.0f%%, "
@@ -207,6 +218,10 @@ void writePace(int side)
             share(held.why[HeldReaction], held.all), share(held.why[HeldSight], held.all), share(held.why[HeldRange], held.all),
             share(held.why[HeldPause], held.all), share(held.why[HeldOther], held.all), held.instead[1], held.instead[2],
             held.instead[3], held.instead[4], held.instead[7], held.instead[8], held.instead[9], held.instead[10]);
+    say(LogStats, "eyes %d: still %.0f s with somebody about, a wall before them %.1f%%; %.0f s with nobody about, a wall %.1f%%", side, s.rests[1],
+        share(s.stares[1], s.rests[1]), s.rests[0], share(s.stares[0], s.rests[0]));
+    say(LogStats, "staring %d: %s", side, shares(s.staring, s.stares[0] + s.stares[1], 14).c_str());
+    say(LogStats, "behind %d: %s", side, shares(s.behind, s.rests[1], 12).c_str());
     say(LogStats, "doing %d: %s", side, shares(s.doing, s.seconds, 14).c_str());
     say(LogStats, "lost %d: %s", side, shares(s.lostDoing, s.lost, 10).c_str());
     say(LogStats, "hands %d: %s", side, shares(s.hands, s.seconds, 12).c_str());
@@ -228,6 +243,25 @@ std::string actionOf(BotMain* bot, BotBehaviour* const* behaviours, int count)
 }
 
 // Once a second, what a driver does: the only trace of how the vehicles get on.
+// Whom he means to shoot at, whether he sees him, and when a weapon of this seat last went off: the key that he holds in one
+// frame of a second says nothing about that.
+std::string shootsOf(BotMain* bot, Information* own, double time)
+{
+    std::ostringstream text;
+    Information* const target = informationManager->getInformation(bot->getFiringTarget());
+    if (target)
+        text << ", at " << target->getName() << " " << static_cast<int>(flat(own->getPosition(), target->getPosition()))
+             << (seesNow(bot, bot->getFiringTarget()) ? " m in sight" : " m hidden");
+    for (int i = 0; own->getArmament() && i < static_cast<int>(own->getArmament()->getWeapons().size()); ++i)
+    {
+        WeaponInfo* const one = WeaponInfoManager::m_instance->getInformation(own->getArmament()->getWeapon(i));
+        const double shot = one ? one->getWeapon()->getTimeOfFiring() : 0.0;
+        if (shot > 0.0 && time - shot < 60.0)
+            text << ", " << one->getName() << " " << static_cast<int>((time - shot) * 10.0) / 10.0 << " s ago";
+    }
+    return text.str();
+}
+
 void writeDriver(BotMain* bot, Information* own, BotBehaviour* const* behaviours, int count, double time)
 {
     static std::map<unsigned int, double> written;
@@ -242,11 +276,11 @@ void writeDriver(BotMain* bot, Information* own, BotBehaviour* const* behaviours
     float left;
     int bumps;
     const char* const state = navigation->roadState(left, bumps);
-    say(LogStats, "VEH %u %s throttle %.2f yaw %.2f speed %.1f path %d stuck %d goal %.0f fire %d at %.1f/%.1f/%.1f order %s doing %s%s by %s left %.0f bumps %d",
+    say(LogStats, "VEH %u %s throttle %.2f yaw %.2f speed %.1f path %d stuck %d goal %.0f fire %d at %.1f/%.1f/%.1f order %s doing %s%s by %s left %.0f bumps %d%s",
         bot->getBotId(), own->getName().c_str(), keys->inputs[io::PIThrottle], keys->inputs[io::PIYaw],
         std::sqrt(speed.x * speed.x + speed.z * speed.z), navigation->hasPath() ? 1 : 0, navigation->getIsStuck() ? 1 : 0,
         flat(at, navigation->getGoal()), keys->inputs[io::PIFire] > 0.0f ? 1 : 0, at.x, at.y, at.z, orderOf(bot),
-        actionOf(bot, behaviours, count).c_str(), drivesHow(bot), state, left, bumps);
+        actionOf(bot, behaviours, count).c_str(), drivesHow(bot), state, left, bumps, shootsOf(bot, own, time).c_str());
 }
 
 WeaponInfo* inHands(Information* own)
@@ -529,6 +563,22 @@ void observe(BotMain* bot, BotBehaviour* const* behaviours, int count)
         by = seen ? foes[i].object->getInformation(bot->getSide()) : kNobody;
     }
     Totals& s = of(bot->getSide());
+    if (moved < 0.25f && pose != SPLying && !bot->isFiring())
+    {
+        // docs/bot-soldiers.md: does he look at a wall?
+        const Mat4& camera = *static_cast<const Mat4*>(bot->getPlayer()->getCameraTransformation());
+        const Vec3 eyes = {camera.m[12], camera.m[13], camera.m[14]};
+        const Vec3 ahead = {eyes.x + camera.m[8] * 2.5f, eyes.y + camera.m[9] * 2.5f, eyes.z + camera.m[10] * 2.5f};
+        const int about = knowsThreat(bot) ? 1 : 0;
+        s.rests[about] += passed;
+        if (about)
+            s.behind[howBehind(bot).substr(2)] += passed;
+        if (!clearLine(eyes, ahead, own->getAIObject()))
+        {
+            s.stares[about] += passed;
+            s.staring[doingWhat(bot) + howBehind(bot)] += passed;
+        }
+    }
     s.seenKnown += seen && knows(bot, by) ? passed : 0.0;
     if (seen && moved > 0.4f)
         (knows(bot, by) ? s.movedKnown : s.movedUnknown) += moved;

@@ -4,6 +4,7 @@
 #include "AIPlayer.h"
 #include "../../../Platform/X87Compat.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
@@ -11,6 +12,8 @@
 #include "../../AIDLL/AI/AIUtils/checkPointer.h"
 #include "../../../Core/Ids.h"                        // CID_LadderContainerTemplate, CID_Parachute*
 #include "../../../Game/GameLogic/Player.h"           // world::IPlayer - every forward's target
+#include "../../../Game/Objects/Game/CoverPose.h"            // [CHOSEN, not recovered]
+#include "../../../Game/Objects/Game/HangingRopes.h"         // [CHOSEN, not recovered] docs/bot-soldiers.md
 #include "../../../Game/Objects/IObject.h"            // getTemplate
 #include "../../../Game/Objects/IObjectTemplate.h"    // getClassID
 #include "../../../Game/Objects/ICameraObject.h"      // getCameraTransformation
@@ -20,6 +23,7 @@
 #include "AIPlayerFactory.h"
 #include "../../../Game/IGameLogic.h"                 // gameLogic - removePlayerFromGame
 #include "../../../Game/Weather/WeatherEngine.h"
+#include "../../../Game/Vision/VisionEngine.h"
 #include "../AIInstance.h"                            // the AI instance test in the destructor
 #include "../../AIDLL/AI/Main/AISettingsInterfaces.h"   // setBotNameUnused                          // the id-to-player mapping pair
 
@@ -388,6 +392,12 @@ float AIPlayer::getViewDistance()
     float distance = m_viewDistance;
     if (getPlayer()->isPlayerInNightMap())
         distance = 0.2f * m_viewDistance;
+    // [CHOSEN, not recovered] docs/visions.md: a level can be dark. How far he sees in it is asked for each place (sees): a lamp
+    // shows from further away than a man.
+    if (vision::darkness() > 0.0f)
+        distance = m_viewDistance;
+    if (distance < m_viewDistance)
+        distance = std::min(m_viewDistance, std::max(distance, vision::atNight(*getPlayer())));
     if (!weather::current().active())
         return distance;
     // [CHOSEN, not recovered] docs/weather.md: no further than the players beside it.
@@ -398,12 +408,32 @@ float AIPlayer::getViewDistance()
 
 bool AIPlayer::sees(const Vec3& place)
 {
+    float dark = vision::darkness();                    // docs/visions.md: beyond that only with a device for the night, or who has a light on
+    if (dark > 0.0f && getPlayer()->isPlayerInNightMap())
+        dark = std::min(dark, 0.2f * m_viewDistance);
+    if (dark > 0.0f)
+    {
+        const Mat4& camera = *static_cast<const Mat4*>(getCameraTransformation());
+        const float x = place.x - camera.m[12], y = place.y - camera.m[13], z = place.z - camera.m[14], far = std::sqrt(x * x + y * y + z * z);
+        if (far > dark)
+        {
+            const float own = vision::atNight(*getPlayer());
+            if (far > own && !vision::lit(place, own > 0.0f))
+                return false;
+        }
+    }
     if (!weather::current().active())
         return true;
     const Mat4& eye = *static_cast<const Mat4*>(getCameraTransformation());
     const Vec3 from = { eye.m[12], eye.m[13], eye.m[14] };
     return weather::sees(from, place);
 }
+
+void AIPlayer::setCoverPose(const coverpose::Pose& pose) { coverpose::set(m_player->getId(), pose); }
+
+float AIPlayer::leansFor() const { return coverpose::seenByAll() ? coverpose::kLeanEyes : 0.0f; }
+
+int AIPlayer::hangsOn() const { return static_cast<int>(world::hangsOn(m_player)); }
 
 // bf2: a plain store to +0x0C.
 // ELF 0x83FC9A0.

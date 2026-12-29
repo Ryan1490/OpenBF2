@@ -43,6 +43,7 @@ ObjectTemplate.Ability.radarDetectProne 0
 | radarExcludeTarget | empty | Repeated exclusions take precedence |
 | radarDetectProne | 1 | 0 skips prone infantry even in motion |
 | radarMinSpeed | 0 | Optional class followed by minimum m/s |
+| radarDirection | Moving | Optional class followed by None, Moving or Facing: which way the sign of whom it finds points on the maps. Moving: where he goes, from two findings two metres apart. Facing: where he looks, as the drone of the original game. None: a dot. Of a mission the default is Facing. |
 | radarMinAltitude, radarMaxAltitude | unbounded | Optional class followed by an inclusive limit in metres. Negative values allowed. |
 | radarAltitudeMode | Ground | Ground above the higher of terrain and water, Relative above the antenna, SeaLevel above the local water level. A missing required surface prevents acquisition. |
 | radarMapTexture | optional | Layer or class followed by a local HUD texture |
@@ -83,10 +84,13 @@ rotating sweep jumps back to its start without sensing both edges at once unless
 the measurement interval crosses that reset. A projectile needs a server launch
 and a player owner. A disconnect or team change retires its radar. A new activation
 of a reused projectile starts again without inheriting the last launch or contacts.
+A man on a ladder, a rope or a zipline, or below his parachute, is Infantry: what carries him there is no vehicle.
 
 ## Map and HUD
 
 The map uses the source settings directly. No new map declaration is required.
+On the maps of our pages a vehicle of the own side with a radar has a thin circle, as far as it reaches. The beam turns in it only for whoever is told what it finds
+(`radar::tells`: the crew, and whom `radarShare` names); without a line of the mod that is the crew alone, as in the original game.
 It respects filters 32 (antenna) and 24 (contacts). An external reading gets a
 generic icon, never the source location. No public spot is generated.
 
@@ -172,6 +176,8 @@ projectile events and may be late or absent under loss or on late join.
 
 ## Missions
 
+A mission tells where a man looks unless its settings say otherwise (radarDirection). Whom an antenna has found as well keeps that direction, whoever has measured him last.
+
 A commander has sensors without a carrier: his drone, and what a mod adds to it (`docs/command-assets.md`, *Drones*). `radar::beginMission` takes a side, a place, a radius, an end and the same settings as
 `ObjectTemplate.Ability`; `moveMission` and `endMission` do what they say. A mission measures, forgets and is sent like any other sensor and has no panel. As delivered it is a beam that turns once in 1.57 s, for the whole
 side, and forgets after 1.5 s: what the drone of the original game showed. The page of the commander can restrict it to him or to a squad.
@@ -197,8 +203,9 @@ Only an acknowledgement from the same connection opens delivery. Legacy OpenBF2
 receivers ignore unknown block IDs. No extension traffic is requested for radius-only mods.
 The RAD2 protocol uses little-endian fields, a session and a sequence. The 28-byte
 header distinguishes empty authorized frames from revocations. Up to four onboard
-descriptors (13 bytes each) and 20 readings (17 bytes each) fit seven 63-byte chunks
-(420 bytes maximum payload). Extra sources use the shared pool. The sender prioritizes
+descriptors (13 bytes each) and 20 readings (18 bytes each) fit seven 63-byte chunks
+(440 bytes maximum payload). Version 4: the high bit of the life says that the direction
+is where he looks, the bit above the kind that an antenna has him. Extra sources use the shared pool. The sender prioritizes
 recent distinct points over duplicate readings. Positions use quarter-metre resolution, absolute
 coordinates in (-8192,8192) m, no live target handles. Snapshots are rate limited to
 four per second per recipient, one outstanding at a time. Empty revocations bypass

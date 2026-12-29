@@ -46,6 +46,18 @@ enum Rule
     MateCameras,                // enum Watching
     Commander,                  // of the bots, docs/bot-commander.md: 0 none of ours; 1 proposes, 2 fills in, 3 decides beside a player at the post
     KillerPanel,                // whether the dead read who has killed them, with what, from how far and how much life he has left; never in a realistic match
+    SquadMarks,                 // seconds that what a man points at is known to his squad, bots as well, 0: he cannot (docs/squads.md)
+    MissileWarning,             // whether a crew is told where the missile is that follows it (docs/combat.md)
+    BotGuns, BotDrones, BotScans, BotMen,       // seconds between two of these that the commander of the bots uses by himself; -1: none (docs/bot-commander.md)
+    // What comes after the weather of the beginning (docs/weather.md, openbf2.weather.then), six in all. How long each of them stays: minutes; below 0: until a side
+    // is down to so many percent of its tickets; 0: till the round ends, and none comes after it. The next: AllAnew, or as Weather from FirstWeather on.
+    WeatherNext, WeatherWhen,   // the second one, and how long the first one stays
+    WeatherStays, WeatherAgain, // not used any more: a match that was saved before has its numbers in this order
+    ViewShakes,                 // whether the view shakes by the components of the mod (docs/camera-shake.md)
+    Stuns,                      // whether its bombs stun who is close (docs/stun.md)
+    HitJolts,                   // whether a hit throws the view and the weapon (docs/stun.md)
+    Suppression,                // whether rounds that pass close press (docs/suppression.md)
+    WeatherFor2, Weather3, WeatherFor3, Weather4, WeatherFor4, Weather5, WeatherFor5, Weather6,
     // A new one goes here, at the end: a match that was saved before has numbers alone, in this order.
     RuleCount
 };
@@ -53,6 +65,10 @@ enum Brains { ModBrain, BotBrain, OriginalBots };
 enum Healing { ModHealing, NoHealing, HealPlayers, HealEveryone };
 enum Allowed { EveryVehicle, NoAircraft, NoArmour, OnFoot };
 enum Weathers { MapWeather, ChangingWeather, FirstWeather };
+const int AllAnew = 1;              // of the weathers that come later: it all begins again
+// Of the weathers of a match, the first one is 0: which it is, and how long it stays. RuleCount: there is none.
+Rule weatherAt(int place);
+Rule weatherFor(int place);
 enum MixedKits { ModKits, ClassKits, ArmyKits, AllKits };
 enum Unlocking { NoUnlocks, AllUnlocks, CareerUnlocks };
 enum Looking { UntilBack = 99 };

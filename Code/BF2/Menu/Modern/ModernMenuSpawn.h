@@ -16,6 +16,8 @@ struct ShownClass
 struct ShownSlot
 {
     Rml::String kind, name, icon;
+    Rml::String worn;                           // what is on it, in words
+    std::vector<Rml::String> badges;            // and in pictures: the sight, the colours, what is at the muzzle
     bool        opens = false;                  // there is something else to choose, or to put on it
     Rml::String key;                            // that takes it in the hands; empty: none, or one with a long name
     bool        open = false, narrow = false;   // narrow: a word that is too long for the letters of the others
@@ -42,8 +44,15 @@ struct ShownFits                                // of one type, for the weapon t
 
 struct ShownWhere
 {
-    Rml::String name;
+    Rml::String name, icon = "none";
     bool        chosen = false, open = true, lands = false;
+    int         place = 0;                      // of SpawnScreen::places
+};
+
+struct ShownWheres                              // of one kind
+{
+    Rml::String             name;
+    std::vector<ShownWhere> places;
 };
 
 struct ShownMate
@@ -63,6 +72,7 @@ struct ShownSaid
     Rml::String text;
     int         from = 0;                       // SpawnLine::From
 };
+inline bool operator==(const ShownSaid& a, const ShownSaid& b) { return a.text == b.text && a.from == b.from; }
 
 class Spawn
 {
@@ -83,7 +93,8 @@ public:
     void again() { m_next = 0.0; }              // he has done something: what comes of it is there with the next picture
     bool back();                                // Escape. False: it is for the page itself
     void talk(int to);                          // SpawnLine::From: a line to write to them is opened
-    bool talks() const { return m_talks; }
+    bool talks() const { return m_talks || m_names; }       // he is writing: to the others, or the name of a squad that he is about to make
+    void without(std::function<bool(const std::string&)> taken) { m_taken = std::move(taken); }      // keys that the page needs for something else
     bool sends();                               // Enter. False: nothing was being written
     void go(bool byKey = false);                // the large button, and Enter, which never takes it back: whoever presses it twice still wants to come in
 
@@ -91,6 +102,7 @@ private:
     void fillItems();
     void open(int slot);                        // in SpawnScreen::slots; -1: none
     void look();
+    void trims();
     void view();                                // the thing in three dimensions
     template <class T> void put(T& where, const T& value, const char* name)
     {
@@ -102,6 +114,7 @@ private:
     template <class T> void put(std::vector<T>& where, std::vector<T>& with, const char* name);
 
     Game&                m_game;
+    int                  m_near = 0;            // SpawnPlace::group that the map has come close to
     Card&                m_card;
     Text                 m_text;
     TypeIn               m_typesIn;
@@ -130,13 +143,18 @@ private:
     std::vector<ShownSlot>  m_slots;
     std::vector<ShownItem>  m_items;
     std::vector<ShownFits>  m_fits;
-    std::vector<ShownWhere> m_where;
+    std::vector<ShownWheres> m_where;
+    bool        m_lost = false;
     std::vector<ShownMate>  m_mates;
     std::vector<ShownSquad> m_squads;
     bool                    m_squadless = false, m_mayJoin = true, m_squadsFull = false, m_canCommand = false, m_commands = false, m_leads = false, m_locked = false;
     Rml::String             m_commander;
     std::vector<ShownSaid>  m_lines;
     bool                    m_talks = false;
+    bool                    m_names = false;
+    Rml::String             m_newName;
+    bool makes();                               // that squad. False: he was not naming one
+    std::function<bool(const std::string&)> m_taken;
     std::string             m_keys[3];          // his keys to write to all, to his side and to his squad
     int                     m_to = SpawnLine::All;
     Rml::String             m_words, m_toText, m_talkKeys, m_question;

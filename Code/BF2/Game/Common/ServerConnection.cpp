@@ -4,6 +4,7 @@
 #include "../Kits/KitContentsEvent.h"      // [CHOSEN, not recovered] docs/kits.md
 #include "../Kits/KitEngine.h"
 #include "../Command/Flights.h"            // [CHOSEN, not recovered] docs/command-assets.md
+#include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
 
 #include "../../IO/Network/NetworkManager.h"     // the three descriptor tables
 #include "../../IO/Network/INetworkable.h"       // m_networkableId (+0x04) - networkableNetId reads it
@@ -544,6 +545,14 @@ void ServerConnection::updateGhostManager(float dt)
 
     getRelevantObjects(view, dt);
 
+    // [CHOSEN, not recovered] docs/screens.md: he stands before a screen, and what its camera sees is there for him, too.
+    {
+        Vec3  place;
+        float reach = 0.0f;
+        if (cameras::watched(*player, place, reach))
+            getRelevantAround(place, reach);
+    }
+
     // Commander-tool scoping requires an existing manager.
     if (world::commanderToolsManager)
     {
@@ -784,6 +793,26 @@ void ServerConnection::getRelevantObjects(Mat4& viewTransform, float range)
         m_ghostManager->ghostObject(
             io::networkManager->getDescriptor(networkable->m_networkableId),
             0.03f, true);                                // keepHigher - never lowers a score
+    }
+}
+
+// [CHOSEN, not recovered] docs/screens.md. Every group within that distance, as if somebody looked from there; it lowers no score.
+void ServerConnection::getRelevantAround(const Vec3& centre, float radius)
+{
+    world::IPlayer* const player = getPlayer();
+    typedef std::list<std::pair<io::INetworkableObject*, io::NetworkableDescriptor*> > Group;
+    std::list<Group>& roots = io::networkManager->getScopableRootDescriptors();
+    for (std::list<Group>::iterator group = roots.begin(); player && group != roots.end(); ++group)
+    {
+        if (group->empty() || !group->front().first->m_object)
+            continue;
+        const Vec3& at = world::getRootParent(group->front().first->m_object)->getAbsolutePosition();
+        const float dx = at.x - centre.x, dy = at.y - centre.y, dz = at.z - centre.z;
+        if (dx * dx + dy * dy + dz * dz > radius * radius)
+            continue;
+        for (Group::iterator it = group->begin(); it != group->end(); ++it)
+            if (it->first->m_ownerId != player->getId())
+                m_ghostManager->ghostObject(it->second, 0.4f * it->second->properties[0].networkables[0]->m_basePriority, true);
     }
 }
 

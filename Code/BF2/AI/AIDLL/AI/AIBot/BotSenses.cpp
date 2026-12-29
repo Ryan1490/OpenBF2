@@ -40,6 +40,8 @@
 #include "../AIUtils/DebugRendering/AIRenderUtil.h"
 #include "../Main/IBotManager.h"
 #include "../../../AIInterface/AutoControllerTemplate.h"   // [CHOSEN] AIX autoControllers
+#include "../Brain/GearBrain.h"
+#include "../Brain/SniperBrain.h"          // [CHOSEN, not recovered]
 #include "../Brain/SoldierBrain.h"   // [CHOSEN, not recovered]
 
 namespace dice {
@@ -61,7 +63,8 @@ bool sightBlocked(BotMain* bot, IAIObjectEnvironment* environment, const Vec3& e
     }
     if (environment->collideLineWithWorld(eye, point, ignore, activeBot, width, seeThrough, hit))
         return true;
-    if (!static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->smokeHides(eye, point))
+    IAIGameEffector* const effector = static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector);
+    if (!effector->smokeHides(eye, point) || effector->seesThroughSmoke(bot->getPlayer(), eye, point))        // docs/visions.md: by its warmth
         return false;
     if (autoControllerLogDue(0x50E00000u | bot->getBotId(), 5.0))
         autoControllerAiLog("smoke: bot %u at %.0f/%.0f/%.0f does not see %.0f/%.0f/%.0f", bot->getBotId(),
@@ -362,7 +365,7 @@ void BotSenses::see(const double& slice)
     }
     IAIPlayer* const player = m_bot->getPlayer();
     player->getFieldOfView();
-    float viewDistance = player->getViewDistance();
+    float viewDistance = player->getViewDistance() * brain::viewReach(m_bot) * brain::scopeReach(m_bot);      // [CHOSEN, not recovered] docs/bot-soldiers.md
     float frustumAngle = tweak_frustumUpdateAngle[m_viewMode][0].angle;
     // [CHOSEN, not recovered] AIX build: BF2142's sight (0x100ed700) takes an autoController's
     // range from viewDistance (template +0x10) and its field from fov (+0xC, degrees), and has no

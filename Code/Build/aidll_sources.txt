@@ -38,6 +38,7 @@ AI/AIDLL/AI/AIBot/SensingAgentSoldierPattern.cpp
 AI/AIDLL/AI/AIBot/SensingAgentTurretPattern.cpp
 AI/AIDLL/AI/AIBot/CommunicationAgent.cpp
 AI/AIDLL/AI/AIBot/GadgetUse.cpp
+AI/AIDLL/AI/Brain/AirBrain.cpp
 AI/AIDLL/AI/Brain/BrainBody.cpp
 AI/AIDLL/AI/Brain/BrainObserver.cpp
 AI/AIDLL/AI/Brain/BrainSettings.cpp
@@ -46,10 +47,18 @@ AI/AIDLL/AI/Brain/CrewBrain.cpp
 AI/AIDLL/AI/Brain/WayBlocks.cpp
 AI/AIDLL/AI/Brain/Supplies.cpp
 AI/AIDLL/AI/Brain/DriverBody.cpp
+AI/AIDLL/AI/Brain/Lookouts.cpp
+AI/AIDLL/AI/Brain/Nests.cpp
+AI/AIDLL/AI/Brain/SniperBrain.cpp
 AI/AIDLL/AI/Brain/MeshNavigator.cpp
 AI/AIDLL/AI/Brain/CoverMap.cpp
 AI/AIDLL/AI/Brain/CommanderBrain.cpp
 AI/AIDLL/AI/Brain/WorkBrain.cpp
+AI/AIDLL/AI/Brain/CoverStance.cpp
+AI/AIDLL/AI/Brain/GearBrain.cpp
+AI/AIDLL/AI/Brain/EarBrain.cpp
+AI/AIDLL/AI/Brain/HuntBrain.cpp
+AI/AIDLL/AI/Brain/RopeBrain.cpp
 AI/AIDLL/AI/Brain/Detour.cpp
 AI/AIDLL/AI/Brain/Objectives.cpp
 AI/AIDLL/AI/Brain/SoldierBrain.cpp

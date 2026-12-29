@@ -73,10 +73,11 @@ private:
     int              current(const std::string& name) const;            // what he has chosen, else that
     bool             chosen(const std::string& name) const;
     int              advised(const std::string& name) const;            // -2: nothing
+    bool             weatherGoes(const std::string& name) const;        // whether that line of the programme has something to say
     void             set(const std::string& name, int value);           // what it is by itself: he leaves it alone again
     void             leave(const std::string& name);
     void             row(std::vector<ShownRule>& rows, const std::string& name, const std::string& title = std::string());
-    void             assetRow(std::vector<ShownRule>& rows, const AssetOffer& asset);
+    void             assetRow(std::vector<ShownRule>& rows, const AssetOffer& asset, const std::string (&names)[2]);
     bool             asOriginal() const { return current("brain") == dice::hfe::matchrules::OriginalBots; }
     void             pick(const std::string& name);
     void             showConfig();

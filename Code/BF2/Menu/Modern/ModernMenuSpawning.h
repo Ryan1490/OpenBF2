@@ -22,6 +22,10 @@ struct Help                                     // of ModernMenuGame.cpp
 // HudChat: a line that it is about to show, with the name of who says it. The HUD is not drawn while the page is there. `player` 0: the game.
 void heard(const std::wstring& text, world::IPlayer* player, bool squad);
 void asked(const std::wstring& text);           // likewise: a question to him, then a line that says which keys answer it
+void fell(world::IPlayer* killer, world::IPlayer& victim, const std::string& weapon, const std::string& picture);     // likewise: weapon, a key of the game's words
+void radioed(const std::wstring& text, world::IPlayer* player);
+void told(const std::string& who, const std::string& what, int tone);          // likewise what the pages themselves tell him, both as FieldMessage has them: 1 of his side, 2 bad news
+std::vector<modernmenu::FeedLine> feed(const Help& help);            // what of it is not old yet
 
 // Asked once for each picture of the game: whether the page has the screen. `wanted`: the player has chosen ours. `scores`: he holds the key
 // of the scores, which are the HUD's; the page is back when he lets go of it.
@@ -41,6 +45,7 @@ std::vector<modernmenu::CardPerson> people(const Help& help);        // his side
 float groundAt(float x, float z);
 std::string plainName(const std::string& item);                                         // "usrif_m4" is "M4": better than no name
 modernmenu::ArsenalThing stands(int slot);              // what he has in that place of his kit now, with what is on it
+modernmenu::ArsenalThing asItComes(int slot, const std::string& item);       // a weapon that he does not have, with what the mod has put on it
 modernmenu::ArsenalThing pressed(const modernmenu::ArsenalThing& thing, const std::string& fit);    // that goes on it, or off
 std::vector<modernmenu::SpawnFit> fits(const modernmenu::ArsenalThing& thing);
 const world::IObjectTemplate* templateOf(const modernmenu::ArsenalThing& thing);
@@ -51,6 +56,7 @@ void item(int slot, const std::string& name);
 void fit(int slot, const std::string& accessory);       // on the weapon of that place, or off it
 void at(int group);
 void squad(int id);                             // to join it; 0: to make one; -1: to leave his
+void squadNamed(const std::string& name);       // to make one that he has named; empty: with the next name of the game
 void lock(bool locks);                          // the squad that he leads
 void command(bool takes);                       // to apply for commander, or to resign
 void answer(bool yes);                          // SpawnScreen::question

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <iostream>
 #include <map>
 
@@ -34,11 +35,13 @@ extern char** environ;
 #include "../Core/Debug.h"
 #include "../Core/SettingsRepostitory.h"
 #include "../Core/StringUtil.h"
+#include "../IO/File/ArchivePut.h"
 #include "../IO/File/FileManager.h"
 #include "GameServer/ServerSettings.h"
 #include "GraphicsSettingsEngine.h"
 #include "IModInfo.h"
 #include "MapList.h"
+#include "../External/zlib-1.2.3/zlib.h"
 
 namespace dice {
 namespace hfe {
@@ -156,6 +159,31 @@ bool isMesh(const std::string& name, bool loose)
 
 std::string folderOf(const std::string& level) { return modPath() + "/Levels/" + level; }
 
+const char* const kMeshFile = "/AIPathFinding/Navmesh.bin";
+const char* const kOldFile = "/AI/Navmesh.bin";         // where it lay before 29/12/2026
+
+// The mesh of a level that lies beside its archives; empty: there is none.
+std::string looseMesh(const std::string& level)
+{
+    const std::string file = onDisk("@ROOT@/" + folderOf(level) + kMeshFile), old = onDisk("@ROOT@/" + folderOf(level) + kOldFile);
+    return isMesh(file, true) ? file : isMesh(old, true) ? old : std::string();
+}
+
+bool readBytes(const std::string& name, std::vector<unsigned char>& out)
+{
+    std::FILE* const file = std::fopen(name.c_str(), "rb");
+    out.clear();
+    if (!file)
+        return false;
+    std::vector<unsigned char> piece(1 << 20);
+    std::size_t got = 0;
+    while ((got = std::fread(&piece[0], 1, piece.size(), file)) > 0)
+        out.insert(out.end(), piece.begin(), piece.begin() + got);
+    const bool good = !std::ferror(file);
+    std::fclose(file);
+    return good && !out.empty();
+}
+
 bool isOnDisk(const std::string& name) { return io::fileManager->getBaseSystem()->fileExists(onDisk("@ROOT@/" + name)); }
 
 // `looks`: into their archives as well.
@@ -172,22 +200,24 @@ std::vector<LevelFound> levelsOf(const IModInfo::Mod& mod, bool looks)
                 one.size = (std::max)(one.size, map.gameModes[j].mapTypes[k].players);
         // The list also has the levels of the mod it borrows from, under the same names or others. One that is still being built may
         // have no .desc yet.
-        const std::string level = folderOf(map.path), loose = onDisk("@ROOT@/" + level + "/AI/Navmesh.bin");
+        const std::string level = folderOf(map.path);
+        const bool loose = !looseMesh(map.path).empty();
         one.isMods = isOnDisk(level + "/Info/" + map.path + ".desc") || isOnDisk(level + "/server.zip");
         bool known = false;
         for (std::size_t j = 0; j < found.size() && !known; ++j)
             known = !compareIgnoreCase(found[j].name, one.name);
         if (known)
             continue;
-        one.hasMesh = isMesh(loose, true);
+        one.hasMesh = loose;
+        one.packs = loose && isOnDisk(level + "/server.zip");
         if (looks && one.isMods && one.size)
         {
             io::fileManager->permitMountArchives(true);
             io::fileManager->mountArchive(level + "/server.zip", level, true);
             io::fileManager->permitMountArchives(false);
             one.hasAi = io::fileManager->fileExists(level + "/AI/AI.ai");
-            if (!io::fileManager->getBaseSystem()->fileExists(loose))
-                one.hasMesh = isMesh(level + "/AI/Navmesh.bin", false);
+            if (!loose)
+                one.hasMesh = isMesh(level + kMeshFile, false) || isMesh(level + kOldFile, false);
             io::fileManager->unmountArchive(level + "/server.zip");
         }
         found.push_back(one);
@@ -358,11 +388,13 @@ std::string ownFile()
 
 } // namespace
 
-#if DEDICATED
-bool isChosen() { return false; }
-#else
-bool isChosen() { return graphics::value(graphics::settingNamed("bots.makeNavmesh")) == "1"; }
-#endif
+// No match makes a mesh: the editor and +prepareNavmeshes do (docs/navmesh.md). A level without one is played with that of the original game.
+// Our own benches play levels whose mesh they make as they go: OPENBF2_MAKE_NAVMESH=1 in the environment, which no player and no mod can set from a file.
+bool isChosen()
+{
+    static const char* const s_tool = std::getenv("OPENBF2_MAKE_NAVMESH");
+    return s_tool && s_tool[0] == '1';
+}
 
 bool isUsed()
 {
@@ -421,6 +453,105 @@ void report(const std::string& line)
         std::fprintf(log, "%s\n", line.c_str());
         std::fclose(log);
     }
+}
+
+// ---- into the archive of the level
+
+bool writeBytes(const std::string& name, const std::vector<unsigned char>& bytes)
+{
+    std::FILE* const file = std::fopen(name.c_str(), "wb");
+    if (!file)
+        return false;
+    const bool good = std::fwrite(&bytes[0], 1, bytes.size(), file) == bytes.size();
+    return std::fclose(file) == 0 && good;
+}
+
+bool deflates(const std::vector<unsigned char>& from, std::vector<unsigned char>& to)
+{
+    z_stream stream = {};
+    if (deflateInit2(&stream, 6, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK)
+        return false;
+    to.resize(from.size() + from.size() / 1000 + 1024);
+    stream.next_in = const_cast<Bytef*>(&from[0]);
+    stream.avail_in = static_cast<uInt>(from.size());
+    stream.next_out = &to[0];
+    stream.avail_out = static_cast<uInt>(to.size());
+    const bool good = deflate(&stream, Z_FINISH) == Z_STREAM_END;
+    to.resize(stream.total_out);
+    deflateEnd(&stream);
+    return good;
+}
+
+bool isTheSame(const std::vector<unsigned char>& packed, const std::vector<unsigned char>& bytes)
+{
+    std::vector<unsigned char> back(bytes.size() + 1);
+    z_stream stream = {};
+    if (inflateInit2(&stream, -MAX_WBITS) != Z_OK)
+        return false;
+    stream.next_in = const_cast<Bytef*>(&packed[0]);
+    stream.avail_in = static_cast<uInt>(packed.size());
+    stream.next_out = &back[0];
+    stream.avail_out = static_cast<uInt>(back.size());
+    const bool good = inflate(&stream, Z_FINISH) == Z_STREAM_END && stream.total_out == bytes.size();
+    inflateEnd(&stream);
+    return good && std::equal(bytes.begin(), bytes.end(), back.begin());
+}
+
+// The mesh that lies beside the archives goes into that of the server, with the meshes of the original game. The archive is written anew beside the old one, read
+// back and compared, and takes its place only then: whatever goes wrong, the level has the archive it had, and its mesh beside it. `note`: how large, or why not.
+bool packs(const std::string& level, std::string& note)
+{
+    using namespace io::archiveput;
+    const std::string folder = onDisk("@ROOT@/" + folderOf(level)), archive = folder + "/server.zip", fresh = archive + ".new", old = archive + ".old", loose = looseMesh(level);
+    Bytes zip, mesh, written, back;
+    atIncLoadCallback();                                // the watchdog ends a server that is silent for half a minute
+    if (loose.empty() || !readBytes(archive, zip) || !readBytes(loose, mesh))
+    {
+        note = "it lies beside the archives: " + archive + " cannot be read";
+        return false;
+    }
+    File file;
+    file.name = kMeshFile + 1;
+    file.method = Z_DEFLATED;
+    file.size = static_cast<unsigned int>(mesh.size());
+    file.crc = static_cast<unsigned int>(crc32(crc32(0, 0, 0), &mesh[0], static_cast<uInt>(mesh.size())));
+    const std::time_t now = std::time(0);
+    const std::tm when = *std::localtime(&now);
+    file.time = static_cast<unsigned short>(when.tm_hour << 11 | when.tm_min << 5 | when.tm_sec / 2);
+    file.date = static_cast<unsigned short>((when.tm_year - 80) << 9 | (when.tm_mon + 1) << 5 | when.tm_mday);
+    std::string why;
+    const bool packed = deflates(mesh, file.packed) && isTheSame(file.packed, mesh);
+    atIncLoadCallback();
+    if (!packed)
+        why = "it cannot be packed";
+    else if (put(zip, file, written, why) && (!writeBytes(fresh, written) || !readBytes(fresh, back) || back != written))
+        why = "it cannot be written (no room left, or no right to)";
+    else if (why.empty())
+        keeps(zip, back, file.name, why);
+    atIncLoadCallback();
+    if (why.empty())
+    {
+        std::remove(old.c_str());
+        if (std::rename(archive.c_str(), old.c_str()) != 0)
+            why = "the archive is in use: is a game, a server or an editor open on this level?";
+        else if (std::rename(fresh.c_str(), archive.c_str()) != 0)
+        {
+            std::rename(old.c_str(), archive.c_str());
+            why = "it cannot take the place of the archive";
+        }
+    }
+    if (!why.empty())
+    {
+        std::remove(fresh.c_str());
+        note = "it lies beside the archives, not in server.zip: " + why;
+        return false;
+    }
+    std::remove(old.c_str());
+    std::remove(loose.c_str());
+    char text[96];
+    std::sprintf(text, "in server.zip, %.1f MB there", file.packed.size() / 1048576.0);
+    note = text;
+    return true;
 }
 
 // For the processes to come; without a value it is taken away.
@@ -572,7 +703,14 @@ int run(const std::string& commandLine)
     Progress all;
     choose(g_levels, found, orders, all.levels);
     for (std::size_t i = 0; i < all.levels.size(); ++i)
+    {
+        // One that lies beside the archives, made before they took it in, goes there now: nothing has to be made for that.
+        for (std::size_t j = 0; j < found.size(); ++j)
+            if (all.levels[i].state == LevelProgress::Kept && found[j].packs && !compareIgnoreCase(found[j].name, all.levels[i].name))
+                packs(found[j].name, all.levels[i].note);
         std::printf("%s\n", describe(all.levels[i]).c_str());
+        std::fflush(stdout);
+    }
     const std::size_t rest = all.levels.size();
     for (std::size_t i = 0; i < orders.size(); ++i)
     {
@@ -601,6 +739,14 @@ int run(const std::string& commandLine)
         goesOn = make(exe, commandLine, found[orders[i].rank], orders[i].named, all, rest + i);
         if (!goesOn)
             all.giveUp();
+        if (one.state == LevelProgress::Written && isOnDisk(folderOf(one.name) + "/server.zip"))
+        {
+            std::string where;
+            // What was said of one beside the archive and one in it is over: there is the new one alone.
+            if (packs(one.name, where) && one.note.compare(0, 21, "the level has another") == 0)
+                one.note.clear();
+            one.note += (one.note.empty() ? "" : "; ") + where;
+        }
         report("  " + describe(one));
         for (std::size_t j = 0; j < one.flags.size(); ++j)
             report("    " + one.flags[j]);
@@ -804,7 +950,22 @@ std::vector<LevelFound> levels()
     return found;
 }
 
-bool hasMesh(const std::string& level) { return isMesh(onDisk("@ROOT@/" + folderOf(level) + "/AI/Navmesh.bin"), true); }
+bool hasMesh(const std::string& level)
+{
+    if (!looseMesh(level).empty())
+        return true;
+    // In its archive: the list of that is short, and nothing of it has to be mounted.
+    io::archiveput::Bytes zip;
+    std::vector<io::archiveput::Entry> entries;
+    std::size_t directory = 0, end = 0;
+    std::string why;
+    if (!readBytes(onDisk("@ROOT@/" + folderOf(level) + "/server.zip"), zip) || !io::archiveput::list(zip, entries, directory, end, why))
+        return false;
+    for (std::size_t i = 0; i < entries.size(); ++i)
+        if (io::archiveput::isSame(entries[i].name, kMeshFile + 1) || io::archiveput::isSame(entries[i].name, kOldFile + 1))
+            return true;
+    return false;
+}
 
 } // namespace navmesh
 } // namespace hfe

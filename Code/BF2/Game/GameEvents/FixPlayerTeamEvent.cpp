@@ -42,6 +42,10 @@ void FixPlayerTeamEvent::executeClient()
     if (m_localPlayerTeamId == m_playerTeamId)
         return;                                                                        // already agreed
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": there are teams 0 to 2.
+    if (m_playerTeamId > 2)
+        return;
+
     player->setTeam(m_playerTeamId, true);                                             // +0xE4
 }
 

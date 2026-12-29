@@ -58,6 +58,21 @@ mods without the parameter. AIX's markers, which its shader leaves alone, are le
 
 `openbf2.hud.fitScreen 1` does all this, for a player who wants it (*Options*, *Interface in the screen's format*) or by a line of the mod in its `openbf2.con`. 0, without either: the mod's own factor.
 
+## Where the player wants his HUD, and how large
+
+`[CHOSEN, not recovered]` *Options, Interface*, in every mod, none of it on at first:
+
+| Setting | |
+|---|---|
+| `hud.zone` | on a wide screen, the HUD as far apart as on 21:9, 16:9 or 4:3 |
+| `hud.size` | what stands at an edge or in a corner is larger or smaller, from there; the crosshair and what is in the middle stay. What a mod has put on a mate, a flag or a target stays on it and grows around its middle |
+| `hud.opacity` | how much of it is seen through |
+| `hud.colours` | moves apart the colours that some eyes take for the same |
+| `hud.key.hide` | a key that takes all of it off the screen, with the names and flags that hang in the air, and brings it back. What asks for the pointer is still shown |
+
+They are applied where a quad is drawn, so a HUD of 2005 needs nothing for them. What covers the whole screen, a sight or the shade of a mask, always covers all of it: `setNodeFit` says how
+([the HUD](hud-extended.md#on-every-shape-of-the-screen)).
+
 ## Implementation contracts
 
 - `HudWidescreen.cpp` owns the per-System policy, vanilla node lists and

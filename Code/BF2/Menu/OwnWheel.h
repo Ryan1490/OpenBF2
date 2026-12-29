@@ -19,6 +19,8 @@ struct OwnWheel
     bool (*answers)(bool yes) = 0;          // the keys of the game for yes and no. true: the message that our list shows has got it
     bool (*writes)() = 0;                   // true: he writes an order; the keyboard is for that alone, as with the chat
 
+    void (*hears)(int message, int sender) = 0;         // the commander has said something on the radio: VoiceMessages::namesToIds
+
     bool  placed = false;                   // what a commander uses goes to x/z, and not to where he has clicked on the map of the game
     float x = 0.0f, z = 0.0f;
 };

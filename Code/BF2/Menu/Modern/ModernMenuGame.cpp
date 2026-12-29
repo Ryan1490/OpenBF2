@@ -6,9 +6,11 @@
 #include "../../Core/BuildConfig.h"
 #if !DEDICATED && defined(_WIN32) && !(defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR)
 
+#include "ModernMenuHeard.h"
 #include "ModernMenuGame.h"
 #include "ModernMenuAtlas.h"
 #include "ModernMenuBridge.h"
+#include "ModernMenuPainting.h"
 #include "ModernMenuPlayer.h"
 #include "ModernMenuShaders.h"
 #include "../../Core/Ids.h"
@@ -24,11 +26,11 @@
 #include "ModernMenuCommanding.h"
 #include "../../Game/Command/AssetBook.h"
 #include "../../Game/Command/CommandEngine.h"
-#include "../../Game/Orders/PlanEngine.h"
 #include "../../Game/Records/RecordEngine.h"
 #include "ModernMenuSquads.h"
 
 #include "../BF2HudManager.h"
+#include "../MapContacts.h"
 #include "../Ref2System.h"
 #include "../../External/BFMeme/Node.h"
 #include "../../External/BFMeme/Style.h"
@@ -55,11 +57,13 @@
 #include "../../Game/Main/Game.h"
 #include "../../Game/MapDescription.h"
 #include "../../Game/MapHatching.h"
+#include "../../Game/GameLogic/ServerGameLogic.h"
 #include "../../Game/MapList.h"
 #include "../../Game/MapPictures.h"
 #include "../../Game/MapPlan.h"
 #include "../../Game/Functions/ModLog.h"
 #include "../../Game/Functions/FunctionEngine.h"
+#include "../../Game/Functions/ModFolder.h"
 #include "../../Game/Pages/PageContents.h"
 #include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Weather/WeatherEngine.h"
@@ -285,6 +289,17 @@ bool hasLayout(const std::string& level, const std::string& mode, int size)
     return all.empty();                     // a level that is not packed: its .desc is all there is
 }
 
+// Whether there is a level to play behind its .desc, packed or not. Some mods keep an empty one, so that the list of the original menu
+// comes out right; whoever starts it ends the game.
+bool isThere(const std::string& level)
+{
+    static std::map<std::string, bool> known;
+    const std::string folder = levelFolder(level);
+    const std::map<std::string, bool>::const_iterator found = known.find(folder);
+    return found != known.end() ? found->second
+        : known[folder] = io::fileManager->fileExists(folder + "/server.zip") || io::fileManager->fileExists(folder + "/Init.con");
+}
+
 void complain(const std::string& file, const std::vector<std::string>& complaints)
 {
     for (std::size_t i = 0; i < complaints.size(); ++i)
@@ -478,7 +493,6 @@ std::string layerOf(const std::string& level, const std::string& mode, int size)
 double loadShare() { return pages::contents().number("loading.partOfLevel"); }        // of the bar, when the pictures of the level come after
 
 const char kMatchesFile[] = "OpenBF2Matches.txt";        // of the profile
-const char kPlansFile[] = "OpenBF2Plans.txt";            // likewise: docs/battle-plan.md
 
 std::string levelNow()
 {
@@ -486,55 +500,6 @@ std::string levelNow()
     for (char& one : name)
         one = static_cast<char>(one >= 'A' && one <= 'Z' ? one + 32 : one);
     return name;
-}
-
-bool textOfMod(const std::string& path, std::string& text)
-{
-    io::IStream* const file = io::fileManager && io::fileManager->fileExists(path) ? io::fileManager->open(path, io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0) : 0;
-    if (!file)
-        return false;
-    text.assign(static_cast<std::size_t>((std::min)(65536, (std::max)(0, static_cast<int>(file->getAvailableBytes())))), '\0');
-    if (!text.empty())
-        text.resize(file->read(&text[0], static_cast<unsigned int>(text.size())));
-    file->release();
-    return true;
-}
-
-// What stands between "map <level>" and the next line that begins so.
-std::string sectionOf(const std::string& text, const std::string& level)
-{
-    const std::string head = "map " + level + "\n";
-    std::size_t at = text.compare(0, head.size(), head) == 0 ? 0 : text.find("\n" + head);
-    if (at == std::string::npos)
-        return std::string();
-    at += (at ? 1 : 0) + head.size();
-    const std::size_t end = text.compare(at, 4, "map ") == 0 ? at : text.find("\nmap ", at);
-    return text.substr(at, end == std::string::npos ? std::string::npos : end == at ? 0 : end + 1 - at);
-}
-
-void plansIn(const std::string& text, bool ofMod, std::vector<modernmenu::Game::PlanFile>& files)
-{
-    std::istringstream in(text);
-    std::string line;
-    while (std::getline(in, line))
-    {
-        if (!line.empty() && line.back() == '\r')
-            line.pop_back();
-        if (line.compare(0, 5, "plan ") == 0)
-        {
-            modernmenu::Game::PlanFile file;
-            file.ofMod = ofMod;
-            files.push_back(file);
-        }
-        if (!files.empty() && files.back().ofMod == ofMod && !line.empty() && line.compare(0, 4, "rem ") != 0)
-            files.back().text += line + "\n";
-    }
-    for (modernmenu::Game::PlanFile& file : files)
-    {
-        plan::Plan plan;
-        if (file.ofMod == ofMod && plan::read(file.text, plan))
-            file.name = plan.name;
-    }
 }
 
 class EngineGame : public modernmenu::Game
@@ -646,6 +611,53 @@ public:
     // The page of the way out is there first: taking a game down has no picture of its own for a second or more, and what is on the
     // screen stays until the menu draws.
     void leave() override { beginToLeave(false); }
+    // As the original menu has them under Community.
+    std::vector<modernmenu::ModChoice> mods() override
+    {
+        std::vector<modernmenu::ModChoice> all;
+        IBase* const info = classManager->getSingleton(std::string("ModInfo"));
+        const std::vector<IModInfo::Mod>* const there = info ? static_cast<IModInfo*>(info)->getModList() : 0;
+        const IModInfo::Mod* const now = currentMod();
+        for (std::size_t i = 0; there && i < there->size(); ++i)
+        {
+            const IModInfo::Mod& mod = (*there)[i];
+            modernmenu::ModChoice one;
+            one.path = mod.path;
+            one.folder = mod.path.substr(mod.path.find_last_of("/\\") + 1);
+            const auto clean = [](std::string text) {               // " Allied Intent Extended ", and over several lines
+                std::string all;
+                for (const char letter : text)
+                    if (static_cast<unsigned char>(letter) > ' ')
+                        all += letter;
+                    else if (!all.empty() && all.back() != ' ')
+                        all += ' ';
+                while (!all.empty() && all.back() == ' ')
+                    all.pop_back();
+                return all;
+            };
+            const auto told = [&clean](const std::string& text) {      // or the name of a text of the game, which another mod may not have
+                const std::string line = clean(text);
+                const bool key = line.find('_') != std::string::npos && line.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == std::string::npos;
+                return localized(line, key ? std::string() : utf8(line));
+            };
+            one.name = told(mod.title);
+            if (one.name.empty())
+                one.name = one.folder;
+            one.about = told(mod.desc);
+            one.version = utf8(clean(mod.version));
+            one.now = now && now->path == mod.path;
+            all.push_back(one);
+        }
+        std::stable_sort(all.begin(), all.end(), [](const modernmenu::ModChoice& a, const modernmenu::ModChoice& b) { return a.now != b.now ? a.now : lower(a.name) < lower(b.name); });
+        return all;
+    }
+
+    void startMod(const std::string& path) override
+    {
+        if (ui::ISwiffHost* const h = host())
+            h->requestActivateMod(&path);
+    }
+
     void quit() override
     {
         if (running() && replacesMenu())
@@ -656,6 +668,7 @@ public:
     void beginToLeave(bool quits)
     {
         m_leaves = 1;
+        m_leaveNext = false;
         m_leavePart = 8;
         m_leaveQuits = quits;
         m_leaveText = quits ? "leave.quit" : "leave.menu";
@@ -665,7 +678,7 @@ public:
     bool leaves()
     {
         // The menu has the screen again, or something has kept the game.
-        if (m_leaves && ((m_leaves == 2 && !game) || GetTickCount64() - m_leftAt > 10000))
+        if (m_leaves && ((m_leaves == 2 && !game) || GetTickCount64() - m_leftAt > (m_leaveNext ? 20000 : 10000)))
             m_leaves = 0;
         return m_leaves != 0;
     }
@@ -690,6 +703,90 @@ public:
         ui::ISwiffRender* const render = static_cast<ui::ISwiffRender*>(classManager->getSingleton(std::string("SwiffRender")));
         if (render && render->beginFrame())
             render->endFrame();
+    }
+
+    // ---- between two levels: docs/loading.md ----
+
+    // On this computer the next one is known; a server tells it only later.
+    bool nextMatch(modernmenu::GameSetup& next)
+    {
+        if (!gameLogic || !gameLogic->isServer() || !mapList || !mapList->getMapCount())
+            return false;
+        const int place = static_cast<ServerGameLogic*>(gameLogic)->getNextLevel();
+        const MapList::Entry* const entry = mapList->getEntry(place);
+        if (!entry)
+            return false;
+        if (matchrules::chosen() && place >= 0 && place < static_cast<int>(m_started.size()) && lower(m_started[place].map) == lower(entry->name))
+            next = m_started[place];
+        else if (server() && general())             // it goes on under the settings of this one
+        {
+            next.tickets = server()->getTicketRatio();
+            next.minutes = server()->getTimeLimit() / 60;
+            next.botCount = general()->getMaxBots();
+            next.open = !matchrules::closed();
+            next.rules.choose(matchrules::HurtSoldiers, server()->getSoldierFF() != 0);
+        }
+        next.map = entry->name;
+        next.mode = lower(entry->gameMode);
+        next.size = entry->mapSize ? entry->mapSize : next.size;
+        next.bots = general() && general()->getUseBots();
+        return true;
+    }
+    void drawsOnce()
+    {
+        ui::ISwiffRender* const render = static_cast<ui::ISwiffRender*>(classManager->getSingleton(std::string("SwiffRender")));
+        if (render && render->beginFrame())
+            render->endFrame();
+    }
+    // The old one is taken down, `share` of it. Retail has no picture for that: what was on the screen last stood still for a second or more.
+    void levelEnds(double share)
+    {
+        if (m_leaves)                               // the whole game is
+        {
+            if (m_leaves == 2)
+                endsNow((std::max)(m_leavePart, 15 + static_cast<int>(60.0 * share)));
+            return;
+        }
+        if (!m_between)
+        {
+            modernmenu::GameSetup next;
+            m_betweenAt = GetTickCount64();
+            if (nextMatch(next))
+            {
+                m_between = true;
+                m_planned.assign(1, next);
+                m_loadingName.clear();
+                m_loadingOld = false;
+            }
+            else
+            {
+                beginToLeave(false);
+                m_leaves = 2;
+                m_leaveNext = true;
+                m_leaveText = "leave.next";
+                m_leftLevel.clear();
+            }
+            do                                      // the page of the finished round fades out first
+                drawsOnce();
+            while (pageFades() && GetTickCount64() - m_betweenAt < 500);
+        }
+        if (!m_between)
+            m_leavePart = static_cast<int>(100.0 * share);
+        drawsOnce();
+    }
+    bool levelChanges()
+    {
+        if (m_between && (!game || GetTickCount64() - m_betweenAt > 20000))
+            m_between = false;                      // no load has come
+        return m_between;
+    }
+    // Not by the menu that is open: that of the finished round is still there while its level goes.
+    void loadOpens()
+    {
+        m_between = false;
+        if (m_leaveNext)
+            m_leaves = 0;
+        m_leaveNext = false;
     }
     std::string leaving(std::string& level, int& percent) override
     {
@@ -719,10 +816,16 @@ public:
     {
         if (!m_atlases.empty() && GetTickCount64() - m_atlasesAt > 4000)
             std::vector<std::pair<std::string, std::string>>().swap(m_atlases);
+        radio::frame(levelCard(), help());          // what comes in while a page is open is told there, and is not left for later
         return spawning::screen(levelCard(), help());
     }
     bool squadPage() override { return squading::offered(); }
     void whereNow(std::vector<modernmenu::CardStand>& all) override { squading::whereNow(all); }
+    bool beamAt(int zone, double& degrees) override { return commanding::beamAt(zone, degrees); }
+    bool swingAt(int zone, double& degrees) override { return commanding::swingAt(zone, degrees); }
+    bool pulseAt(int zone, double& way, double& rest) override { return commanding::pulseAt(zone, way, rest); }
+    int contactChanges() override { return contacts::changes(); }
+    void mapWalk(double& across, double& down) override { player::walk(across, down); }
     void pageTab(int page) override
     {
         squading::turnTo(page);
@@ -731,6 +834,7 @@ public:
     }
     bool arsenalPage() override { return arming::offered(); }
     modernmenu::ArsenalThing arsenalHas(int slot) override { return spawning::stands(slot); }
+    modernmenu::ArsenalThing arsenalAs(int slot, const std::string& item) override { return spawning::asItComes(slot, item); }
     modernmenu::ArsenalSheet arsenalSheet(const modernmenu::ArsenalThing& thing) override { return arming::sheet(thing, help()); }
     modernmenu::ArsenalThing arsenalPressed(const modernmenu::ArsenalThing& thing, const std::string& fit) override { return spawning::pressed(thing, fit); }
     void arsenalTakes(const modernmenu::ArsenalThing& thing) override { spawning::equip(thing); }
@@ -738,7 +842,12 @@ public:
     modernmenu::ArsenalSpot arsenalSpot(const std::string& type) override { return arming::spot(type); }
     std::string arsenalBack(const std::string& chosen) override { return arming::behind(chosen); }
     void arsenalBehind(bool there) override { arming::frame(there); }
-    modernmenu::SquadScreen squadScreen() override { return squading::screen(levelCard(), help()); }
+    modernmenu::SquadScreen squadScreen() override
+    {
+        radio::frame(levelCard(), help());
+        return squading::screen(levelCard(), help());
+    }
+    std::vector<modernmenu::FeedLine> feed() override { return spawning::feed(help()); }
     modernmenu::FieldScreen fieldScreen() override
     {
         modernmenu::FieldScreen now = squading::field(help());
@@ -773,10 +882,16 @@ public:
         now.log = radio::log();
         return now;
     }
-    void commandOrder(const std::vector<int>& squads, int deed, double x, double z) override { commanding::order(squads, deed, x, z); }
+    bool commandOrder(const std::vector<int>& squads, int deed, double x, double z) override { return commanding::order(squads, deed, x, z); }
     void commandUse(int asset, double x, double z, const std::vector<int>& notches, int squad, int heading, const std::vector<std::pair<double, double>>& way) override
     { commanding::use(asset, x, z, notches, squad, heading, way); }
     void commandPick(const std::string& vehicle) override { commanding::pick(vehicle); }
+    void commandHolds(int asset) override { commanding::holds(asset); }
+    bool cameraBroken() override { return commanding::cameraBroken(); }
+    int commandSpots(double x, double z, double within, double& atX, double& atZ, bool tells) override { return commanding::spots(x, z, within, atX, atZ, tells); }
+    void commandMark(const std::string& what, double x, double z) override { commanding::mark(what, x, z); }
+    void commandSay(const std::string& what, const std::vector<int>& squads) override { commanding::say(what, squads); }
+    std::string commandSign(const std::string& what) override { return commanding::signOf(what, help()); }
     void commandAnswer(const std::string& ask, bool yes) override { commanding::answer(ask, yes); }
     void commandAdvise(int number, bool yes) override { commanding::advise(number, yes); }
     void commandRepair(int post) override { commanding::repair(post); }
@@ -789,45 +904,27 @@ public:
             graphics::choose(s_setting, chosen);
         return graphics::value(s_setting);
     }
-    PlanNow planNow() override
-    {
-        const plan::Shown& shown = plan::shown();
-        PlanNow now;
-        now.served = shown.served;
-        now.whole = shown.whole;
-        now.step = shown.step;
-        now.number = shown.number;
-        now.since = shown.since;
-        now.plan = shown.plan;
-        return now;
-    }
-    void planSay(int word, const plan::Plan& plan) override { plan::send(static_cast<plan::Word>(word), word == plan::Begin ? &plan : 0); }
-    // One file of the profile for all levels: "map <level> <mode>" and the plans that he has drawn there. A mod has its own in Menu/Plans/<level>.con.
-    std::vector<PlanFile> planFiles() override
-    {
-        std::vector<PlanFile> files;
-        std::string text;
-        if (graphics::profileText(kPlansFile, text))
-            plansIn(sectionOf(text, levelNow()), false, files);
-        if (textOfMod("Menu/Plans/" + levelNow() + ".con", text))
-            plansIn(text, true, files);
-        return files;
-    }
-    void planKeep(const std::vector<PlanFile>& files) override
-    {
-        std::string text, rest, own = "map " + levelNow() + "\n";
-        graphics::profileText(kPlansFile, text);
-        const std::string before = sectionOf(text, levelNow());
-        const std::size_t at = before.empty() ? std::string::npos : text.find(before);
-        rest = at == std::string::npos ? text : text.substr(0, text.rfind("map ", at)) + text.substr(at + before.size());
-        for (const PlanFile& file : files)
-            own += file.ofMod ? std::string() : file.text;
-        graphics::keepProfileText(kPlansFile, rest + own);
-    }
+    bool commandThen(const std::vector<int>& squads, bool holds, double x, double z) override { return commanding::then(squads, holds, x, z); }
+    bool shiftHeld() override { return (GetKeyState(VK_SHIFT) & 0x8000) != 0; }
+    bool scanLine(double& x) override { return commanding::scanLine(x); }
     void commandSky(bool on, double x, double z, double wide, double high) override { commanding::sky(on, x, z, wide, high); }
     bool commandShip(bool on) override { return commanding::ship(on); }
     bool commandPoint(double across, double down, double& x, double& z) override { return commanding::pointAt(across, down, x, z); }
     void fieldWords(const std::vector<std::string>& deeds, const std::vector<std::string>& means) override { radio::words(deeds, means); }
+    void squadAskFor(const std::string& id, double x, double z) override
+    {
+        command::Order order;
+        order.kind = command::OrderAsk;
+        order.own = id;
+        order.asset = -1;
+        order.hasPlace = true;
+        order.x = static_cast<float>(x);
+        order.y = spawning::groundAt(static_cast<float>(x), static_cast<float>(z));
+        order.z = static_cast<float>(z);
+        radio::asked(id, Vec3{ order.x, order.y, order.z });
+        command::send(order);
+    }
+    bool squadOrder(int deed, int means, double x, double z, const std::vector<int>& bots) override { return ordering::gives(x, z, deed, means, bots, m_loadingCard.get()); }
     void squadLead(int player) override { squading::lead(player); }
     void squadTake() override { squading::take(); }
     void squadRemove(int player) override { squading::remove(player); }
@@ -850,6 +947,7 @@ public:
     bool arsenalViews() override { return spawning::views(true); }
     void spawnView(const modernmenu::SpawnView& view) override { spawning::view(view); }
     void spawnSquad(int id) override { spawning::squad(id); }
+    void squadNamed(const std::string& name) override { spawning::squadNamed(name); }
     void spawnFit(int slot, const std::string& name) override { spawning::fit(slot, name); }
     void spawnLock(bool locks) override { spawning::lock(locks); }
     void spawnCommand(bool takes) override { spawning::command(takes); }
@@ -923,6 +1021,11 @@ public:
             return rows;
         for (const IModInfo::Map& map : mod->maps)
         {
+            if (!isThere(map.path))
+            {
+                dice::hfe::modlog::wrong("Maps: %s has neither a server.zip nor an Init.con: left out", map.path.c_str());
+                continue;
+            }
             const mapinfo::Description own = descriptionOf(map.path, pageLanguage());
             modernmenu::MapChoice row;
             row.path = map.path;
@@ -1056,7 +1159,7 @@ public:
         book.finish();
         for (const command::AssetSheet& sheet : book.all())
             if (!sheet.removed)
-                m_assets.push_back({ sheet.id, sheet.name.empty() ? "order." + sheet.id : sheet.name, std::string() });
+                m_assets.push_back({ sheet.id, sheet.name.empty() ? "order." + sheet.id : sheet.name, std::string(), sheet.kind == command::KindVehicle ? std::string("vehicle") : sheet.needs });
         return m_assets;
     }
 
@@ -1463,7 +1566,8 @@ public:
         ui::ISwiffHost* const h = host();
         if (!h)
             return now;
-        if (!m_begins)
+        const bool ahead = m_begins || m_between;   // nothing is loaded yet
+        if (!ahead)
         {
             now.progress = loadtimeline::shown();
             now.secondsLeft = loadtimeline::secondsLeft();
@@ -1479,7 +1583,7 @@ public:
             m_loadingName.clear();
         }
         // Until the load tells its level, that is the match which was asked for.
-        std::string current = m_begins ? std::string() : h->getCurrentMapName(), mode = lower(h->getCurrentMapGameMode());
+        std::string current = ahead ? std::string() : h->getCurrentMapName(), mode = lower(h->getCurrentMapGameMode());
         now.size = h->getCurrentMapSize();
         const bool told = !current.empty() && current[0] != '$';
         if (told)
@@ -1548,7 +1652,7 @@ public:
     std::string keyOf(const std::string& action) override { return player::keyOf(action); }
     std::string commandKey(const std::string& deed) override
     {
-        const std::string own = graphics::value(graphics::settingNamed(("command.key." + deed).c_str()));
+        const std::string own = graphics::value(graphics::settingNamed("command.key." + deed));          // "land" and "ship" have none
         return own.empty() ? commanding::keyMeant(deed) : own;
     }
     bool entersAlone() override { return graphics::value(graphics::settingNamed("page.autoEnter")) == "1"; }
@@ -1752,11 +1856,8 @@ public:
         return text;
     }
 
-    void sound(const std::string& name) override
-    {
-        if (host() && !graphics::levelLoading())    // the sounds of the level are being read then, by the same thread
-            host()->playSound(name);
-    }
+    // Played at once: what a menu is asked for (ISwiffHost::playSound) is answered while there is one, so in a match the pages were silent.
+    void sound(const std::string& name) override { heard::play(name, dice::hfe::pages::contents().number("sounds.volume")); }
 
     bool hasFile(const std::string& path) override { return io::fileManager && io::fileManager->fileExists(path); }
 
@@ -1799,6 +1900,8 @@ public:
             std::fclose(from);
             return all;
         }
+        if (path.compare(0, 7, "@paint/") == 0)
+            return painting::read(path.substr(7), data);
         if (path.compare(0, 7, "@atlas/") == 0)     // cut out of a large picture, which is wanted for a few of them in a row
         {
             const modernmenu::AtlasPart* const part = atlasPart(path.substr(7, path.rfind('.') - 7));
@@ -1935,7 +2038,12 @@ private:
             const std::string packed = io::zippeek::read(archive, path);
             return packed.empty() ? gameFile("Levels/" + level + "/" + path) : packed;
         };
-        files.game = [](const std::string& path) { return gameFile(path); };
+        files.game = [](const std::string& path) {
+            for (int i = 0; i < modfolder::kScripts; ++i)           // of this mod alone, not what bf2 has there
+                if (path == modfolder::nameOf(static_cast<modfolder::Script>(i)))
+                    return modfolder::textOf(static_cast<modfolder::Script>(i));
+            return path == "openbf2.con" && modfolder::olderFunctions().empty() ? std::string() : gameFile(path);
+        };
         files.tweak = [](const std::string& vehicle) { return tweakOf(vehicle); };
         files.picture = [](const std::string& path) { return hudPicture(path); };
         files.text = [](const std::string& text, const std::string& otherwise) { return localized(text, otherwise); };
@@ -2063,6 +2171,9 @@ private:
     std::string                              m_loadingMode, m_loadingCalled, m_loadingLayout;
     int                                      m_leaves = 0;      // 1: its page comes; 2: the game is taken down
     int                                      m_leavePart = 0;
+    bool                                     m_leaveNext = false;   // only its level: the server has another one next
+    bool                                     m_between = false;     // the same on this computer: levelEnds()
+    ULONGLONG                                m_betweenAt = 0;
     bool                                     m_leaveQuits = false;
     std::string                              m_leaveText, m_leftLevel;
     ULONGLONG                                m_leftAt = 0;
@@ -2099,6 +2210,13 @@ void leavingGame(int part)
     if (replacesMenu() && game && graphics::active())
         g_engineGame.endsNow(part);
 }
+void levelEnds(double share)
+{
+    if (replacesMenu() && game && graphics::active())
+        g_engineGame.levelEnds(share);
+}
+bool levelChanges() { return g_engineGame.levelChanges(); }
+void loadOpens() { g_engineGame.loadOpens(); }
 bool pageBegins() { return g_engineGame.begins(); }
 void beginNow() { g_engineGame.beginNow(); }
 void begun() { g_engineGame.begun(); }

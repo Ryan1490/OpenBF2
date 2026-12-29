@@ -190,12 +190,15 @@ bool dotOf(const std::vector<std::string>& words, std::size_t from, std::vector<
     return true;
 }
 
-// "<place> [colour] [metres] [degrees]", from word `from` on.
-bool rayOf(const std::vector<std::string>& words, std::size_t from, bool lamp, std::vector<Ray>& rays)
+// "<place> [colour] [metres] [degrees] [infrared]", from word `from` on.
+bool rayOf(const std::vector<std::string>& all, std::size_t from, bool lamp, std::vector<Ray>& rays)
 {
+    const bool                     infrared = all.size() > from + 1 && lower(all.back()) == "infrared";
+    const std::vector<std::string> words(all.begin(), all.end() - (infrared ? 1 : 0));
     double at[4] = {}, colour[4] = { 1.0, lamp ? 0.95 : 0.06, lamp ? 0.85 : 0.03 };
     Ray ray = Ray();
     ray.lamp = lamp;
+    ray.infrared = infrared;
     ray.reach = lamp ? 40.0 : 200.0;
     ray.wide = 36.0;
     if (words.size() <= from || rays.size() >= kMostRays || numbersOf(words[from], at) != 3 || (words.size() > from + 1 && numbersOf(words[from + 1], colour) != 3)
@@ -205,6 +208,29 @@ bool rayOf(const std::vector<std::string>& words, std::size_t from, bool lamp, s
     std::copy(at, at + 3, ray.from);
     std::copy(colour, colour + 3, ray.colour);
     rays.push_back(ray);
+    return true;
+}
+
+// "<effect> <place> [on|always|fire|hot]", from word `from` on.
+const char* const kHungWords = "an effect, its place in metres and on, always, fire or hot are needed; four on a weapon at most";
+bool hungOf(const std::vector<std::string>& words, std::size_t from, std::vector<Hung>& hung)
+{
+    static const char* const kWhens[] = { "on", "always", "fire", "hot" };
+    double at[4] = {};
+    if (words.size() < from + 2 || hung.size() >= kMostHung || numbersOf(words[from + 1], at) != 3)
+        return false;
+    Hung one = Hung();
+    one.effect = words[from];
+    std::copy(at, at + 3, one.from);
+    one.when = Hung::On;
+    if (words.size() > from + 2)
+    {
+        const char* const* const when = std::find(kWhens, kWhens + 4, lower(words[from + 2]));
+        if (when == kWhens + 4)
+            return false;
+        one.when = static_cast<Hung::When>(when - kWhens);
+    }
+    hung.push_back(one);
     return true;
 }
 
@@ -265,7 +291,7 @@ bool canBeHad(const Rack& rack, const std::string& weapon, const std::vector<std
     for (const std::string& name : left)
     {
         const Accessory* const one = accessoryOf(rack, name);
-        if (!one || (one->changes.empty() && one->rays.empty() && one->weapons.empty() && !one->view.there && texturesOn(rack, weapon, *one).empty()))
+        if (!one || (one->changes.empty() && one->rays.empty() && one->hung.empty() && one->weapons.empty() && !one->view.there && texturesOn(rack, weapon, *one).empty()))
             return false;
     }
     return true;
@@ -449,6 +475,11 @@ void readAccessories(const std::string& text, Rack& rack, std::vector<std::strin
             if (given < 2 || !rayOf(words, 2, command == "weapontemplate.lamp", rack.rays[lower(words[1])]))
                 complain(std::string("a weapon and ") + kRayWords);
         }
+        else if (command == "weapontemplate.effect")
+        {
+            if (given < 3 || !hungOf(words, 2, rack.hung[lower(words[1])]))
+                complain(std::string("a weapon, ") + kHungWords);
+        }
         else if (command == "weapontemplate.view")
         {
             if (given < 2 || !viewOf(words, 2, rack.views[lower(words[1])]))
@@ -525,6 +556,11 @@ void readAccessories(const std::string& text, Rack& rack, std::vector<std::strin
                 if (!rayOf(words, 1, what == "lamp", one.rays))
                     complain(kRayWords);
             }
+            else if (what == "effect")
+            {
+                if (!hungOf(words, 1, one.hung))
+                    complain(kHungWords);
+            }
             else if (what == "view")
             {
                 if (!viewOf(words, 1, one.view))
@@ -595,7 +631,10 @@ unsigned int printOf(const Rack& rack)
     const auto three = [](const double (&numbers)[3]) { return " " + written(numbers[0]) + "/" + written(numbers[1]) + "/" + written(numbers[2]); };
     const auto shine = [&](const std::string& of, const std::vector<Ray>& rays) {
         for (const Ray& ray : rays)
-            add(of + (ray.lamp ? " lamp" : " laser") + three(ray.from) + three(ray.colour) + " " + written(ray.reach) + " " + written(ray.wide)); };
+            add(of + (ray.lamp ? " lamp" : " laser") + three(ray.from) + three(ray.colour) + " " + written(ray.reach) + " " + written(ray.wide) + (ray.infrared ? " infrared" : "")); };
+    const auto hangs = [&](const std::string& of, const std::vector<Hung>& hung) {
+        for (const Hung& effect : hung)
+            add(of + " effect " + effect.effect + three(effect.from) + " " + std::to_string(static_cast<int>(effect.when))); };
     const auto look = [&](const std::string& of, const View& view) {
         if (view.there)
             add(of + (view.night ? " night " + written(view.gain) + three(view.colour) : " " + view.on + " " + view.off)); };
@@ -610,6 +649,7 @@ unsigned int printOf(const Rack& rack)
         for (const Change& change : one.changes)
             add(std::to_string(change.kind) + " " + change.what + " " + change.with + " " + change.place);
         shine(one.name, one.rays);
+        hangs(one.name, one.hung);
         look(one.name, one.view);
         paint(one.name, one.textures);
         for (const std::string& weapon : one.weapons)
@@ -617,6 +657,8 @@ unsigned int printOf(const Rack& rack)
     }
     for (const auto& weapon : rack.rays)
         shine(weapon.first, weapon.second);
+    for (const auto& weapon : rack.hung)
+        hangs(weapon.first, weapon.second);
     for (const auto& weapon : rack.views)
         look(weapon.first, weapon.second);
     for (const auto& both : rack.textures)
@@ -850,6 +892,35 @@ std::vector<Dot> dotsWith(const Rack& rack, const std::string& weapon, const std
     return dots;
 }
 
+std::vector<Hung> hungWith(const Rack& rack, const std::string& weapon, const std::vector<std::string>& accessories, const std::string& mesh)
+{
+    std::vector<Hung> hung;
+    for (const std::string& name : accessories)
+        if (const Accessory* const one = accessoryOf(rack, name))
+        {
+            double place[4] = {};
+            numbersOf(placeOn(rack, weapon, *one), place);
+            for (Hung effect : one->hung)
+            {
+                for (int i = 0; i < 3; ++i)
+                    effect.from[i] += place[i];
+                hung.push_back(effect);
+            }
+        }
+    std::vector<std::string> meshes(1, lower(weapon));
+    if (!mesh.empty() && !same(mesh, weapon))
+        meshes.push_back(lower(mesh));
+    for (const std::string& one : meshes)
+    {
+        const auto own = rack.hung.find(one);
+        if (own != rack.hung.end())
+            hung.insert(hung.end(), own->second.begin(), own->second.end());
+    }
+    if (hung.size() > kMostHung)
+        hung.resize(kMostHung);
+    return hung;
+}
+
 std::vector<Ray> raysWith(const Rack& rack, const std::string& weapon, const std::vector<std::string>& accessories, const std::string& mesh)
 {
     std::vector<Ray> rays;
@@ -1000,6 +1071,22 @@ std::string paintText(const Rack& rack, const std::string& weapon, const std::ve
             for (const auto& texture : texturesOn(rack, weapon, *accessory))
                 all += "GeometryTemplate.paint " + name + " " + texture.first + " " + texture.second + "\n";
     return all;
+}
+
+std::string swatchOf(const Rack& rack, const std::string& weapon, const std::string& accessory)
+{
+    const Accessory* const one = accessoryOf(rack, accessory);
+    std::string first;
+    if (one)
+        for (const auto& texture : texturesOn(rack, weapon, *one))
+        {
+            const bool others = lower(texture.first).compare(0, 3, "3p_") == 0;         // on the mesh that the others see
+            if (first.empty() || !others)
+                first = texture.second;
+            if (!others)
+                break;
+        }
+    return first;
 }
 
 std::string variantText(const Rack& rack, const std::string& weapon, const std::string& text, const std::vector<std::string>& accessories,

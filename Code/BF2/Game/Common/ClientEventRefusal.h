@@ -1,7 +1,8 @@
-// Reports a game event that a server refuses because a remote peer sent it where retail would end
-// the process or read outside its tables.
-// [CHOSEN, not recovered] Retail fix "The server drops game events that a client may not send or
-// that name entries outside its tables" (docs/retail-fixes.md).
+// Reports a game event that a server or a client refuses because a remote peer sent it where retail
+// would end the process or read outside its tables, and tells which remote events each side sends.
+// [CHOSEN, not recovered] Retail fixes "The server drops game events that a client may not send or
+// that name entries outside its tables", "The server posts only the remote events that a client sends"
+// and "A client posts only the remote events that a server sends" (docs/retail-fixes.md).
 #ifndef GAME_COMMON_CLIENTEVENTREFUSAL_H
 #define GAME_COMMON_CLIENTEVENTREFUSAL_H
 
@@ -71,6 +72,37 @@ inline bool isPlace(float x, float y, float z = 0.0f)
 {
     const float limit = 1.0e6f;
     return x > -limit && x < limit && y > -limit && y < limit && z > -limit && z < limit;
+}
+
+// Whether a server posts this event into a client's event manager with PostRemoteEvent: what it says of the game
+// (ECGameLogic, 0) and to the HUD (ECHud, 2), where a script names any of the first 25 and 79 of them, and the steps of joining,
+// of a reset, of a spawn and of a death (ECNetwork, 6). None of them is delayed.
+// The rest is what the game posts to itself, with data of its own that a packet cannot carry (ECNetwork 1, 11, 13, 17 and 18, ECHud 5,
+// 7, 38, 73 and 79 to 81, all of the other categories), and the commander's requests, which are for the server (ECGameLogic 17, 18 and 21).
+// The list is that of every PostRemoteEvent built in bf2_w32ded.exe. An event that a server is to send has to be in it.
+// [CHOSEN, not recovered] Retail fix "A client posts only the remote events that a server sends" (docs/retail-fixes.md).
+inline bool isServerRemoteEvent(int category, unsigned int eventId, float delay)
+{
+    if (!(delay <= 0.0f))                        // not a number as well
+        return false;
+    if (category == 0)
+        return eventId <= 24 && eventId != 17 && eventId != 18 && eventId != 21;
+    if (category == 2)
+        return eventId <= 83 && eventId != 5 && eventId != 7 && eventId != 38 && eventId != 73 && (eventId < 79 || eventId > 81);
+    if (category == 7)                           // our own channel (OpenBF2Channel.h), where nothing else is posted
+        return true;
+    if (category != 6)
+        return false;
+    switch (eventId)
+    {
+    case 3: case 4:                              // the content is accepted, the database is complete
+    case 5: case 6:                              // the network ids are reset, choose another spawn group
+    case 9: case 10:                             // a player spawns, a player dies
+    case 20:                                     // the round is over; the server waits until the packet has come
+        return true;
+    default:
+        return false;
+    }
 }
 
 } // namespace hfe

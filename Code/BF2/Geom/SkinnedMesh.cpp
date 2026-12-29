@@ -32,10 +32,53 @@
 #include "MeshLines.h"                        // [CHOSEN, not recovered] docs/jobs.md
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "SkinnedMeshTemplate.h"
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P
+#include "HybridBody.h"
+#include <cstdio>
+#include <windows.h>
+#endif
+#if defined(_WIN32) && !DEDICATED && !defined(BF2_IMAGE_EDITOR) && defined(BF2_ANIM_TRANSITIONS) && BF2_ANIM_TRANSITIONS
+#include "VisualTransitions.h"
+#if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+#include "LocomotionGraph.h"
+#if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE || defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#include "ProneDisplay.h"
+#define BF2_BODY_COPY 1
+#if defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#include "VisualAdditive.h"
+#include <cstdlib>
+#endif
+#endif
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+#include "GroundPose.h"
+#endif
+#if defined(BF2_ANIM_PROGRAM) && BF2_ANIM_PROGRAM
+#include "LocomotionProgram.h"
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK && defined(BF2_ANIM_WEIGHT) && BF2_ANIM_WEIGHT
+#include "LocomotionWeight.h"
+#define BF2_VISUAL_WEIGHT 1
+#if defined(BF2_ANIM_STRIDE) && BF2_ANIM_STRIDE
+#include "StrideBlend.h"
+#define BF2_VISUAL_STRIDE 1
+#endif
+#endif
+#endif
+#endif
+#include <chrono>
+#include <cstdio>
+#include <new>
+#define BF2_VISUAL_BLEND 1
+#else
+#define BF2_VISUAL_BLEND 0
+#endif
+#ifndef BF2_VISUAL_WEIGHT
+#define BF2_VISUAL_WEIGHT 0
+#endif
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0, shared
 // Host interfaces preserve virtual order. Field and container access selects the host ABI;
 // only the common IObject layout prefix is shared directly.
 #include "../Game/Objects/Visual/LightSourceTemplate.h"   // getIsDynamic - the lit path's +0xF0
+#include "../RendDX9/Feel.h"                              // [CHOSEN, not recovered]
 #include "../Game/Objects/IPlayer.h"                      // getVehicle / getCamera / hasFirstPersonView
 #include "../Game/Objects/ICameraObject.h"                // getAllowDynamicLights
 #include "../Game/Objects/IObjectTemplate.h"              // getClassID / getFlags
@@ -649,6 +692,42 @@ float rendererLodScaleAt(unsigned int byteOffset)
 // Initializes mesh state, selects loaded template data, then allocates the palette.
 // Fields +0x160, +0x348, and +0x594 remain untouched.
 
+#if BF2_VISUAL_BLEND
+// [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/10
+// The first palette matrix stays at offset zero. The same allocation owns
+// the history until mesh destruction. No change to the shared object layout.
+struct VisualPalette
+{
+    Mat4 first;
+    visual::History history;
+#if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+    locomotion::State graph;
+    locomotion::Cadence cadence;
+#if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE
+    body::Rise rise;
+#endif
+    unsigned frames, updates, blends, sameLeg;
+    Mat4 lastLeg;
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+    Mat4 grounded[13];
+    ground::PlantState plant;
+#if BF2_VISUAL_WEIGHT
+    locomotion::WeightState weight;
+#endif
+    float peakError, peakCorrection;
+    unsigned heldFrames, swingFrames, contactFrames, samples;
+    ground::V lastOffset[2],lastSpeed[2];
+    float peakDelta, peakVertical, peakSpeedChange;
+    bool comparableSpeed;
+    double lastMotion;
+    unsigned motionFrames;
+#endif
+#endif
+    const Mat4* source;
+};
+static_assert(offsetof(VisualPalette, first) == 0, "palette allocation base");
+#endif
+
 SkinnedMesh::SkinnedMesh(void* objectTemplate)
     : GeometryInstanceData(g_skinnedMeshVtable)
 {
@@ -711,6 +790,11 @@ SkinnedMesh::SkinnedMesh(void* objectTemplate)
         for (int bone = 0; bone < kSkinnedMeshBonesPerPalette; ++bone)
         {
             Mat4* const matrix =
+#if BF2_VISUAL_BLEND
+                palette == 0 && bone == 0
+                    ? &((new (::renddx9abi::engineAlloc(sizeof(VisualPalette))) VisualPalette{})->first)
+                    :
+#endif
                 static_cast<Mat4*>(::renddx9abi::engineAlloc(sizeof(Mat4)));
             if (matrix)
                 *matrix = Mat4::getIdentity();
@@ -775,6 +859,11 @@ void* SkinnedMesh::queryInterface(unsigned int iid)
 {
     if (iid == IID_IBase || iid == IID_IGeometry || iid == IID_IRenderable)
         return this;
+    if (iid == kHeatQuery)                                      // [CHOSEN, not recovered] HeatDraw.h
+    {
+        static const HeatDrawer s_drawer = { true, [](void* mesh, const HeatPass& pass) { static_cast<SkinnedMesh*>(mesh)->drawHeat(pass); } };
+        return const_cast<HeatDrawer*>(&s_drawer);
+    }
     return 0;
 }
 
@@ -1188,10 +1277,407 @@ void SkinnedMesh::updateBonePalettes()
         return;
     m_paletteFrameStamp = frame;
 
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(BF2_ANIM_UNIFIED) && BF2_ANIM_UNIFIED
+    // [CHOSEN, not recovered] #19. Only a matching local arms instance
+    // may borrow the support chain. The live weapon palette never changes.
+    const Mat4* support=nullptr;
+    if (m_fov!=-1.f && m_geomIndex==0 && m_boneTransforms && hybrid::enabled()) {
+        using ReadArm=const Mat4* (*)(const void*,const void*);
+        static const auto readArm=reinterpret_cast<ReadArm>(
+            GetProcAddress(GetModuleHandleW(nullptr),"BF2_LocalArmV1"));
+        if (readArm) support=readArm(this,m_boneTransforms);
+        static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+        if (scripted && support) std::fprintf(stderr,"BF2_RADIO_DRAW frame=%u\n",frame);
+    }
+#endif
     const unsigned int count = static_cast<unsigned int>(m_lodMaterials->size());
     if (!count)
         return;
 
+#if BF2_VISUAL_BLEND
+    VisualPalette& state = *reinterpret_cast<VisualPalette*>(m_bonePalettes[0][0]);
+    const Mat4* lower = nullptr;
+#if BF2_BODY_COPY
+    Mat4 display[80];
+    bool complete=false;
+#endif
+    bool eligible=m_lodRecord->humanSkin;
+#if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+    using Read = std::uint64_t (*)(const void*);
+    static const auto read = reinterpret_cast<Read>(
+        GetProcAddress(GetModuleHandleW(nullptr), "BF2_AnimGraphStateV2"));
+    const auto snapshot = read && m_boneTransforms && m_boneTransformCount==80 ? read(m_boneTransforms) : 0;
+#if BF2_VISUAL_STRIDE
+    using Stride=bool (*)(const void*,std::uint64_t,locomotion::stride::Packet*);
+    static const auto stride=reinterpret_cast<Stride>(
+        GetProcAddress(GetModuleHandleW(nullptr),"BF2_DisplayStrideV1"));
+    // Alternate 3P rigs receive only the ten validated leg rotations.
+    // The historical 80-bone IK, head lookup and pose history stay gated.
+    if (stride && read && m_boneTransforms && m_boneTransformCount!=80 &&
+        m_boneTransformCount>=13 && m_boneTransformCount<=256) {
+        const auto alt=read(m_boneTransforms);
+        locomotion::stride::Packet packet;
+        if ((unsigned(alt)&locomotion::local) && stride(m_boneTransforms,alt,&packet)) {
+            for (int i=0;i<13;++i) state.grounded[i]=m_boneTransforms[i];
+            float delta=0;
+            if (locomotion::stride::apply(state.grounded,packet,delta)) lower=state.grounded;
+        }
+    }
+#endif
+    // Skin shader selection does not identify a skeleton. Permit the
+    // exact local palette even on materials without the human skin flag.
+    if (unsigned(snapshot)&locomotion::local) {
+        static bool once=false;
+        if (!once) {
+            std::fprintf(stderr,"BF2_FOOT_PALETTE bones=80 humanSkin=%d\n",int(eligible));
+            std::fflush(stderr); once=true;
+        }
+        eligible=true;
+    }
+#endif
+    if (m_boneTransforms && m_boneTransformCount == 80 && eligible)
+    {
+        if (state.source != m_boneTransforms) state.history.ready = false;
+#if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_GROUND_IK) && BF2_GROUND_IK
+        if (!state.history.ready) {
+            state.plant={};
+#if BF2_VISUAL_WEIGHT
+            state.weight={};
+#endif
+            state.lastMotion=0;
+            state.comparableSpeed=false;
+        }
+#endif
+        state.source = m_boneTransforms;
+        const auto now = std::chrono::steady_clock::now().time_since_epoch();
+#if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+        // [CHOSEN, not recovered] Ryan1490/OpenBF2#11
+        if (!state.history.ready) state.graph.ready = false;
+#if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE
+        if (!state.history.ready) state.rise.valid=false;
+#endif
+        const unsigned before = state.graph.gait;
+        // Opt-in diagnostic. Count consecutive visible palette pairs only.
+        // Repeated root axes alone can also mean a stationary soldier.
+        if (state.history.ready && frame-state.history.frame == 1) {
+            static thread_local unsigned pairs = 0, same = 0, fading = 0;
+            if (pairs < 4096) {
+                const auto& h = state.history;
+                if (std::memcmp(h.lastRoot.m, m_boneTransforms[0].m, sizeof(h.lastRoot.m)) == 0) ++same;
+                if (h.active != visual::None) ++fading;
+                if (++pairs == 4096)
+                    std::fprintf(stderr, "BF2_ANIM_CADENCE pairs=%u sameRoot=%u fading=%u\n", pairs, same, fading);
+            }
+        }
+        locomotion::Edge edge{};
+        const auto* graphPose = m_boneTransforms;
+        const double seconds = std::chrono::duration<double>(now).count();
+        if (!state.history.ready || state.history.frame != frame) {
+            const unsigned input = unsigned(snapshot);
+#if defined(BF2_ANIM_PROGRAM) && BF2_ANIM_PROGRAM
+            const auto decision = locomotion::evaluate(locomotion::preview, state.graph, input,
+                                                       m_boneTransforms, m_boneTransformCount);
+            graphPose = decision.pose;
+            edge = decision.edge;
+#else
+            edge = state.graph.advance(input);
+#endif
+            const bool moving = state.graph.ready && state.graph.gait != locomotion::Idle;
+            if (!state.history.ready || frame-state.history.frame != 1 || !moving ||
+                !(input & locomotion::local)) {
+                state.cadence.ready = false;
+            } else {
+                const unsigned key = unsigned(snapshot>>32);
+                const bool valid = state.cadence.ready;
+                const bool changed = valid && key != state.cadence.key;
+                const unsigned ms = state.cadence.step(key, seconds);
+                const bool same = valid && std::memcmp(state.lastLeg.m, m_boneTransforms[4].m,
+                                                       sizeof(state.lastLeg.m)) == 0;
+                state.lastLeg = m_boneTransforms[4];
+                // Never cut an ongoing gameplay transition short.
+                if (changed && ms && !same && !edge.ms &&
+                    (seconds >= state.history.end || state.history.duration <= .0341)) {
+                    edge.ms = ms;
+                    ++state.blends;
+                }
+                if (valid) {
+                    state.updates += changed;
+                    state.sameLeg += same;
+                    if (++state.frames == 240) {
+                        std::fprintf(stderr, "BF2_ANIM_LOCAL moving=240 publications=%u sameFoot=%u interpolations=%u\n",
+                            state.updates, state.sameLeg, state.blends);
+                        state.frames = state.updates = state.sameLeg = state.blends = 0;
+                    }
+                }
+            }
+        }
+        if (!state.graph.ready) state.history.ready = false;
+        const auto mode = state.history.step(graphPose, frame, std::chrono::duration<double>(now).count(),
+            edge.stance ? visual::Stance : visual::Gait, int(edge.ms));
+        if (edge.ms && mode == (edge.stance ? visual::Stance : visual::Gait)) {
+            static thread_local unsigned seen = 0;
+            const unsigned bit = 1u << (edge.stance ? 16 + state.graph.pose : before*4 + state.graph.gait);
+            if (!(seen & bit)) {
+                seen |= bit;
+                std::fprintf(stderr, "BF2_ANIM_GRAPH gait=%u->%u pose=%u ms=%u\n",
+                    before, unsigned(state.graph.gait), state.graph.pose, edge.ms);
+            }
+        }
+#else
+        const auto mode = state.history.step(m_boneTransforms, frame, std::chrono::duration<double>(now).count());
+#endif
+        if (mode)
+        {
+            lower = state.history.shown;
+            static thread_local bool reported[3]{};
+            if (!reported[mode])
+            {
+                std::fprintf(stderr, "BF2_ANIM_TRANSITIONS %s frame=%u\n",
+                             mode == visual::Stance ? "stance" : "gait", frame);
+                reported[mode] = true;
+            }
+        }
+#if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_GROUND_IK) && BF2_GROUND_IK
+        // [CHOSEN, not recovered] #12. Never feed display IK into native
+        // matrices or into the next locomotion transition.
+        using Contacts = bool (*)(const void*, ground::Contact*);
+        static const auto contacts = reinterpret_cast<Contacts>(
+            GetProcAddress(GetModuleHandleW(nullptr), "BF2_FootContactsV1"));
+        using Frames = bool (*)(const void*, ground::Contact*, ground::Support*);
+        static const auto frames = reinterpret_cast<Frames>(
+            GetProcAddress(GetModuleHandleW(nullptr), "BF2_FootContactsV2"));
+        using Forecast = bool (*)(const void*, ground::Contact*, ground::Support*,float*);
+        static const auto forecast = reinterpret_cast<Forecast>(
+            GetProcAddress(GetModuleHandleW(nullptr), "BF2_FootContactsV3"));
+        float ahead[2]{};
+        ground::Contact feet[2]{};
+        ground::Support supports[2]{};
+        const bool current=mode != visual::Stance && state.graph.ready &&
+            (forecast ? forecast(m_boneTransforms,feet,supports,ahead) :
+             frames ? frames(m_boneTransforms,feet,supports) : contacts && contacts(m_boneTransforms,feet));
+        const bool release=!current && state.graph.ready && (unsigned(snapshot)&locomotion::local) &&
+            state.plant.releasing(seconds);
+        if (current || release) {
+            if (release) {
+                // A failed atomic read may have filled part of the output.
+                // Empty contacts let the old correction fade without a lock.
+                feet[0]=feet[1]={};
+                supports[0]=supports[1]={};
+                ahead[0]=ahead[1]=0;
+            }
+            const Mat4* base = lower ? lower : m_boneTransforms;
+#if BF2_VISUAL_STRIDE
+            // [CHOSEN, not recovered] #9, #11. Local rotations precede
+            // contacts so IK and its diagnostics use the same leg pose.
+            Mat4 strideBase[13];
+            bool blended=false;
+            if (current && !state.graph.pose && state.graph.gait!=locomotion::Idle &&
+                (unsigned(snapshot)&locomotion::local) && !supports[0].id && !supports[1].id) {
+                locomotion::stride::Packet packet;
+                if (stride && stride(m_boneTransforms,snapshot,&packet)) {
+                    for (int i=0;i<13;++i) strideBase[i]=base[i];
+                    float delta=0;
+                    blended=locomotion::stride::apply(strideBase,packet,delta);
+                    // #11. Only on the validated human IK rig. Alternate
+                    // hierarchies receive the rotations alone.
+                    const float lateral=locomotion::stride::smooth(std::fabs(float(state.graph.x))/10.f);
+                    const float off=std::fabs(feet[0].height-feet[1].height);
+                    const float floor=ground::usable(feet[0]) && ground::usable(feet[1])?
+                        1.f-locomotion::stride::smooth((off-.025f)/.055f):0.f;
+                    const float contact=locomotion::stride::smooth(packet.strength/.65f)*lateral*floor;
+                    const float clearance=blended?locomotion::stride::separate(strideBase,contact):0.f;
+                    if (blended) base=strideBase;
+                    // [TEMP] One line per sampled frame, bounded across palettes.
+                    static thread_local unsigned reports=0,last=0;
+                    if (reports<160 && frame!=last && (frame%3==0 || !blended)) {
+                        last=frame; ++reports;
+                        std::fprintf(stderr,"BF2_STRIDE frame=%u serial=%u pair=%u axis=%u speed=%u phase=%.5f blend=%.4f amount=%.4f delta=%.5f applied=%d clearance=%.5f gap=%.5f\n",
+                            frame,unsigned(snapshot>>32),packet.pair,packet.direction,
+                            (unsigned(snapshot)>>5)&16383u,packet.phase,packet.blend,packet.strength,delta,int(blended),clearance,
+                            (strideBase[9].m[12]-strideBase[4].m[12])*(strideBase[6].m[12]<strideBase[1].m[12]?-1.f:1.f));
+                    }
+                }
+            }
+#endif
+            for (int i=0;i<13;++i) state.grounded[i] = base[i];
+            const auto* root=getGeometryTransformation();
+            const bool moving = state.graph.gait != locomotion::Idle &&
+                !(m_transform && state.plant.carried(ground::pos(*root),supports,seconds));
+            const float a = base[4].m[13], b = base[9].m[13];
+            float drop=0;
+            const ground::Contact weighted[2]={
+                ground::walkingTarget(feet[0],ahead[0],ground::supportWeight(a,b,moving)),
+                ground::walkingTarget(feet[1],ahead[1],ground::supportWeight(b,a,moving))};
+            const bool upright=m_transform && std::fabs(root->m[5]-1)<.02f &&
+                std::fabs(root->m[8]*root->m[8]+root->m[10]*root->m[10]-1)<.02f;
+            const unsigned adjusted=upright ?
+                state.plant.apply(state.grounded,*root,weighted,moving,seconds,drop,supports,ahead) :
+                ground::place(state.grounded,weighted[0],weighted[1],drop);
+            if (!upright) state.plant={};
+            static thread_local unsigned shifts=0;
+            if (upright && shifts<8 && ground::length(state.plant.transfer)>.009f) {
+                ++shifts;
+                std::fprintf(stderr,"BF2_STAIR_TRANSFER swing=%d shift=%.4f drop=%.4f\n",
+                    state.plant.swing,ground::length(state.plant.transfer),drop);
+            }
+            // Measure the change in *applied* correction through release,
+            // swings and walking. Anchor residual alone misses all three.
+            static thread_local unsigned windows=0, spikes=0;
+            if (upright && (windows<100 || spikes<16)) {
+                const double elapsed=seconds-state.lastMotion;
+                const bool adjacent=elapsed>.0001 && elapsed<.1 && state.lastMotion!=0;
+                for (int i=0;i<2;++i) {
+                    const int k=4+5*i;
+                    const auto offset=ground::sub(ground::pos(state.grounded[k]),ground::pos(base[k]));
+                    if (adjacent) {
+                        const auto d=ground::sub(offset,state.lastOffset[i]);
+                        const auto speed=ground::mul(d,1.f/float(elapsed));
+                        if (state.comparableSpeed) {
+                            const float change=ground::length(ground::sub(speed,state.lastSpeed[i]));
+                            if (change>state.peakSpeedChange) state.peakSpeedChange=change;
+                        }
+                        state.lastSpeed[i]=speed;
+                        const float amount=ground::length(d);
+                        if (amount>state.peakDelta) state.peakDelta=amount;
+                        if (std::fabs(d.y)>state.peakVertical) state.peakVertical=std::fabs(d.y);
+                        if (amount>3.5*elapsed+.002 && spikes<16) {
+                            ++spikes;
+                            std::fprintf(stderr,"BF2_FOOT_JUMP frame=%u foot=%d dt=%.4f delta=%.4f y=%.4f mask=%u moving=%d\n",
+                                frame,i,elapsed,amount,d.y,adjusted,int(moving));
+                        }
+                    }
+                    state.lastOffset[i]=offset;
+                }
+                state.comparableSpeed=adjacent;
+                state.lastMotion=seconds;
+                if (windows<100 && ++state.motionFrames==48) {
+                    ++windows;
+                    std::fprintf(stderr,"BF2_FOOT_MOTION frame=%u deltaMax=%.5f verticalMax=%.5f vehicle=%d deltaV=%.4f\n",
+                        frame,state.peakDelta,state.peakVertical,int(supports[0].id || supports[1].id),state.peakSpeedChange);
+                    state.motionFrames=0;
+                    state.peakDelta=state.peakVertical=state.peakSpeedChange=0;
+                }
+            }
+            // Sparse diagnostic. Measure solved anchor error, not the input
+            // offset, so rejected or reach-limited legs remain visible.
+            static thread_local unsigned reports=0;
+            if (!moving && reports<100) {
+                float residual=0,correction=0;
+                for (int i=0;i<2;++i) if (state.plant.locked[i]) {
+                    const auto w=ground::worldPoint(*root,ground::pos(state.grounded[4+5*i]));
+                    const float error=ground::length(ground::sub(w,state.plant.anchor[i]));
+                    if (error>residual) residual=error;
+                    const auto offset=ground::sub(ground::pos(state.grounded[4+5*i]),ground::pos(base[4+5*i]));
+                    const float d=std::sqrt(offset.x*offset.x+offset.z*offset.z);
+                    if (d>correction) correction=d;
+                }
+                state.heldFrames+=state.plant.locked[0] || state.plant.locked[1];
+                state.swingFrames+=state.plant.swing>=0;
+                state.contactFrames+=ground::usable(feet[0]) || ground::usable(feet[1]);
+                // [TEMP] #12. Distinguish a missing ray, a reach limit and
+                // an unsettled filter in a short failed acquisition.
+                static thread_local unsigned edges=0;
+                if (edges<12 && !state.plant.locked[0] && !state.plant.locked[1] &&
+                    (state.plant.pending[0]>.25f || state.plant.pending[1]>.25f)) {
+                    ++edges;
+                    std::fprintf(stderr,"BF2_FOOT_EDGE frame=%u y=%.5f raw=%.5f/%.5f tread=%.5f/%.5f wanted=%.5f/%.5f solved=%.5f/%.5f pending=%.3f/%.3f\n",
+                        frame,root->m[13],feet[0].height,feet[1].height,
+                        state.plant.tread[0].current.height,state.plant.tread[1].current.height,
+                        state.plant.correction[0].offset.y,state.plant.correction[1].offset.y,
+                        state.grounded[4].m[13]-base[4].m[13],state.grounded[9].m[13]-base[9].m[13],
+                        state.plant.pending[0],state.plant.pending[1]);
+                }
+                if (residual>state.peakError) state.peakError=residual;
+                if (correction>state.peakCorrection) state.peakCorrection=correction;
+                if (++state.samples==48) {
+                    ++reports;
+                    std::fprintf(stderr,"BF2_PLANT root=%d heading=%.2f/%.2f held=%u/48 swing=%u xzMax=%.4f residualMax=%.5f frame=%u contact=%u/48\n",
+                        int(upright),root->m[8],root->m[10],state.heldFrames,
+                        state.swingFrames,state.peakCorrection,state.peakError,frame,state.contactFrames);
+                    std::fflush(stderr);
+                    state.peakError=state.peakCorrection=0;
+                    state.heldFrames=state.swingFrames=state.contactFrames=state.samples=0;
+                }
+            }
+            if (adjusted) lower = state.grounded;
+#if BF2_VISUAL_STRIDE
+            if (blended) lower=state.grounded;
+#endif
+#if BF2_VISUAL_WEIGHT
+            // [CHOSEN, not recovered] #11 and #12. This layer consumes
+            // the solved ankles. It never feeds the next graph evaluation.
+            if (upright && (unsigned(snapshot)&locomotion::local) &&
+                !supports[0].id && !supports[1].id) {
+                const bool contact=current && (ground::usable(feet[0]) || ground::usable(feet[1]));
+                const auto load=state.weight.advance(state.graph,unsigned(snapshot),*root,frame,seconds,contact);
+                const float originalY=state.grounded[0].m[13];
+                const bool applied=locomotion::applyWeight(state.grounded,load);
+                if (applied) lower=state.grounded;
+                // [TEMP] Bounded local evidence for the opt-in preview.
+                static thread_local unsigned reports=0;
+                if (reports<80 && (load.drop>.002f || ground::dot(load.shift,load.shift)>.000025f)) {
+                    if ((frame%12)==0 || (!applied && reports<4)) {
+                        ++reports;
+                        std::fprintf(stderr,"BF2_ANIM_WEIGHT frame=%u gait=%u pose=%u speed=%u x=%.4f z=%.4f drop=%.4f applied=%d\n",
+                            frame,unsigned(state.graph.gait),state.graph.pose,(unsigned(snapshot)>>5)&16383u,
+                            load.shift.x,load.shift.z,originalY-state.grounded[0].m[13],int(applied));
+                    }
+                }
+            } else state.weight={};
+#endif
+            static thread_local unsigned seenGround = 0;
+            const unsigned bit = 1u << (adjusted+4*unsigned(moving)+8*unsigned(drop>0));
+            if (!(seenGround & bit)) {
+                seenGround |= bit;
+                std::fprintf(stderr,"BF2_GROUND moving=%d left=%u right=%u drop=%.3f heights=%.3f/%.3f normals=%.2f/%.2f\n",
+                    int(moving),adjusted&1,adjusted>>1,drop,feet[0].height,feet[1].height,feet[0].y,feet[1].y);
+                std::fflush(stderr);
+            }
+        } else {
+            state.plant={};
+#if BF2_VISUAL_WEIGHT
+            state.weight={};
+#endif
+            state.lastMotion=0;
+            state.comparableSpeed=false;
+        }
+#endif
+#if BF2_BODY_COPY
+#if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE
+        complete=state.rise.step(m_boneTransforms,lower,unsigned(snapshot),frame,seconds,display);
+#endif
+#if defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+        using ReadBody=bool (*)(const void*,std::uint64_t,body::Frame*);
+        static const auto bodyFrame=reinterpret_cast<ReadBody>(
+            GetProcAddress(GetModuleHandleW(nullptr),"BF2_DisplayLayersV1"));
+        body::Frame layers;
+        const bool available=(unsigned(snapshot)&body::compatible) && bodyFrame &&
+            bodyFrame(m_boneTransforms,snapshot,&layers) && layers.active();
+        // [TEMP] #17. Local scripted validation only. Drop this trace once
+        // the player/observer trials include both a reload and a get-up.
+        static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+        if (scripted && (unsigned(snapshot)&locomotion::local)) {
+            static thread_local unsigned serial=0;
+            const unsigned next=unsigned(snapshot>>32);
+            if (next!=serial && next<6000 && (complete || next%6==0)) {
+                serial=next;
+                std::fprintf(stderr,"BF2_BODY serial=%u pose=%u rig=%d rise=%d active=%d tracks=%u breath=%.4f kick=%.4f hit=%.4f\n",
+                    next,unsigned(snapshot)&3,int((unsigned(snapshot)&body::compatible)!=0),
+                    int(complete),int(available),available?layers.action.count:0,
+                    available?layers.response.breath:0,available?layers.response.kick:0,
+                    available?layers.response.hit:0);
+            }
+        }
+        if (available) {
+            if (!complete) for (int i=0;i<80;i++)
+                display[i]=lower && i<13?lower[i]:m_boneTransforms[i];
+            complete=body::compose(display,layers) || complete;
+        }
+#endif
+#endif
+    }
+    else state.history.ready = false;
+#endif
     for (unsigned int geom = 0; geom < count; ++geom)
     {
         m_boneCounts[geom] = 0;
@@ -1210,6 +1696,15 @@ void SkinnedMesh::updateBonePalettes()
                     if (m_excludedPart != partId)
                     {
                         (*palette)->fullMult(part->transform,
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(BF2_ANIM_UNIFIED) && BF2_ANIM_UNIFIED
+                                             support && partId>=2 && partId<28 ? support[partId-2] :
+#endif
+#if BF2_VISUAL_BLEND
+#if BF2_BODY_COPY
+                                             complete && static_cast<unsigned>(partId)<80 ? display[partId] :
+#endif
+                                             lower && static_cast<unsigned>(partId) < 13 ? lower[partId] :
+#endif
                                              m_boneTransforms[partId]);   // partId << 6
                     }
                     else
@@ -1370,6 +1865,34 @@ void SkinnedMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsign
     {
         reinterpret_cast<SetLodFn>(m_vptr[0x78 / 4])(this, -1);
         --m_paletteFrameStamp;   // forces the next updateBonePalettes to rebuild. Shipped.
+    }
+}
+
+
+// [CHOSEN, not recovered] docs/visions.md. As it was drawn last, all materials alike.
+void SkinnedMesh::drawHeat(const HeatPass& pass)
+{
+    SkinnedMeshTemplate* const t = m_template;
+    if (!t || !t->m_vertexBuffer || !m_transform || !m_lodMaterials)
+        return;
+    updateBonePalettes();
+    dx9rend::vertexDeclarationBind(t->m_vertexDeclaration);
+    dx9rend::vertexBufferBindStream(t->m_vertexBuffer, 0);
+    dx9rend::indexBufferBind(t->m_indexBuffer);
+    shaderParameterSetValue(pass.world, m_transform, 0);
+    if (pass.whole)
+    {
+        Mat4 whole;
+        whole.fullMult(*m_transform, *pass.clip);               // as WorldViewProjection below: the same product, to the last bit
+        shaderParameterSetValue(pass.whole, &whole, 0);
+    }
+    const unsigned int materials = static_cast<unsigned int>(m_lodMaterials->size());
+    for (unsigned int i = 0; i < materials && i < static_cast<unsigned int>(kSkinnedMeshPalettes); ++i)
+    {
+        const SkinnedMeshMaterial& material = m_lodMaterials->data()[i];
+        shaderParameterSetMatrixArray(pass.bones, m_bonePalettes[i], m_boneCounts[i]);
+        skinnedMeshEffectCommitChanges(pass.effect);
+        dx9rend::rendererDrawIndexedPrimitive(material.primitiveCount, t->m_primitiveType, static_cast<int>(material.vertexStart), 0, material.vertexCount, material.indexStart);
     }
 }
 
@@ -1613,6 +2136,49 @@ void SkinnedMesh::draw(void*, void*, void*)
     const float transparency = m_objectParameters.transparency.value;   // +0x510
     if (transparency < 0.0000099999997f)
         return;
+    if (m_fov != -1.0f && dx9rend::rendererInSecondView())              // [CHOSEN, not recovered] docs/screens.md: his own arms
+        return;
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#19. Only the exact arms
+    // instance can request a local body. The separate instances keep their
+    // own palette, matrices and material references until the queue drains.
+    if (m_fov!=-1.f && m_geomIndex==0 && m_boneTransforms && hybrid::enabled()) {
+        using ReadBody=bool (*)(const void*,const void*,hybrid::Packet*);
+        static const auto read=reinterpret_cast<ReadBody>(
+            GetProcAddress(GetModuleHandleW(nullptr),"BF2_LocalBodyV1"));
+        hybrid::Packet packet{};
+        if (read && read(this,m_boneTransforms,&packet) && packet.transforms) {
+            const unsigned frame=dx9rend::rendererFrameOrdinal();
+            auto submit=[&](void* obj,int geom)->unsigned {
+                if (!obj || *static_cast<void* const**>(obj)!=m_vptr) return 0;
+                SkinnedMesh* proxy=static_cast<SkinnedMesh*>(obj);
+                if (proxy==this || proxy->m_fov!=-1.f || geom<0 ||
+                    geom>=proxy->getGeomCount() || proxy->m_dword20==frame) return 0;
+                auto& mesh=*proxy->m_template;
+                auto& rows=mesh.m_materials[geom];
+                if (mesh.m_geoms[geom].lods.empty() ||
+                    rows.size()!=mesh.m_geoms[geom].lods.size()+1 ||
+                    rows.back().empty() || rows.back().size()!=rows.front().size()) return 0;
+                proxy->setGeomIndex(geom);
+                proxy->setLodIndex(0);
+                proxy->m_lodMaterials=&rows.back();
+                proxy->setGeometryTransformation(m_transform);
+                proxy->setBoneTransforms(static_cast<const Mat4*>(packet.transforms),80);
+                proxy->setTransparency(transparency);
+                proxy->draw(nullptr,nullptr,nullptr);
+                unsigned count=0;
+                for (const auto& m:rows.back()) count+=m.primitiveCount;
+                return count;
+            };
+            const unsigned body=submit(packet.body,1);
+            const unsigned kit=body ? submit(packet.kit,packet.kitGeom) : 0;
+            static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+            if (scripted && frame%30==0)
+                std::fprintf(stderr,"BF2_HYBRID_DRAW frame=%u pose=%u body=%u kit=%u lit=%d\n",
+                    frame,packet.pose,body,kit,int(rendererFlagAt(0x6AB)));
+        }
+    }
+#endif
 
     updateHeightOverTerrain();
 
@@ -1880,6 +2446,9 @@ void SkinnedMesh::draw(void*, void*, void*)
         }
     }
 
+    if (firstPerson)
+        dx9rend::feels::throwWeapon(reinterpret_cast<float*>(ra.worldViewProjection.value));        // [CHOSEN, not recovered] docs/stun.md
+
     // +0x558 = the height probe's first output -> HeightOverTerrain.
     *reinterpret_cast<unsigned int*>(&ra.heightOverTerrain.value) = m_dword48;
 
@@ -1915,6 +2484,9 @@ void SkinnedMesh::draw(void*, void*, void*)
     for (unsigned int i = 0; i < materials; ++i)
     {
         SkinnedMeshMaterial& material = m_lodMaterials->data()[i];
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P
+        if (!material.primitiveCount && hybrid::enabled()) continue;
+#endif
 
         const unsigned int mask = buildShaderDefineMask(&material, false, quality);
 

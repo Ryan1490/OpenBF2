@@ -40,11 +40,13 @@ public:
 
     // [CHOSEN, not recovered] #16. Only this DLL owns the manager. An edit
     // invalidates the static tree until sort(), never rebuild it inside update().
-    void invalidateZones() { m_zones.invalidate(); m_selected = -2; }
+    void invalidateZones() { m_sorted = false; m_zones.invalidate(); m_selected = -2; }
+    void prepareZones();
 private:
     acoustics::Zone zone(int rank) const;
     Sound* selectZone(const Vec3& p);
     acoustics::ZoneIndex m_zones;
+    bool m_sorted = false;
     int m_selected = -2;
     Vec3 m_lastPosition = {};
 };

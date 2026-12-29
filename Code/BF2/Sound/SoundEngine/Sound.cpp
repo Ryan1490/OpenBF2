@@ -122,6 +122,17 @@ void SoundTemplate::setFilenames(const char** names, int count)
         m_files.push_back(file);
         m_fileNames.push_back(file ? file->m_name.c_str() : 0);
     }
+    foretell();
+}
+
+// [CHOSEN, not recovered] docs/weather.md, "What it silences"
+void SoundTemplate::foretell()
+{
+    std::string names;
+    for (const char* const name : m_fileNames)
+        for (const char* c = name; c && *c; ++c)
+            names += *c == '\\' ? '/' : *c >= 'A' && *c <= 'Z' ? static_cast<char>(*c + 'a' - 'A') : *c;
+    m_inWeather = soundmix::inWeather(names, m_zoneReferences != 0);
 }
 
 // [CHOSEN, not recovered] Sound rework: the upper bytes are the category, level and range the client
@@ -135,7 +146,10 @@ void SoundTemplate::setFlags(unsigned int f)
     m_category = (int) given - 1;
     m_ownGain  = soundmix::unpackFactor(f >> soundmix::GainShift & 0xFFu);
     m_ownRange = soundmix::unpackFactor(f >> soundmix::RangeShift & 0xFFu);
-    m_subLevel = soundmix::unpackBass(f); // [CHOSEN, not recovered] #15. Never modify shared PCM.
+    // [CHOSEN, not recovered] #15 and #21. No modification of shared PCM.
+    m_subLevel = m_category == soundmix::Explosion ? soundmix::unpackBass(f) : 1.0f;
+    m_localRole = m_category == soundmix::Ambience && (f >> 29) <= ambience::Leaves
+                ? static_cast<ambience::Control>(f >> 29) : ambience::Preserve;
     for (std::size_t i = 0; i < m_files.size(); ++i)
         if (m_files[i])
             m_files[i]->m_roles |= 1u << m_category;
@@ -200,7 +214,10 @@ float SoundTemplate::layerGain(float distance) const
 
 float SoundTemplate::gainScale() const
 {
-    return soundmix::enabled() ? soundmix::gain(category()) * m_ownGain : 1.0f;
+    const float gain = soundmix::enabled() ? soundmix::gain(category()) * m_ownGain : 1.0f;
+    if (m_inWeather == soundmix::Stays || (m_flags & 1u))       // 1: the engine's own, those of the weather among them
+        return gain;
+    return gain * soundmix::underWeather(m_inWeather, soundmix::value(soundmix::WeatherLoud), soundmix::value(soundmix::WeatherHush));
 }
 
 float SoundTemplate::rangeScale() const
@@ -400,14 +417,16 @@ void SoundTemplate::setMaxSamples(SoundQuality q, int n)
 }
 
 // Outside interactive mode a template without flags returns the selected file;
-// otherwise the file is loaded on demand. No null test on the file - an index past
-// the quality limit dereferences null, as shipped.
+// otherwise the file is loaded on demand, subject to the same quality limit.
 // BF2Audio.dll 0x10016FB0: every successful arm ends at getSoundFile again.
 SoundFile* SoundTemplate::checkSampleAvailable(int index) const
 {
     if (!g_soundEngineInstance->getInteractiveMode() && !(getFlags() & 1))
         return getSoundFile(index);
     SoundFile* file = getSoundFile(index);
+    // [CHOSEN, not recovered] docs/retail-fixes.md: An unavailable sound slot.
+    if (!file)
+        return 0;
     if (file->m_loaded)
         return getSoundFile(index);
     file->load(g_soundEngineInstance->m_sampleRate, g_soundEngineInstance->m_bits);
@@ -905,6 +924,20 @@ int Sound::randomIndex()
         r = bf2crt::rand() % n;
     }
     while (r == m_lastRandomIndex);
+    // [CHOSEN, not recovered] #21. A playlist may contain aliases of
+    // the same file. Limit the search and preserve the original RNG stream.
+    if (m_lastRandomIndex >= 0 && m_lastRandomIndex < n && g_soundEngineInstance->m_localActive
+        && ambience::wildlife(m_template->m_localRole) && m_parent == &g_nullSoundNode) {
+        const SoundFile* previous = m_template->getSoundFile(m_lastRandomIndex);
+        if (previous && previous == m_template->getSoundFile(r)) {
+            int candidate = r;
+            for (int i = 1; i < n && i <= 8; ++i) {
+                if (++candidate == n) candidate = 0;
+                const SoundFile* next = m_template->getSoundFile(candidate);
+                if (next && next != previous) { r = candidate; break; }
+            }
+        }
+    }
     m_lastRandomIndex = r;
     return r;
 }

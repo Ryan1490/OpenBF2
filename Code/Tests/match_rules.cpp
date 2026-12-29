@@ -39,7 +39,7 @@ static const Defaults& everything()
     static const Defaults mod = defaultsOf("aiSettings.navigationSystem Legacy\naiSettings.squadSystem Legacy\naiSettings.botSystem Legacy\naiSettings.commanderSystem Legacy\n"
         "aiSettings.spawnWaves 0\ngameLogic.regenEnabled 1\nopenbf2.weather.mode original\nopenbf2.kits.mixing 0\nopenbf2.squads.idleLeader 0\nopenbf2.kits.waitAfterDown 0\n"
         "openbf2.kits.unlocks 0\nopenbf2.combat.killerPanel 0\nopenbf2.combat.killerView 0\nopenbf2.combat.damageNumbers 0\nopenbf2.command.plans 0\nopenbf2.command.postsNeedFlag 0\nopenbf2.command.range 0\n"
-        "openbf2.command.cameras 0\n");
+        "openbf2.command.cameras 0\nopenbf2.squads.marks 0\nopenbf2.combat.missiles 0\nopenbf2.feel.shake 0\nopenbf2.feel.stun 0\nopenbf2.feel.hits 0\nopenbf2.feel.suppression 0\n");
     return mod;
 }
 static std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool open = false) { return linesOf(rules, bots, count, open, everything()); }
@@ -198,16 +198,37 @@ int main()
     sky.choose(Weather, ChangingWeather);
     check(has(linesOf(sky, false, 0), "openbf2.weather.mode dynamic"), "one after the other");
     sky.choose(Weather, FirstWeather + dice::hfe::weather::Clear);
-    check(linesOf(sky, false, 0) == std::vector<std::string>(1, "openbf2.weather.mode original"), "none, whatever the map has for itself");
+    check(linesOf(sky, false, 0) == std::vector<std::string>({ "openbf2.weather.mode original", "openbf2.weather.then none" }), "none, whatever the map has for itself");
     for (int value = MapWeather; value <= offer(Weather).most; ++value)
     {
         sky.choose(Weather, value);
         dice::hfe::weather::Kind kind = dice::hfe::weather::Clear;
         const std::vector<std::string> said = linesOf(sky, false, 0);
-        check(value <= FirstWeather || (said.size() == 2 && said[1] == "openbf2.weather.mode fixed" && said[0].compare(0, 21, "openbf2.weather.kind ") == 0
+        check(value <= FirstWeather || (said.size() == 3 && said[1] == "openbf2.weather.mode fixed" && said[2] == "openbf2.weather.then none" && said[0].compare(0, 21, "openbf2.weather.kind ") == 0
                                        && dice::hfe::weather::kindOf(said[0].substr(21), kind) && kind == value - FirstWeather), "one all the time");
     }
     check(rulesOf(textOf(farther)).value[Weather] == MapWeather, "a match of before there was a weather");
+    {
+        Rules snow;
+        snow.choose(WeatherNext, valueOf(WeatherNext, "blizzard"));
+        check(linesOf(snow, false, 0).empty(), "what the map has in mind is left alone");
+        snow.choose(Weather, valueOf(Weather, "clear"));
+        check(linesOf(snow, false, 0).back() == "openbf2.weather.then none", "the first one stays till the end");
+        snow.choose(WeatherWhen, valueOf(WeatherWhen, "10"));
+        check(linesOf(snow, false, 0).back() == "openbf2.weather.then blizzard +10", "a storm after ten minutes");
+        snow.choose(WeatherFor2, valueOf(WeatherFor2, "50%"));
+        check(snow[WeatherFor2] == -50 && linesOf(snow, false, 0).back() == "openbf2.weather.then blizzard +10", "nothing comes after it yet");
+        snow.choose(Weather3, valueOf(Weather3, "rain"));
+        check(linesOf(snow, false, 0).back() == "openbf2.weather.then rain 50%", "at half of the tickets");
+        snow.choose(WeatherFor3, 5);
+        snow.choose(Weather4, valueOf(Weather4, "again"));
+        check(snow[Weather4] == AllAnew && linesOf(snow, false, 0).back() == "openbf2.weather.then again +5" && linesOf(snow, false, 0).size() == 5, "and from the beginning");
+        snow.choose(WeatherWhen, 0);
+        check(linesOf(snow, false, 0).back() == "openbf2.weather.then none", "what stays till the end has nothing after it");
+        check(rulesOf(textOf(snow)) == snow && valueOf(WeatherWhen, "20") == 20, "it is kept with the match");
+        const Defaults sayings = defaultsOf("aiSettings.commanderSystem Advanced\naiSettings.setBrain Command.guns 60\naiSettings.setBrain Command.scan -1\n");
+        check(ofMod(BotGuns, sayings) == 60 && ofMod(BotScans, sayings) == -1 && ofMod(BotDrones, sayings) == 0, "what the mod says of its commander is what the page shows");
+    }
 
     Rules mixed;
     check(mixed[Kits] == ModKits && linesOf(mixed, false, 0).empty(), "kits: those of the mod, and nothing is said");
@@ -242,6 +263,13 @@ int main()
     looking.choose(Realistic, 1);
     check(functionsOf(looking).back().id == functions::CombatKillerView && functionsOf(looking).back().value == 0.0 && wanted(looking, functions::CombatKillerPanel) == 0.0
           && wanted(looking, functions::CombatDamageNumbers) == 0.0, "never in a realistic match");
+    Rules pointing;
+    check(functionsOf(pointing).empty() && !ofBots(SquadMarks) && !ofBots(MissileWarning), "marks and the warning of a missile are as the mod has them");
+    pointing.choose(SquadMarks, 0);
+    pointing.choose(MissileWarning, 0);
+    check(wanted(pointing, functions::SquadsMarks) == 0.0 && wanted(pointing, functions::CombatMissiles) == 0.0 && rulesOf(textOf(pointing)) == pointing, "or off, and that is kept with the match");
+    pointing.choose(SquadMarks, 500);
+    check(wanted(pointing, functions::SquadsMarks) == 60.0, "a minute at the most");
     Rules post;                                 // of the commander
     check(!post[LostFlag] && !post[CommandRange] && !post[MateCameras] && linesOf(post, false, 0).empty(), "a commander has what the mod gives him, and nothing is said");
     post.choose(LostFlag, 1);

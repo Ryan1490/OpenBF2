@@ -10,6 +10,7 @@
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
+#include "../Vision/VisionEngine.h"
 #include "../../Core/Ids.h"
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/PlayerManager.h"
@@ -79,14 +80,31 @@ world::IObject* weaponOf(const world::Soldier& soldier)
     return weapon && weapon->getTemplate() ? weapon : 0;
 }
 
+bool byKey(const std::vector<Hung>& hung)
+{
+    return std::any_of(hung.begin(), hung.end(), [](const Hung& one) { return one.when == Hung::On; });
+}
+
+// Is there anything on it that the key turns on?
+bool hasKey(const world::IObjectTemplate* weapon)
+{
+    if (!raysOf(weapon).empty())
+        return true;
+    const What what = whatIs(weapon);
+    return byKey(hungWith(rack(), what.weapon, what.with, what.mesh));
+}
+
 // Does anything shine in this mod at all?
 bool any()
 {
     const Rack& all = rack();
     if (!all.rays.empty())
         return true;
+    for (const auto& one : all.hung)
+        if (byKey(one.second))
+            return true;
     for (const Accessory& one : all.accessories)
-        if (!one.rays.empty())
+        if (!one.rays.empty() || byKey(one.hung))
             return true;
     return false;
 }
@@ -97,12 +115,30 @@ void pressed(world::IPlayer& player)
 {
     world::Soldier* const soldier = soldierOf(player);
     const world::IObject* const weapon = soldier ? weaponOf(*soldier) : 0;
-    world::Kit* const kit = weapon && !raysOf(weapon->getTemplate()).empty() ? soldier->getKit() : 0;
+    world::Kit* const kit = weapon && hasKey(weapon->getTemplate()) ? soldier->getKit() : 0;
     if (!kit)
         return;
     setShines(kit, !shines(kit));
     if (GameServer* const here = server())
         here->tellKit(kit);
+}
+
+world::IObject* inHands(world::IPlayer& player, bool& on)
+{
+    world::Soldier* const soldier = soldierOf(player);
+    on = soldier && shines(soldier->getKit());
+    return soldier ? weaponOf(*soldier) : 0;
+}
+
+bool shining(world::IPlayer& player, bool infrared)
+{
+    world::Soldier* const soldier = soldierOf(player);
+    const world::IObject* const weapon = soldier && shines(soldier->getKit()) ? weaponOf(*soldier) : 0;
+    if (weapon)
+        for (const Ray& ray : raysOf(weapon->getTemplate()))
+            if (ray.infrared == infrared)
+                return true;
+    return false;
 }
 
 #if !DEDICATED
@@ -150,6 +186,8 @@ struct State
     float                                 now;          // seconds, since the level began
     int                                   any, views;   // does anything shine in this mod, has a sight scripts of its own? -1: not asked yet on this level
     bool                                  listens;
+    bool                                  goggles;      // he sees infrared light in this picture
+    std::vector<vision::Shining>          beacons;
 } s = { std::vector<WeaponMark>(), std::map<int, Other>(), std::vector<Someone>(), std::vector<WeakPtr<world::IObject> >(), 0, 0, { Rest(), Rest() }, std::string(), 0.0f, -1, -1, false };
 
 Vec3  at(const Vec3& from, const Vec3& way, float metres) { return Vec3{ from.x + way.x * metres, from.y + way.y * metres, from.z + way.z * metres }; }
@@ -298,6 +336,8 @@ void own(const world::Soldier& soldier, world::IObject& weapon, const std::vecto
     const Vec3 none = { 0.0f, 0.0f, 0.0f };
     for (const Ray& ray : rays)
     {
+        if (ray.infrared && !s.goggles)
+            continue;
         const float reach = static_cast<float>(ray.reach);
         const float first = stopped(eye, way, reach, &soldier);
         const Vec3 from = placeIn(held, ray.from, none);
@@ -332,9 +372,13 @@ bool mayShow(int id, const world::IPlayer& player, const world::Soldier& soldier
     float reach = 0.0f, room = 2.0f;
     for (const Ray& ray : rays)
     {
+        if (ray.infrared && !s.goggles)
+            continue;
         reach = (std::max)(reach, static_cast<float>(ray.reach));
         room = ray.lamp ? 18.0f : room;         // as far as the light of one shines: RayMath.cpp, spotOf
     }
+    if (reach <= 0.0f)
+        return false;                           // infrared light alone, and he has no goggles
     const Vec3 ends[2] = { hands, at(hands, one.way, reach) };
     float seen[2][3];
     for (int i = 0; i < 2; ++i)
@@ -379,6 +423,8 @@ void show(const Someone& one, const Vec3& eye, std::size_t& lamps)
     for (std::size_t i = 0; i < one.rays->size(); ++i)
     {
         const Ray& ray = (*one.rays)[i];
+        if (ray.infrared && !s.goggles)
+            continue;
         const Vec3 from = placeIn(one.weapon->getAbsoluteTransformation(), ray.from, one.away);
         float length = 0.0f;
         const Vec3 here = between(from, eye, length);
@@ -419,6 +465,25 @@ void others(const Mat4& camera, std::size_t& lamps)
             othersAway(*one.weapon, one.away);
             show(one, eye, lamps);
         }
+}
+
+// The beacons that he sees with his goggles: near ones first, and one that is dark in this moment asks nothing of the world.
+void flashes(const Mat4& camera)
+{
+    const Vec3 eye = { camera.m[12], camera.m[13], camera.m[14] }, view = row(camera, 2);
+    vision::beacons(eye, s.beacons);
+    std::sort(s.beacons.begin(), s.beacons.end(), [](const vision::Shining& a, const vision::Shining& b) { return a.metres < b.metres; });
+    const Ray white = { false, { 0.0, 0.0, 0.0 }, { 1.0, 1.0, 1.0 }, 1.0, true, 1.0 };
+    int       asked = 0;
+    for (const vision::Shining& one : s.beacons)
+    {
+        if (dot(Vec3{ one.at.x - eye.x, one.at.y - eye.y, one.at.z - eye.z }, view) <= 0.0f)
+            continue;
+        if (++asked > 16)
+            break;
+        if (isSeen(eye, one.at, world::getRootParent(const_cast<world::IObject*>(one.on))))
+            mark(WeaponMark::Glow, one.at, 0.05f + 0.011f * one.metres, white, 0.9f * one.strength);
+    }
 }
 
 // The key for flares has no place on foot in the game. In a mod whose weapons shine it gets the one it has in vehicles, unless he has something
@@ -513,11 +578,17 @@ void frame(const Mat4& camera, const Mat4* projection, float step)
             takeKey();
     }
     look(*self);
-    if (!s.any)
+    s.goggles = vision::amplifies();
+    const bool marked = s.goggles && vision::book().hasBeacons();
+    if (!s.any && !marked)
         return;
     if (!s.listens && eventManager)
         s.listens = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_teller, 0);
     s.now += step;
+    if (marked)
+        flashes(camera);
+    if (!s.any)
+        return;
     s.some.clear();
     s.body = self->getVehicle() ? world::getRootParent(self->getVehicle()) : 0;
     std::size_t lamps = 0;                      // his own is the first of them

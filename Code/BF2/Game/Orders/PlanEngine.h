@@ -27,6 +27,7 @@ struct Shown
     double since = 0.0;                     // the clock of this computer when that step began
     unsigned int number = 0;                // another one each time something new has come in
     Plan   plan;
+    std::vector<Part> then;                 // what squads do after what they do now, in this order for each
 };
 
 const Shown& shown();
@@ -35,6 +36,9 @@ void leaves();                              // another server, or none
 
 enum Word { Begin, Signal, Wrong, Stop };       // Begin: the plan, and its first step at once
 void send(Word word, const Plan* plan = 0);
+// An order for after the one that lies there. `now`: that one, for a server that has not given it itself; null: there is none, and this one begins at once.
+void then(const Part& next, const Part* now);
+void thenNothing(int squad);                // an order of now takes the place of all that was to come
 
 } // namespace plan
 } // namespace hfe

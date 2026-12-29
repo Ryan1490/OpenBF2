@@ -157,7 +157,7 @@ public:
         at<unsigned int>(0xEC)=psmDescriptor3<unsigned int>(descriptor,0x08);    // prewarm time
         at<float>(0xF4)=0; at<float>(0xF8)=0; at<float>(0xD0)=0;
         at<unsigned char>(0x21E)=1; at<unsigned char>(0x21F)=1;
-        at<unsigned int>(0x124)=dx9rend::rendererFrameOrdinal();
+        at<unsigned int>(0x124)=psmSightNow();
         psmType3RefreshTransform(this);
         dx9rend::IRenderView* const view=dx9rend::rendererGetRenderViewDup();
         const float oldFar=view->getFarPlane();
@@ -171,7 +171,7 @@ public:
         // 101826B1 `test ah,5; jp`: unordered takes the visible arm, exactly like type 4.
         if (!(distance*distance<static_cast<double>(x)*x+static_cast<double>(z)*z+static_cast<double>(y)*y))
         {
-            at<unsigned int>(0x124)=dx9rend::rendererFrameOrdinal();          // a second call
+            at<unsigned int>(0x124)=psmSightNow();          // a second call
             at<unsigned char>(0x21E)=1; at<unsigned char>(0x21F)=1;
         }
         else { at<unsigned int>(0x124)=0; at<unsigned char>(0x21E)=0; at<unsigned char>(0x21F)=0; }
@@ -210,6 +210,7 @@ public:
         at<float>(0x204)=y; at<float>(0x208)=z; at<float>(0x200)=x;
         psmNormalize3(&at<float>(0x200));
         at<float>(0x20C)=distance;
+        psmFloorFromTheStart(&at<float>(0x160), &at<float>(0x200), at<unsigned char>(0x210), at<unsigned char>(0x211));     // [CHOSEN, not recovered] ParticleSight.inl
     }
     // PE 0x10181640
     void reserved19(float value) override { at<float>(0xE4)=value; }

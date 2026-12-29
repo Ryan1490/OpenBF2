@@ -576,6 +576,16 @@ Frame::~Frame()
 }
 
 bool active() { return g_look.shown; }
+bool fallsHere(float& rain, float& snow, float& wet)
+{
+    if (!g_look.shown || !current())
+        return false;
+    rain = g_look.levels.rain;
+    snow = g_look.levels.snow;
+    wet = current()->wet();
+    return true;
+}
+
 float sunLeft() { return g_look.shown ? g_look.sunLeft * g_look.sunInSand : 1.0f; }
 float trunkLight() { return g_look.shown ? g_look.trunks : 1.0f; }
 

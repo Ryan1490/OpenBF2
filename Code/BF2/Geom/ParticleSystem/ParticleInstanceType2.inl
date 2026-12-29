@@ -138,7 +138,7 @@ public:
         at<float>(0xE8)=psmDescriptor2<float>(descriptor,0x168); at<float>(0xEC)=psmDescriptor2<float>(descriptor,0x178);
         at<float>(0xF0)=0; at<float>(0xF4)=0; at<float>(0xD0)=0;
         at<unsigned char>(0x156)=1; at<unsigned char>(0x157)=1;
-        at<unsigned int>(0x120)=dx9rend::rendererFrameOrdinal();
+        at<unsigned int>(0x120)=psmSightNow();
         psmType2RefreshTransform(this);
         if (!at<unsigned char>(4))
         {
@@ -159,7 +159,7 @@ public:
         const double distance=static_cast<double>(view->getFarPlane())-at<float>(0x11C);
         // AH&5 parity at1017AFF7 takes the visible arm for unordered comparisons too.
         if (!(distance*distance<static_cast<double>(x)*x+static_cast<double>(z)*z+static_cast<double>(y)*y))
-        { at<unsigned int>(0x120)=dx9rend::rendererFrameOrdinal(); at<unsigned char>(0x156)=1; at<unsigned char>(0x157)=1; }
+        { at<unsigned int>(0x120)=psmSightNow(); at<unsigned char>(0x156)=1; at<unsigned char>(0x157)=1; }
         else { at<unsigned int>(0x120)=0; at<unsigned char>(0x156)=0; at<unsigned char>(0x157)=0; }
         view->setFarPlane(oldFar);
         float remaining=psmDescriptor2<float>(descriptor,0xC);

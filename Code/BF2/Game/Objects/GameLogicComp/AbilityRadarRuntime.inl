@@ -54,6 +54,12 @@ struct Sample
     unsigned key;
     Kind kind = Unknown;
     unsigned tone = 0;
+    float heading = noHeading;
+    bool facing = false;            // `heading` is where he looks, and not where he goes
+    bool echo = false;              // an antenna has him
+    bool mission = false;           // a mission has him
+    Course course;
+    int tells() const { return heading == noHeading ? 0 : facing ? 2 : 1; }
     // Zero memory is still one 10 Hz observation, including intervening physics steps.
     double expiry() const { return time == until ? time + .1 : until; }
 };
@@ -137,6 +143,7 @@ struct Registry
     std::map<unsigned, unsigned> ghosts; // their keys are like those of anybody else
     std::map<unsigned, Sample> ghostShown;
     Jams jams;
+    std::map<std::string, double> missionSounds; // name, seconds between two
 };
 Registry& registry() { static Registry state; return state; }
 
@@ -171,6 +178,18 @@ bool live(IPlayer* player)
         !unavailable(body) && !unavailable(seat);
 }
 
+float headingOf(const IObject* o)
+{
+    const auto& m = const_cast<IObject*>(o)->getAbsoluteTransformation().m;
+    return static_cast<float>(std::atan2(m[8], m[10])); // as Bf2MenuMapNode::projectObject
+}
+
+void point(Sample& it, const IObject* root, Tells how)
+{
+    it.facing = how == Tells::Facing;
+    it.heading = it.facing ? headingOf(root) : how == Tells::Moving && it.course.known ? it.course.turn : noHeading;
+}
+
 double velocity(IObject* o, bool foot)
 {
     auto* node = static_cast<IPhysicsNode*>(Layout::physicsNode(o));
@@ -195,8 +214,16 @@ Heights surfaceHeights(const Vec3& p, bool groundNeeded)
     return heights;
 }
 
+// On a ladder, a rope or a zipline, and below his parachute, a man has another object about him, and is no vehicle.
+bool onlyCarries(const IObjectTemplate* model)
+{
+    const unsigned kind = model->getClassID();
+    return kind == CID_LadderContainerTemplate || kind == CID_ParachuteTemplate || kind == CID_GrapplingHookRopeContainerTemplate || kind == CID_ZiplineContainerTemplate;
+}
+
 Kind vehicleKind(const IObjectTemplate* model)
 {
+    if (onlyCarries(model)) return Infantry;
     auto* type = static_cast<PlayerControlObjectTemplate*>(
         const_cast<IObjectTemplate*>(model)->queryImplementation(CID_PlayerControlObjectTemplate));
     const auto hud = registry().hud.find(model);
@@ -227,7 +254,14 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Vec3 pos, const Vec3
     std::vector<const Target*> checks;
     auto record = [&](const Target& t) {
         const Vec3& q = t.root->getAbsolutePosition();
-        s.contacts[t.root->getObjectId()] = {{q.x, q.y, q.z}, now, now + p.memory, t.key, t.kind, toneId(p.sound)};
+        Sample& it = s.contacts[t.root->getObjectId()];
+        Course course = it.key == t.key ? it.course : Course();
+        course.found(q.x, q.z);
+        it = {{q.x, q.y, q.z}, now, now + p.memory, t.key, t.kind, toneId(p.sound)};
+        it.course = course;
+        it.echo = antenna != nullptr;
+        it.mission = !it.echo;
+        point(it, t.root, p.tells(t.kind, antenna ? Tells::Moving : Tells::Facing));
     };
     for (const auto& bin : grid)
     {
@@ -249,7 +283,7 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Vec3 pos, const Vec3
             const double right = x*m[0] + y*m[1] + z*m[2];
             const double up = x*m[4] + y*m[5] + z*m[6];
             const double front = x*m[8] + y*m[9] + z*m[10];
-            if (!p.illuminated(right, up, front, elapsed, before, s.damaged)) continue;
+            if (!p.illuminated(right, up, front, elapsed, before, s.damaged, radius)) continue;
             if (hides && hides(s.cycle.team, {q.x, q.y, q.z}, antenna ? static_cast<float>(std::sqrt(x*x + y*y + z*z)) : -1.f)) continue;
             if (p.occlusion == Occlusion::None) record(t);
             else checks.push_back(&t);
@@ -289,12 +323,27 @@ template<class Alive> void forgetOld(Source& s, const Policy& p, int team, const
         else ++it;
     }
 }
+
+// Of several findings of one man the latest says where he is. Where he looks counts more than where he goes, and that more than nothing, whoever has measured him last.
 void addTo(Tracks& result, const Tracks& contacts)
 {
     for (const auto& track : contacts)
     {
-        auto old = result.find(track.first);
-        if (old == result.end() || track.second.time > old->second.time) result[track.first] = track.second;
+        const auto old = result.find(track.first);
+        if (old == result.end())
+        {
+            result[track.first] = track.second;
+            continue;
+        }
+        const Sample was = old->second;
+        const Sample& it = track.second;
+        const bool later = it.time > was.time;
+        const Sample& points = it.tells() > was.tells() || (it.tells() == was.tells() && later) ? it : was;
+        if (later) old->second = it;
+        old->second.heading = points.heading;
+        old->second.facing = points.facing;
+        old->second.echo = was.echo || it.echo;
+        old->second.mission = was.mission || it.mission;
     }
 }
 
@@ -380,6 +429,16 @@ void turnMission(unsigned number, float heading)
     if (it != registry().flights.end()) it->second.mission.heading = heading;
 }
 void endMission(unsigned number) { registry().flights.erase(number); }
+bool missionBeam(unsigned number, unsigned& tick, double& period)
+{
+    const auto it = registry().flights.find(number);
+    if (it == registry().flights.end() || it->second.source.cycle.since < 0) return false;
+    const Policy& p = it->second.cfg.policy;
+    const double ago = (WorldPref::getWorldTime() - it->second.source.cycle.since - p.startup) / WorldPref::getTickTime();
+    tick = static_cast<unsigned>(static_cast<int>(WorldPref::getTickCount()) - static_cast<int>(std::floor(ago + .5)));
+    period = p.sweepPeriod(false);
+    return period > 0;
+}
 void missionSees(unsigned number, std::vector<Seen>& all)
 {
     all.clear();
@@ -433,6 +492,26 @@ void attach(AbilityGLComp* component, AbilityGLCompTemplate* model, IObject* obj
 }
 
 bool configured(IObject* o) { return o && registry().sources.count(o); }
+
+bool tells(IObject* vehicle, IPlayer* viewer)
+{
+    if (!vehicle || !viewer) return false;
+    const bool aboard = viewer->getVehicle() && getRootParent(viewer->getVehicle()) == vehicle;
+    bool own = false;
+    for (const auto& item : registry().sources)
+    {
+        if (getRootParent(item.first) != vehicle || item.first->queryInterface(IID_IProjectileObject)) continue;
+        const auto cfg = registry().settings.find(item.second.model);
+        if (cfg == registry().settings.end() || !cfg->second.valid) continue;
+        own = true;
+        const Policy& p = cfg->second.policy;
+        auto* seat = control(item.first);
+        IPlayer* const operates = seat ? seat->getOccupingPlayer() : nullptr;
+        if (p.permits(viewer == operates, aboard, aboard && viewer->getVehicle() == vehicle, 0, viewer->getSquadId(), operates ? operates->getSquadId() : 0, viewer->getIsCommander()))
+            return true;
+    }
+    return !own && aboard;                      // without a line of the mod: as in the original game
+}
 
 // [CHOSEN, not recovered] #13. A new launch is the sole rearm point.
 void beginProjectile(IObject* o)
@@ -809,9 +888,22 @@ void simulate()
         {
             const Vec3 pos = {mission.at.x, mission.at.y, mission.at.z}, eye = {pos.x, pos.y + mission.height, pos.z};
             const float turn = mission.heading * .017453293f, c = std::cos(turn), s_ = std::sin(turn);
-            const float level[16] = {c,0,-s_,0, 0,1,0,0, s_,0,c,0, 0,0,0,1};
+            // Its right is on the left: the beam of the game goes round against the clock (0x0077B280, 0x007827A0).
+            const float level[16] = {-c,0,s_,0, 0,1,0,0, s_,0,c,0, 0,0,0,1};
             scan(s, flight.cfg, nullptr, pos, eye, level, mission.radius, grid, now, budget);
         }
+        if (measure && mission.follows > 0)
+            for (auto& contact : s.contacts)
+            {
+                Sample& sample = contact.second;
+                const auto who = alive.find(contact.first);
+                if (who == alive.end() || now - sample.time > mission.follows) continue;
+                const Vec3& q = const_cast<IObject*>(who->second.root)->getAbsolutePosition();
+                if (!usable(q) || (r.jams.hides && r.jams.hides(mission.team, {q.x, q.y, q.z}, -1.f))) continue;
+                sample.position = {q.x, q.y, q.z};
+                sample.course.found(q.x, q.z);
+                point(sample, who->second.root, p.tells(sample.kind, Tells::Facing));
+            }
         for (const auto& v : viewers)
         {
             IPlayer* player = v.second.player;
@@ -837,7 +929,13 @@ void simulate()
             // Shown as often as a drone shows somebody, each at another moment.
             const double turn = std::fmod(now + .31*(one.number % 5u), 1.5708), time = now - turn;
             Sample& shown = r.ghostShown[one.number];
-            if (shown.key != key || shown.time < time - .01) shown = {one.at, time, time + 1.5, key, Infantry, 0u};
+            if (shown.key != key || shown.time < time - .01) 
+            {
+                // He looks where he goes, or his mark would tell that he is none.
+                const float dx = one.at.x - shown.position.x, dz = one.at.z - shown.position.z;
+                const float turn = shown.key == key && dx*dx + dz*dz > .04f ? static_cast<float>(std::atan2(dx, dz)) : shown.key == key && shown.heading != noHeading ? shown.heading : float(one.number % 63u) * .1f;
+                shown = {one.at, time, time + 1.5, key, Infantry, 0u, turn, true, false, true};     // told as one whom a drone has found
+            }
             if (shown.expiry() > now) result[0x80000000u | one.number] = shown;
         }
     }

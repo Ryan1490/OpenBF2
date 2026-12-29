@@ -1,0 +1,60 @@
+rem Cameras in the world, and screens that show what they see.
+rem Des caméras dans le décor, et des écrans qui montrent ce qu'elles voient.
+rem All lines / toutes les lignes : docs/screens.md
+rem
+rem Take away the "rem ", and put in objects of your mod: any static object can carry a camera or a screen, and any vehicle.
+rem Retirez les « rem » et mettez des objets de votre mod : tout objet du décor peut porter une caméra ou un écran, et tout véhicule.
+
+rem ---- A camera on a mast / une caméra sur un mât
+rem ObjectTemplate.activeSafe SimpleObject my_camera_mast
+rem ObjectTemplate.camera.add Cam
+rem ObjectTemplate.camera.place 0/3.8/0.3
+rem ObjectTemplate.camera.turn 0/-18/0
+rem ObjectTemplate.camera.field 75
+rem ObjectTemplate.camera.sweep 35 14
+
+rem ---- The same one, that can be destroyed and repaired / la même, que l'on peut détruire et réparer
+rem It has to be a DestroyableObject from the first line of its .con on. / Ce doit être un DestroyableObject dès la première ligne de son .con.
+rem ObjectTemplate.create DestroyableObject my_camera_mast
+rem ObjectTemplate.setNetworkableInfo BasicInfo
+rem ObjectTemplate.createComponent Armor
+rem ObjectTemplate.armor.maxHitPoints 60
+rem ObjectTemplate.armor.hitPoints 60
+rem ObjectTemplate.armor.wreckHitPoints 1000
+rem ObjectTemplate.armor.timeToStayAsWreck -1
+rem ObjectTemplate.armor.canBeRepairedWhenWreck 1
+rem ObjectTemplate.armor.canBeDestroyed 0
+
+rem ---- A monitor / un moniteur
+rem ObjectTemplate.activeSafe SimpleObject my_monitor
+rem ObjectTemplate.screen.add Main
+rem ObjectTemplate.screen.place 0/0.42/0.06
+rem ObjectTemplate.screen.size 0.62/0.35
+rem ObjectTemplate.screen.every 6
+
+rem ---- In the level, where it places them (StaticObjects.con) / dans la carte, là où elle les pose
+rem Object.create my_camera_mast
+rem Object.absolutePosition 120/14.5/-80
+rem Object.cameraName Gate
+rem Object.create my_monitor
+rem Object.absolutePosition 98/12.1/-61
+rem Object.screenCameras Gate Yard Roof
+
+rem ---- The camera at the back of a vehicle, for its driver / la caméra arrière d'un véhicule, pour son pilote
+rem ObjectTemplate.activeSafe PlayerControlObject usaas_m1a2
+rem ObjectTemplate.camera.add Rear
+rem ObjectTemplate.camera.place 0/1.2/-3.9
+rem ObjectTemplate.camera.turn 180/-6/0
+rem ObjectTemplate.camera.field 90
+rem and in the HUD / et dans le HUD :
+rem hudBuilder.createCameraNode IngameHud RearView 20 420 160 90 Rear
+
+rem ---- What the gunner sees, for the one who sits beside him / ce que voit le tireur, pour celui qui est assis à côté
+rem A camera moves with the part that carries it: here the barrel. / Une caméra suit la pièce qui la porte : ici le canon.
+rem ObjectTemplate.activeSafe GenericFireArm my_tank_barrel
+rem ObjectTemplate.camera.add Gunner
+rem ObjectTemplate.camera.place 0.4/0.3/1.2
+rem ObjectTemplate.camera.field 25
+rem ObjectTemplate.camera.vision thermal
+rem and in the HUD / et dans le HUD :
+rem hudBuilder.createCameraNode IngameHud GunnerView 20 300 240 135 Gunner

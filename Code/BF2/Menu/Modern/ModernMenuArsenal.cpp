@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 
 namespace modernmenu {
@@ -55,6 +56,8 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("icon", &ShownArm::icon);
         one.RegisterMember("key", &ShownArm::key);
         one.RegisterMember("why", &ShownArm::why);
+        one.RegisterMember("worn", &ShownArm::worn);
+        one.RegisterMember("badges", &ShownArm::badges);
         one.RegisterMember("chosen", &ShownArm::chosen);
         one.RegisterMember("held", &ShownArm::held);
         one.RegisterMember("off", &ShownArm::off);
@@ -139,7 +142,7 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         const int at = place(told, 0);
         if (at < 0 || at >= static_cast<int>(m_now.slots.size()))
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         open(m_now.slots[at].slot);
     });
     model.BindEventCallback("arm", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
@@ -147,15 +150,11 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         const int at = place(told, 0);
         if (!here || at < 0 || at >= static_cast<int>(here->items.size()))
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         const std::string& item = here->items[at].id;
         ArsenalThing next = m_held;             // back to his own, with what is on it
         if (item != m_held.item)
-        {
-            next = ArsenalThing();
-            next.slot = m_slot;
-            next.item = item;
-        }
+            next = m_game.arsenalAs(m_slot, item);
         m_tried = next;
         m_overArm.clear();
         m_next = 0.0;
@@ -164,7 +163,7 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         const int type = place(told, 0), at = place(told, 1);
         if (type < 0 || at < 0 || type >= static_cast<int>(m_parts.size()) || at >= static_cast<int>(m_parts[type].parts.size()) || m_parts[type].parts[at].off)
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         const ShownPart part = m_parts[type].parts[at];
         if (!part.id.empty())
             m_tried = m_game.arsenalPressed(m_tried, part.id);
@@ -172,6 +171,11 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
             for (const ShownPart& one : m_parts[type].parts)            // nothing of that kind
                 if (one.chosen && !one.id.empty())
                     m_tried = m_game.arsenalPressed(m_tried, one.id);
+        // What goes on the weapon that he has is on it at once: only another weapon waits for its button.
+        if (const SpawnSlot* const here = slot())
+            for (const SpawnItem& item : here->items)
+                if (item.chosen && item.id == m_tried.item)
+                    m_game.arsenalTakes(m_tried);
         m_overPart.clear();
         m_next = 0.0;
     });
@@ -189,7 +193,7 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
     model.BindEventCallback("armTake", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (!m_mayTake)
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         if (m_opens)
             m_game.spawnOpen();                 // his rank gives him this one: then he has it
         else
@@ -197,12 +201,12 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         m_next = 0.0;
     });
     model.BindEventCallback("armPin", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         m_pinned = m_pinned.item.empty() ? m_tried : ArsenalThing();
         m_next = 0.0;
     });
     model.BindEventCallback("armBack", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         put(m_back, Rml::String(m_game.arsenalBack(told.empty() ? std::string() : told[0].Get<Rml::String>())), "armBack");
     });
     model.BindEventCallback("armHold", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
@@ -260,9 +264,7 @@ ArsenalThing ArsenalPage::over() const
         return m_game.arsenalPressed(m_tried, m_overPart);
     if (m_overArm.empty() || m_overArm == m_tried.item)
         return thing;
-    thing.slot = m_slot;
-    thing.item = m_overArm;
-    return m_overArm == m_held.item ? m_held : thing;
+    return m_overArm == m_held.item ? m_held : m_game.arsenalAs(m_slot, m_overArm);
 }
 
 void ArsenalPage::open(int slot)
@@ -328,11 +330,28 @@ std::string factTold(const std::function<std::string(const std::string&)>& text,
     }
 }
 
-std::string ArsenalPage::fitName(const SpawnFit& fit) const
+std::string factCalled(const std::function<std::string(const std::string&)>& text, arsenal::Fact fact, const arsenal::Facts& facts)
 {
-    const std::string key = "fit.is." + (fit.id.empty() || fit.id[0] != '=' ? fit.id : fit.id.substr(1)), own = m_text(key);
+    const std::string plain = std::string("fact.") + kFacts[fact], key = plain + "." + arsenal::sortName(facts.sort), own = text(key);
+    return own == key || own.empty() ? text(plain) : own;
+}
+
+std::string fitCalled(const std::function<std::string(const std::string&)>& text, const SpawnFit& fit)
+{
+    const std::string key = "fit.is." + (fit.id.empty() || fit.id[0] != '=' ? fit.id : fit.id.substr(1)), own = text(key);
     return own == key || own.empty() ? fit.name.empty() ? fit.id : fit.name : own;
 }
+
+std::string wornTold(const std::function<std::string(const std::string&)>& text, const std::vector<SpawnFit>& fits)
+{
+    std::string told;
+    for (const SpawnFit& fit : fits)
+        if (fit.chosen)
+            told += (told.empty() ? "" : ", ") + fitCalled(text, fit);
+    return told;
+}
+
+std::string ArsenalPage::fitName(const SpawnFit& fit) const { return fitCalled(m_text, fit); }
 
 void ArsenalPage::fillArms()
 {
@@ -349,8 +368,12 @@ void ArsenalPage::fillArms()
             if (item.chosen)
             {
                 shown.name = item.name;
-                shown.icon = image(item.icon);
+                shown.icon = image(one.icon.empty() ? item.icon : one.icon);
             }
+        shown.worn = wornTold(m_text, one.fits);
+        for (const SpawnFit& fit : one.fits)
+            if (fit.chosen && !fit.icon.empty() && !fit.colours)
+                shown.badges.push_back(image(fit.icon));
         places.push_back(shown);
     }
     if (const SpawnSlot* const here = slot())
@@ -367,7 +390,7 @@ void ArsenalPage::fillArms()
         }
     const auto equal = [](const std::vector<ShownArm>& a, const std::vector<ShownArm>& b) {
         return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const ShownArm& x, const ShownArm& y) {
-            return x.name == y.name && x.kind == y.kind && x.icon == y.icon && x.key == y.key && x.why == y.why && x.chosen == y.chosen && x.held == y.held && x.off == y.off; });
+            return x.name == y.name && x.kind == y.kind && x.icon == y.icon && x.key == y.key && x.why == y.why && x.worn == y.worn && x.badges == y.badges && x.chosen == y.chosen && x.held == y.held && x.off == y.off; });
     };
     if (!equal(m_places, places))
         m_places.swap(places), m_model.DirtyVariable("armPlaces");
@@ -384,7 +407,8 @@ void ArsenalPage::fillParts()
         if (type == all.end())
         {
             ShownPart none;
-            none.name = m_text("fit.none");
+            const std::string own = "fit.none." + fit.type, bare = m_text(own);        // without a colour of its own a weapon has that of the level
+            none.name = bare == own ? m_text("fit.none") : bare;
             none.chosen = true;
             type = all.insert(all.end(), ShownParts{ fit.type, { none } });
         }
@@ -456,7 +480,7 @@ void ArsenalPage::fillStats()
         if (place(row) == static_cast<std::ptrdiff_t>(wanted.size()))
             continue;
         ShownStat one;
-        one.name = m_text(std::string("fact.") + kFacts[row.fact]);
+        one.name = factCalled(m_text, row.fact, after);
         one.before = differs ? Rml::String(value(row.fact, before)) : Rml::String();
         one.after = value(row.fact, after);
         const double low = std::min(row.partBefore, row.partAfter), high = std::max(row.partBefore, row.partAfter);
@@ -599,9 +623,49 @@ void ArsenalPage::view()
     m_game.spawnView(m_view);
 }
 
+// For who makes a mod, and for tests: with OPENBF2_ARSENAL_TOUR=3 the page shows every weapon of the place that is open, bare and in each of its colours, for three
+// seconds each, and says on the error stream which one it is.
+void ArsenalPage::tour(double now)
+{
+    static const char* const s_wanted = std::getenv("OPENBF2_ARSENAL_TOUR");
+    const double each = s_wanted ? std::atof(s_wanted) : 0.0;
+    const SpawnSlot* const here = slot();
+    if (each <= 0.0 || !here || now < m_tourAt)
+        return;
+    const std::string place = m_kit + '/' + std::to_string(m_slot);
+    if (place != m_tourOf)
+    {
+        m_tourOf = place;
+        m_tourLeft.clear();
+        for (const SpawnItem& one : here->items)
+            m_tourLeft.push_back(one.id);
+    }
+    if (m_tourLeft.empty())
+        return;
+    const std::string next = m_tourLeft.front();
+    m_tourLeft.erase(m_tourLeft.begin());
+    const std::size_t gap = next.find(' ');
+    m_tried = m_game.arsenalAs(m_slot, next.substr(0, gap));
+    if (gap != std::string::npos)
+        m_tried = m_game.arsenalPressed(m_tried, next.substr(gap + 1));
+    else
+    {
+        std::vector<std::string> more;
+        for (const SpawnFit& fit : m_game.arsenalSheet(m_tried).fits)
+            if (fit.type == "camo")
+                more.push_back(next + ' ' + fit.id);
+        m_tourLeft.insert(m_tourLeft.begin(), more.begin(), more.end());
+    }
+    m_tourAt = now + each;
+    m_next = 0.0;
+    std::fprintf(stderr, "arsenal tour: %s, %u left\n", next.c_str(), static_cast<unsigned>(m_tourLeft.size()));
+    std::fflush(stderr);
+}
+
 void ArsenalPage::refresh(const SpawnScreen& spawn, double now)
 {
     m_game.arsenalBehind(true);
+    tour(now);
     if (now >= m_next || now < m_next - 2.0 * kPause)
     {
         m_next = now + kPause;

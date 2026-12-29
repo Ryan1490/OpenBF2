@@ -10,6 +10,7 @@
 #include "../../RendDX9Abi/PluginEntry.h"    // dice::hfe::fileManager (dword_10244AC4)
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "RendDX9Base.h"
+#include "FilmTap.h"
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/Debug.h"
 #if defined(BF2_LINUX_CLIENT)
@@ -39,6 +40,7 @@ namespace hfe {
 namespace geom {
 extern IBase* g_DebugTextWriterManager;                 // dword_10247C58, ModuleGeomMisc.cpp
 void debugTextWriterManagerDraw(IBase* manager);       // DebugTextWriter.cpp
+bool hudImageFeed(const Feed& look);                    // HudImage.cpp, [CHOSEN, not recovered]
 }
 namespace dx9rend {
 
@@ -282,6 +284,8 @@ bool rendererPresent(unsigned int mode)
 #if defined(BF2_LINUX_CLIENT)
     bf2LinuxCaptureBeforePresent(chain);
 #endif
+    if (b->currentSwapChain == 0)
+        filmtap::frame(b);                                       // [CHOSEN, not recovered] docs/film-tap.md
     HRESULT hr = chain->Present(0, 0, 0, 0, mode);
     while (hr)
     {
@@ -502,7 +506,7 @@ void rendererSoftenBehind()
     IDirect3DSurface9* target = 0;
     if ((!(back.soft > 0.0f) && !back.feeds && back.keep < 0 && back.stills <= 0) || FAILED(device()->GetRenderTarget(0, &target)))
         return;
-    s_backed = back.feeds ? soft::feed(device(), target, back.feed) : back.soft > 0.0f && soft::draw(device(), target, back.soft, 0, back.light);
+    s_backed = back.feeds ? geom::hudImageFeed(back.feed) : back.soft > 0.0f && soft::draw(device(), target, back.soft, 0, back.light);
     static const bool s_tells = std::getenv("OPENBF2_MENU_TRACE") != 0;
     const bool kept = back.keep >= 0 && soft::keep(device(), target, back.keep, back.part), shown = back.stills > 0 && soft::stills(device(), target, back.still, back.stills);
     static int s_told = 0;

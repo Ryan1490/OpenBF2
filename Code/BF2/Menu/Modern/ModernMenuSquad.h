@@ -3,7 +3,9 @@
 #ifndef MENU_MODERN_SQUAD_H
 #define MENU_MODERN_SQUAD_H
 
+#include "ModernMenuAsking.h"
 #include "ModernMenuCard.h"
+#include "ModernMenuMapMenu.h"
 #include "ModernMenuRecord.h"
 
 #include <map>
@@ -30,6 +32,7 @@ struct ListedSquad
 {
     int         id = 0;                     // 0: whoever has none
     Rml::String number, name, full, deed;   // deed: what pressing the button does; none: there is no button
+    Rml::String colour = "#5ab4ff";         // of its men on the map
     bool        own = false, locked = false, open = false, off = false, leaves = false;
     std::vector<ListedMate> men;             // while it is unfolded
 };
@@ -51,6 +54,7 @@ struct ShownDuty                            // an order
 {
     Rml::String from, name, told;
     bool        asks = false;               // to be accepted or refused
+    double      x = 0.0, z = 0.0;           // where it is
 };
 
 class SquadPage
@@ -58,10 +62,13 @@ class SquadPage
 public:
     typedef std::function<std::string(const std::string&)> Text;
 
-    SquadPage(Game& game, Card& card, RecordBlock& record, Text text) : m_game(game), m_card(card), m_record(record), m_text(std::move(text)) {}
+    SquadPage(Game& game, Card& card, RecordBlock& record, MapMenu& menu, Text text, std::function<Rml::Vector2i()> size)
+        : m_game(game), m_card(card), m_record(record), m_menu(menu), m_text(text), m_size(std::move(size)), m_asking(game, text) {}
 
     void bind(Rml::DataModelConstructor& model);
-    void use(Rml::DataModelHandle model) { m_model = model; }
+    void use(Rml::DataModelHandle model) { m_model = model; m_asking.use(model); }
+    bool pressed(int virtualKey);               // one of the keys of a leader for what he asks his commander for
+    bool takes(const std::string& key) const { return m_asking.takes(key); }
     void opened();                              // its page has been loaded
     void refresh(const SpawnScreen& spawn, double now);         // before every frame
     void leaves();                              // another page has the screen: nobody is looked at any more
@@ -76,6 +83,17 @@ private:
     void fillSquads();
     void fillDuties();
     void fillMap();
+    // ---- what a leader orders, and what he asks the commander for: docs/squads.md, "Orders"
+    bool mayOrder() const { return m_now.leads && m_now.alive; }
+    void fillOrders();
+    void openMenu(double x, double z);
+    void menuPressed(MapMenu::Press what, int id);
+    void orderAt(int deed);                     // the button: it waits for a place, or goes off at once
+    void askAt(int means);
+    void whom(int player);                      // a bot more or less; -1: the whole squad
+    bool pressed(double x, double z, bool right);           // on the map
+    void send(int deed, int means, double x, double z);
+    std::string placeAt(double x, double z) const;
     void deed(const std::string& id);
     void enter(int squad);                      // joins it, or leaves his own
     void call(int player);
@@ -94,10 +112,27 @@ private:
     Game&                m_game;
     Card&                m_card;
     RecordBlock&         m_record;
+    MapMenu&             m_menu;
     Text                 m_text;
+    std::function<Rml::Vector2i()> m_size;      // of the page, pixels
+    AskColumn            m_asking;              // of a leader, on the right
+    bool                 m_column = false;      // it has its room there, whether or not somebody whom he looks at is in it
+    int                  m_order = -1, m_ask = -1;          // orders::Deed, orders::Means: the next press on the map
+    std::set<int>        m_to;                  // the bots that he means; none: his whole squad
+    double               m_menuAt[2] = { 0.0, 0.0 }, m_sent = -10.0, m_livedAt = -10.0;    // m_livedAt: when `m_lived`, whom one looks at, was last seen alive
+    int                  m_lived = -1;
+    Rml::String          m_said, m_orderHint;
+    bool                 m_mayOrder = false, m_arms = false, m_framed = false;
+    std::vector<MenuDeed> m_orders;
+    std::vector<MenuWho>  m_whom;
     Rml::DataModelHandle m_model;
     SquadScreen          m_now;
     SpawnScreen          m_spawn;
+    void focus();                               // the map goes along with whom he looks through
+    bool                 m_mayTake = false;
+    Rml::String          m_takeTold;
+    int                  m_focused = -1;        // the player on whom the map stands
+    int                  m_contacts = 0;        // Game::contactChanges
     double               m_next = 0.0;          // the data are asked for a few times a second, not with every picture
     int                  m_man = -1;            // SquadMan::player
     bool                 m_sheet = false;       // what he has done is unfolded

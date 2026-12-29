@@ -199,6 +199,9 @@ PixelOut LeafPixel(Leaf input)
 		float3 fromSun = Lights[0].color.rgb * (LEAF_SUN * grove * grove * input.uv.z * sun);
 		float3 light = OverGrowthAmbient.rgb * (grove * SkyFrom(normal)) + fromSun + Lightning(normal) * grove;
 		float3 paint = leaf.rgb;
+		#if OPENBF2_LAMPS
+			light += bf2_lamps(world, 0.0, 0.0, 2.0, 0.0, 1.0, LAMPS_OF_MAPPED);
+		#endif
 		if (WeatherShows())
 			paint = WeatheredPlant(paint, world, saturate(normal.y * 0.6 + 0.4), dot(leaf.rgb, 0.8), SnowPaint(light, 0.85 * grove * SkyFrom(normal), fromSun * BUILT_SNOW_SUN));
 		output.color = float4(ThroughAir(paint * light, distance, world), alpha);

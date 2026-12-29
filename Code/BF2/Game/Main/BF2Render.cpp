@@ -5,6 +5,7 @@
 #include "../Kits/WeaponRays.h"             // [CHOSEN, not recovered] docs/accessories.md
 #include "../MapPictures.h"
 #include "../Weather/WeatherEngine.h"      // [CHOSEN, not recovered]
+#include "../Objects/Projectiles/SmokeClouds.h"        // [CHOSEN, not recovered] docs/smoke-volume.md
 #include "../../Core/BuildConfig.h"
 
 #if !DEDICATED
@@ -47,10 +48,17 @@
 #include "../GameClient/ViewField.h"             // [CHOSEN, not recovered] docs/controls.md
 #if !DEDICATED
 #include "../Combat/CombatEngine.h"              // [CHOSEN, not recovered] docs/combat.md
+#include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
+#include "../Vision/VisionEngine.h"         // [CHOSEN, not recovered] docs/visions.md
+#include "../Effects/EffectBench.h"
+#include "../Feel/ShakeEngine.h"            // [CHOSEN, not recovered] docs/camera-shake.md
 #include "ViewNow.h"
 #endif
 #include "../../Physics/LatencyCompensation.h"   // the two frame-telemetry words render publishes
 #include "../../Physics/CollisionManager.h"
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+#include "../Objects/Game/FirstPersonMotion.h"
+#endif
 
 #include <algorithm>                              // std::find - listScreenModes' discarded search
 #include <cassert>
@@ -347,10 +355,10 @@ bool BF2Render::init()
     temporaryWindow.flags    = 4;
     classManager->registerSingleton(temporaryWindow);
 
-    // [CHOSEN, not recovered] docs/direct3d-12.md: the renderer that the player chose in the options. +dx11 and +dx12 win.
+    // [CHOSEN, not recovered] docs/direct3d-12.md: the renderer that the player chose in the options. +renderer, +dx11 and +dx12 win.
 #if defined(_WIN32)
-    if (!::GetEnvironmentVariableA("BF2_GFX_DX11", 0, 0) && !::GetEnvironmentVariableA("BF2_GFX_DX12", 0, 0)
-        && graphics::rendererAtStart() == "dx12")
+    graphics::rendererByOptions() = !::GetEnvironmentVariableA("BF2_GFX_DX11", 0, 0) && !::GetEnvironmentVariableA("BF2_GFX_DX12", 0, 0);
+    if (graphics::rendererByOptions() && graphics::rendererAtStart() == "dx12")
         ::SetEnvironmentVariableA("BF2_GFX_DX12", "1");
 #endif
     m_rendererDll = LoadLibraryBf("RendDX9.dll");
@@ -403,10 +411,60 @@ void BF2Render::shutdown()
 // [TEMP] [CHOSEN, not recovered] the last playback camera matrix, for BF2_PLAY_TRACE's demo arm.
 Mat4 g_demoTraceCameraMatrix;
 bool g_demoTraceCameraValid = false;
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#19. The DLL calls this
+// on the render thread for its FOV override only. Never return pointers
+// into the soldier or write through the source view.
+extern "C" __declspec(dllexport) bool BF2_WeaponViewV1(const float* src,float* dst) {
+    return firstview::enabled() &&
+           firstview::makeWeaponView(src,dst,firstview::local().out);
+}
+
+static void composeFirstPerson(world::IPlayer* player,float dt,float fov,float* matrix) {
+    auto& film=firstview::local();
+    auto& in=film.in;
+    static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+    const auto* owner=film.fresh && player->hasFirstPersonView() ? player->getVehicle() : nullptr;
+    if (scripted && film.fresh &&
+        (!owner || owner!=in.owner || !film.observed || film.observed!=in.camera)) {
+        static unsigned rejected=0;
+        if ((rejected++%120)==0)
+            std::fprintf(stderr,"BF2_VIEW_SKIP owner=%d observed=%d camera=%d\n",
+                         int(owner==in.owner),int(film.observed!=nullptr),int(film.observed==in.camera));
+    }
+    if (!film.consume(owner)) return;
+    const float nativeFov=player->getCamera()->getActiveFOV();
+    in.zoom=in.zoom || (nativeFov>0 && fov<nativeFov-.001f);
+    const auto& o=film.out=film.state.step(in,matrix,dt,firstview::tuning());
+    firstview::rollView(matrix,o.roll);
+    if (scripted) {
+        static unsigned n=0;
+        if ((n++%5)==0)
+            std::fprintf(stderr,"BF2_VIEW n=%u dt=%.5f pose=%u speed=%.2f air=%d zoom=%d reload=%d hp=%.3f raw=%.4f roll=%.4f mm=%.3f/%.3f/%.3f\n",
+                n,dt,in.pose,in.speed,int(in.air),int(in.zoom),int(in.reload),in.health,
+                in.nativeRoll,o.roll,o.x*1000,o.y*1000,o.z*1000);
+    }
+}
+
+// Expire both snapshots even for unloaded levels, demos and missing
+// cameras. A nested renderScene (menu/preview) never asks for an offset.
+struct FirstPersonFrame {
+    firstview::Local* film;
+    FirstPersonFrame():film(firstview::enabled()?&firstview::local():nullptr) {
+        if (film) film->begin();
+    }
+    ~FirstPersonFrame() {
+        if (film) film->end();
+    }
+};
+#endif
 
 // BF2.exe 0x00453270.
 bool BF2Render::render(double frameTime, DemoRecorder* recorder)
 {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+    FirstPersonFrame viewFrame;
+#endif
     // : the module handle decides, not the renderer pointer.
     if (!m_rendererDll)
         return false;
@@ -458,6 +516,10 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
         world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
         if (player->getCamera())
         {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+            if (viewFrame.film && viewFrame.film->fresh)
+                viewFrame.film->requested=player->getCamera();
+#endif
             Mat4 transform(world::playerManager->getLocalHumanPlayer()->getCamera()
                                ->getTransformation(static_cast<float>(frameTime)));
             const float fov = player->getFov();                          // +0x8C
@@ -484,7 +546,12 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
                 mappictures::aim(transform);
             else
             {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+                if (viewFrame.film && !spawncamera::watches() && spawncamera::mate() < 0)
+                    composeFirstPerson(player,static_cast<float>(frameTime),fov,transform.m);
+#endif
                 spawncamera::aim(transform, frameTime);         // [CHOSEN, not recovered] docs/kits.md: behind the page of the spawn
+                feel::shake(transform, *player, frameTime);     // [CHOSEN, not recovered] docs/camera-shake.md: on the picture alone
                 kits::weaponrays::frame(transform, m_renderer->getRenderView()->getProjectionMatrixPtr(), static_cast<float>(frameTime));      // [CHOSEN, not recovered] docs/accessories.md
             }
 #endif
@@ -498,6 +565,10 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
 #if !DEDICATED
             viewnow::set(transform, m_renderer->getRenderView()->getProjectionMatrixPtr());     // [CHOSEN, not recovered] docs/combat.md
             combat::frame();
+            effects::frame(static_cast<float>(frameTime));          // [CHOSEN, not recovered] docs/effects.md
+            world::smoke::frame();                                  // [CHOSEN, not recovered] docs/smoke-volume.md
+            cameras::frame();                                       // [CHOSEN, not recovered] docs/screens.md
+            vision::frame();                                        // [CHOSEN, not recovered] docs/visions.md
 #endif
         }
     }

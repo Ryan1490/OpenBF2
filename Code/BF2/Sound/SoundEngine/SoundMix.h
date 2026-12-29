@@ -95,7 +95,10 @@ enum Property
     AcousticCover, RoomResponse, StableZones, FacadeReturn, StatCover, StatRays, StatReuse,
     StatShockDistance, StatShockPeak,
     EdgeResponse, FacadeDirection, FacadeAxis, FacadeDiagonal,
+    WeatherHush, WeatherLoud,   // how much bad weather silences the land, and how loud it is now (SoundCategory.h, underWeather)
     CameraLevel,                // set while the ear is on the camera of a mate, or -1 (SoundCategory.h, throughCamera)
+    HearingDull, HearingSpeed, HearingGone,         // docs/stun.md: what a bomb leaves of all sounds but those of the menus; also without the rework
+    LocalAmbience, ListenerAir,
     CategoryBase
 };
 
@@ -144,7 +147,14 @@ inline const PropertyDefault* propertyDefaults()
         { "facade-direction",          0.0f  },
         { "facade-axis",               0.0f  },
         { "facade-diagonal",           0.0f  },
+        { "weather-hush",              1.0f  }, // [CHOSEN, not recovered] docs/weather.md
+        { "weather-loud",              0.0f  },
         { "camera-level",              -1.0f }, // [CHOSEN, not recovered] docs/cameras.md
+        { "hearing-dull",              0.0f  }, // [CHOSEN, not recovered] docs/stun.md
+        { "hearing-speed",             1.0f  },
+        { "hearing-gone",              0.0f  },
+        { "local-ambience",           1.0f  }, // [CHOSEN, not recovered] #21
+        { "listener-air",             1.0f  }, // #21, internal listener state
     };
     return kDefaults;
 }

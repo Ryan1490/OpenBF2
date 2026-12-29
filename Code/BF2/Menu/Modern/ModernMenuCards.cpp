@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <map>
 
@@ -66,50 +67,7 @@ CardRide rideFrom(const std::string& vehicle, const Shown& shown, int team)
     return ride;
 }
 
-// "32" and "SP32", the part of a flag's name that says for how many players its layout is.
-bool saysSize(const std::string& part)
-{
-    const std::string rest = mapinfo::lower(part.substr(0, 2)) == "sp" ? part.substr(2) : part;
-    return !rest.empty() && rest.find_first_not_of("0123456789") == std::string::npos;
-}
-
-// "Porte_Avion" of "CPNAME_BI_32_Porte_Avion", "NorthBase" of "16_WakeIsland_2007_CP_NorthBase": what is before it names the level and the size.
-std::string ownPart(const std::string& flag)
-{
-    const std::size_t mark = mapinfo::lower(flag).find("_cp_");
-    if (mark != std::string::npos && mark + 4 < flag.size())
-        return flag.substr(mark + 4);
-    std::size_t begin = 0, end;
-    while ((end = flag.find('_', begin)) != std::string::npos && end + 1 < flag.size())
-    {
-        const std::string part = mapinfo::lower(flag.substr(begin, end - begin));
-        if (part.size() > 3 && part != "cpname" && !saysSize(part))
-            break;
-        begin = end + 1;
-    }
-    return flag.substr(begin);
-}
-
 } // anonymous namespace
-
-// The word for a flag. The layouts for a match against bots often ask for one that no text has, "CPNAME_DP_SP32_mainentrance". The same flag stands in
-// another layout of the level, and the text of that one says it: "CPNAME_DP_32_mainentrance".
-std::string flagName(const std::string& flag, const std::function<std::string(const std::string& key, const std::string& otherwise)>& text)
-{
-    std::string told = text(flag, "");
-    for (std::size_t begin = 0, end; told.empty() && (end = flag.find('_', begin)) != std::string::npos; begin = end + 1)
-        if (saysSize(flag.substr(begin, end - begin)))
-            for (const char* const size : { "64", "32", "16", "SP16", "SP32", "SP64" })
-                if (told.empty())
-                    told = text(flag.substr(0, begin) + size + flag.substr(end), "");
-    if (!told.empty())
-        return told;
-    told = mapinfo::titleOf(ownPart(flag));
-    for (std::size_t i = told.size(); i-- > 1;)             // "NorthBase"
-        if (told[i] >= 'A' && told[i] <= 'Z' && told[i - 1] >= 'a' && told[i - 1] <= 'z')
-            told.insert(i, 1, ' ');
-    return told;
-}
 
 std::string vehicleName(const std::string& told, const std::function<std::string(const std::string& key, const std::string& otherwise)>& text)
 {
@@ -149,8 +107,9 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
     legs.clear();
     const std::string outside = mapinfo::outsideRuns(objects, files.game);
     card.ranges = plan.ranges || mapinfo::planOf(outside, "", "").ranges;
-    card.defaults = matchrules::defaultsOf(mapinfo::withRuns("openbf2.con", files.game) + "\n" + mapinfo::withRuns("GameLogicInit.con", files.game) + "\n"
-                                           + mapinfo::withRuns("AI/AIDefault.ai", files.game) + "\n"
+    card.defaults = matchrules::defaultsOf(mapinfo::withRuns("OpenBF2/openbf2.con", files.game) + "\n" + mapinfo::withRuns("openbf2.con", files.game) + "\n"
+                                           + mapinfo::withRuns("GameLogicInit.con", files.game) + "\n" + mapinfo::withRuns("OpenBF2/GameLogic.con", files.game) + "\n"
+                                           + mapinfo::withRuns("AI/AIDefault.ai", files.game) + "\n" + mapinfo::withRuns("OpenBF2/Bots.ai", files.game) + "\n"
                                            + files.level("openbf2_weather.con") + "\n" + init + "\n" + outside + "\n" + objects);
     if (card.defaults.bots < 0)
         card.defaults.bots = mode == "sp1" ? 16 : size;         // BFGame::getAISettingsFromGame
@@ -343,7 +302,7 @@ MapCard underRules(const MapCard& card, const dice::hfe::matchrules::Rules& rule
     return under;
 }
 
-void settle(std::vector<MapLabel>& labels, double wide, double high, double top)
+void settle(std::vector<MapLabel>& labels, double wide, double high, double top, const std::vector<MapLabel>& fixed)
 {
     const double edge = 6.0, gap = 3.0, near = 0.01;
     std::vector<const MapLabel*> there;
@@ -353,28 +312,148 @@ void settle(std::vector<MapLabel>& labels, double wide, double high, double top)
             continue;
         one.x = std::max(edge, std::min(one.x, wide - edge - one.wide));
         one.y = std::max(top + edge, std::min(one.y, high - edge - one.high));
-        for (const bool down : { true, false })
+        const double wished = one.y, reach = 4.0 * one.high;
+        double best = -1.0;
+        for (const bool flags : { true, false })
         {
-            double y = one.y;
-            bool moved = true;
-            for (std::size_t step = 0; moved && step <= there.size(); ++step)
+            for (const bool down : { true, false })
             {
-                moved = false;
-                for (const MapLabel* const other : there)
-                    if (one.x + near < other->x + other->wide + gap && other->x + near < one.x + one.wide + gap && y + near < other->y + other->high + gap
-                        && other->y + near < y + one.high + gap)
-                    {
-                        y = down ? other->y + other->high + gap : other->y - one.high - gap;
-                        moved = true;
-                    }
-            }
-            if (!moved && y >= top + edge - near && y + one.high <= high - edge + near)
-            {
+                double y = wished;
+                bool moved = true;
+                const auto past = [&](const MapLabel& other) {
+                    if (one.x + near >= other.x + other.wide + gap || other.x + near >= one.x + one.wide + gap || y + near >= other.y + other.high + gap || other.y + near >= y + one.high + gap)
+                        return;
+                    y = down ? other.y + other.high + gap : other.y - one.high - gap;
+                    moved = true;
+                };
+                for (std::size_t step = 0; moved && step <= there.size() + fixed.size(); ++step)
+                {
+                    moved = false;
+                    for (const MapLabel* const other : there)
+                        past(*other);
+                    if (flags)
+                        for (const MapLabel& other : fixed)
+                            past(other);
+                }
+                const double by = std::fabs(y - wished);
+                if (moved || y < top + edge - near || y + one.high > high - edge + near || (flags && by > reach) || (best >= 0.0 && by > best - near))
+                    continue;
+                best = by;
                 one.y = y;
-                break;
             }
+            if (best >= 0.0)
+                break;
         }
         there.push_back(&one);
+    }
+}
+
+void MapMotion::heads(const double* where, double clock, double far, double most)
+{
+    if (where[0] == to[0] && where[1] == to[1] && where[2] == to[2] && std::fabs(std::remainder(where[3] - to[3], 360.0)) < 0.05)
+        return;
+    const bool leaps = std::hypot(now[0] - where[0], now[1] - where[1]) > far;
+    // Any shorter, and it would go and stand still by turns.
+    lasts = std::max(0.05, std::min(most, clock - at));
+    // It sets out from where the last picture had it, and from then: whose place is new with every picture would else set out anew each time and never get anywhere.
+    at = std::max(at, std::min(clock, drawn));
+    const double turn = now[3] + std::remainder(where[3] - now[3], 360.0);          // the short way round
+    std::copy(where, where + 3, to);
+    to[3] = turn;
+    std::copy(leaps ? to : now, (leaps ? to : now) + 4, from);
+    if (leaps)
+        std::copy(to, to + 4, now);
+}
+
+void MapMotion::goes(double clock)
+{
+    const double part = std::max(0.0, std::min(1.0, (clock - at) / lasts));
+    for (int i = 0; i < 4; ++i)
+        now[i] = part >= 1.0 ? to[i] : from[i] + (to[i] - from[i]) * part;
+    drawn = clock;
+}
+
+void spread(std::vector<MapDisc>& discs, const std::vector<MapDisc>& fixed, const std::vector<MapLabel>& boxes)
+{
+    // `across`, `down`: from the one to the other. The closer they are the more they are taken to be side by side: two in one boat do not go round each other when it turns.
+    const auto push = [](double& across, double& down, double apart, double sideways, double below) {
+        const double far = std::sqrt(across * across + down * down);
+        if (far >= apart)
+            return false;
+        const double same = 1.0 - far / apart, x = across + sideways * same * apart, y = down + below * same * apart, length = std::sqrt(x * x + y * y);
+        const double unit[2] = { length > 1.0e-6 ? x / length : 1.0, length > 1.0e-6 ? y / length : 0.0 };
+        const double by = std::max(0.0, apart - (across * unit[0] + down * unit[1]));
+        across = unit[0] * by;
+        down = unit[1] * by;
+        return by > 0.05;
+    };
+    for (int round = 0; round < 24; ++round)
+    {
+        bool moved = false;
+        for (std::size_t i = 0; i < discs.size(); ++i)
+            for (std::size_t k = i + 1; k < discs.size(); ++k)
+            {
+                double across = discs[k].x - discs[i].x, down = discs[k].y - discs[i].y;
+                if (!push(across, down, 0.5 * (discs[i].size + discs[k].size), 0.5, 0.0))
+                    continue;
+                discs[i].x -= 0.5 * across;
+                discs[i].y -= 0.5 * down;
+                discs[k].x += 0.5 * across;
+                discs[k].y += 0.5 * down;
+                moved = true;
+            }
+        // Of a flag its rim may be covered. What is written about it stands to the right of it and above.
+        for (MapDisc& one : discs)
+            for (const MapDisc& flag : fixed)
+            {
+                double across = one.x - flag.x, down = one.y - flag.y;
+                if (!push(across, down, 0.4 * (one.size + flag.size), -0.3, 0.5))
+                    continue;
+                one.x += across;
+                one.y += down;
+                moved = true;
+            }
+        for (MapDisc& one : discs)
+            for (const MapLabel& box : boxes)
+            {
+                const double half = 0.5 * one.size, x = std::max(box.x, std::min(one.x, box.x + box.wide)), y = std::max(box.y, std::min(one.y, box.y + box.high));
+                const double across = one.x - x, down = one.y - y, far = std::sqrt(across * across + down * down);
+                if (far >= half - 0.05 || box.wide <= 0.0)
+                    continue;
+                if (far > 1.0e-6)
+                {
+                    one.x = x + across / far * half;
+                    one.y = y + down / far * half;
+                }
+                else                            // in the middle of the words: below them, or above where that is nearer
+                    one.y = box.y + 0.5 * box.high <= one.y ? box.y + box.high + half : box.y - half;
+                moved = true;
+            }
+        if (!moved)
+            break;
+    }
+}
+
+void keepRoom(const std::vector<MapDisc>& discs, std::vector<MapAside>& asides, double seconds, const std::vector<MapDisc>& fixed, const std::vector<MapLabel>& boxes)
+{
+    asides.resize(discs.size());
+    std::vector<MapDisc> best = discs, held = discs;
+    const double back = std::exp(-std::max(0.0, seconds) / 0.25), part = 1.0 - std::exp(-std::max(0.0, seconds) / 0.09);
+    for (std::size_t i = 0; i < held.size(); ++i)           // it wants to be where he is, and what is in the way keeps it off
+    {
+        held[i].x += asides[i].x * back;
+        held[i].y += asides[i].y * back;
+    }
+    spread(best, fixed, boxes);
+    spread(held, fixed, boxes);
+    for (std::size_t i = 0; i < discs.size(); ++i)
+    {
+        const auto off = [&](const MapDisc& one) { return std::hypot(one.x - discs[i].x, one.y - discs[i].y); };
+        const MapDisc& goes = off(held[i]) > off(best[i]) + 0.8 * discs[i].size ? best[i] : held[i];
+        const double x = (goes.x - discs[i].x - asides[i].x) * part, y = (goes.y - discs[i].y - asides[i].y) * part, step = std::hypot(x, y);
+        const double most = 7.0 * discs[i].size * std::max(0.0, seconds), less = step > most ? most / step : 1.0;            // one can see it go across
+        asides[i].x += x * less;
+        asides[i].y += y * less;
     }
 }
 

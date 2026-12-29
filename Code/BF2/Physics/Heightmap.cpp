@@ -11,6 +11,7 @@
 
 #include "../Core/Debug.h"
 #include "../Core/Ids.h"
+#include "../Game/Functions/ModLog.h"
 #include "../Core/LoadStat.h"                    // paintLoad - the loading screen during the water bake
 #include "../Game/Objects/IObject.h"             // the water bake's object walk
 #include "../Game/Objects/ObjectLayoutAccess.h"  // LayoutAccess::collisionMesh - the +0x40 read
@@ -181,8 +182,21 @@ void* Heightmap::queryInterface(unsigned int iid) const
     return 0;
 }
 
-// Loads the raw height grid. Size and bit depth must already be set, and the file must
-// open successfully. Clamps 16-bit samples to 0xFF00, builds the height tree immediately,
+// [CHOSEN, not recovered] Retail fix "A level without the file of its ground is flat" (docs/retail-fixes.md). Retail reads from the
+// stream without a look at whether there is one.
+static void readGround(io::IStream* from, void* to, unsigned int bytes, const std::string& name)
+{
+    memset(to, 0, bytes);
+    if (from)
+    {
+        from->read(to, bytes);                   // +0x10
+        from->release();                         // +0x08
+        return;
+    }
+    modlog::wrong("Level: there is no %s, and nothing but zeros in its place: the ground is flat", name.c_str());
+}
+
+// Loads the raw height grid. Size and bit depth must already be set. Clamps 16-bit samples to 0xFF00, builds the height tree immediately,
 // and lazily allocates a zeroed material grid if none was loaded.
 bool Heightmap::loadHeightData(const std::string& name)
 {
@@ -195,8 +209,7 @@ bool Heightmap::loadHeightData(const std::string& name)
     const unsigned int bytes =
         static_cast<unsigned int>(m_bitResolution * m_sizeX * m_sizeZ) >> 3;
     m_heightData = new unsigned char[bytes];
-    f->read(m_heightData, bytes);                // +0x10 - unguarded, as shipped
-    f->release();                                // +0x08
+    readGround(f, m_heightData, bytes, name);
 
     if (m_bitResolution == 16)
     {
@@ -2018,8 +2031,7 @@ float Heightmap::getSeaWaterLevel() { return m_seaWaterLevel; }
 int  Heightmap::getMaterialScale() const  { return m_materialScale; }
 void Heightmap::setMaterialScale(int scale) { m_materialScale = scale; }
 
-// the material twin of loadHeightData: materialScale^2 * sizeX * sizeZ bytes,
-// one read, same unguarded open.
+// the material twin of loadHeightData: materialScale^2 * sizeX * sizeZ bytes, one read.
 bool Heightmap::loadMaterialData(const std::string& name)
 {
     if (m_materialData)
@@ -2029,8 +2041,7 @@ bool Heightmap::loadMaterialData(const std::string& name)
                                            (io::IFileSystem::FileAccess)0, 0);
     const unsigned int bytes = m_materialScale * m_materialScale * m_sizeX * m_sizeZ;
     m_materialData = new unsigned char[bytes];
-    f->read(m_materialData, bytes);
-    f->release();
+    readGround(f, m_materialData, bytes, name);
     return true;                                 // [CHOSEN] - the close result materialises here
 }
 

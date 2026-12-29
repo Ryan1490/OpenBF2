@@ -58,7 +58,8 @@ void followFalling(double time);
 void shootFrom(const world::IObjectTemplate* made, const Vec3& from, const Vec3& to, float speed, int team, int player);
 
 // Of the guns of a side: how many shells each of `guns` fires, 0: as many as it has; and where one of them is to fall, if the mod says how far apart.
-int  shellsEach(int team, int guns, int own);         // own: of one gun, as its file has it
+int  salvoOf(int team, int guns, int own);            // how many shells of all the guns together the commander has asked for, 0: as they have it. own: of one gun
+int  shellsOf(int gun, int guns, int salvo);          // of them those of one gun, the first ones having one more; none, and it keeps still
 void aside(int team, int shell, int all, const Vec3& target, Vec3& place);
 
 // ---- the client

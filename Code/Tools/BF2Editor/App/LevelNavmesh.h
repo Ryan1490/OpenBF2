@@ -5,7 +5,7 @@
 // made on other threads while the editor goes on; a change only makes again the squares it touches.
 //
 // Saved as two files of the level, which the game reads and never writes: AI/Navmesh.ai, the changes as console lines, and
-// AI/Navmesh.bin, the finished mesh with them in it. Neither holds anything of a gameplay layer: its flags, guns and combat
+// AIPathFinding/Navmesh.bin, the finished mesh with them in it. Neither holds anything of a gameplay layer: its flags, guns and combat
 // area are laid over the mesh when the game loads it. Main thread only. Editor-only code (D3).
 #ifndef BF2EDITOR_APP_LEVELNAVMESH_H
 #define BF2EDITOR_APP_LEVELNAVMESH_H
@@ -109,7 +109,7 @@ public:
     // run on them here first.
     bool files(const std::string& oldLines, std::string& lines, std::string& mesh, std::string& wrong);
     void markSaved(bool withMesh);
-    // The level has an AI/Navmesh.bin already.
+    // The level has an AIPathFinding/Navmesh.bin already.
     bool hasOwnMesh() const { return m_hasOwn; }
 
     using NavmeshModel::nameOf;

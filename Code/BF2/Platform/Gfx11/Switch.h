@@ -27,7 +27,7 @@ void setCacheFolder(const std::string& folder);
 // [CHOSEN, not recovered] Empties that folder, and the archive of pipelines but for those of this session.
 void forgetShaders();
 // Direct3DCreate9 of the chosen renderer.
-IDirect3D9* createDirect3D(unsigned sdkVersion);
+IDirect3D9* createDirect3D(unsigned sdkVersion, bool reversedDepth);
 // [CHOSEN, not recovered] For the calling thread: D3DXCreateEffectCompiler also makes the shaders that the first draw of each pass would ask for
 // (the pixel shader linked to its vertex shader, alpha test, fog and shadow maps) and puts them in the shader cache. For threads that compile
 // effects ahead; without it the game stops for a tenth of a second at each new pass, the first time a map is played.

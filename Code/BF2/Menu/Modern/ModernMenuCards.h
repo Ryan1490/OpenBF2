@@ -8,6 +8,7 @@
 #include "../../Game/MapDescription.h"
 #include "../../Game/MapHatching.h"
 #include "../../Game/MatchRules.h"
+#include "../../Game/FlagWords.h"
 
 #include <functional>
 #include <string>
@@ -16,10 +17,33 @@
 namespace modernmenu {
 
 // What is written below a zone on the map, a drone, a jammer or a drop: its upper left corner and its size in pixels of the frame. `seen`: the zone is in the frame, at
-// least a part of it. settle() brings each into the frame, below what lies over its upper `top` pixels, and below the ones that are there already, or above them where
-// there is no room.
+// least a part of it. settle() brings each into the frame, below what lies over its upper `top` pixels, and below or above the ones that are there already, whichever is
+// nearer. `fixed`: the flags and their names. A label goes beside them too, where that does not take it far from its zone.
 struct MapLabel { double x = 0.0, y = 0.0, wide = 0.0, high = 0.0; bool seen = true; };
-void settle(std::vector<MapLabel>& labels, double wide, double high, double top = 0.0);
+void settle(std::vector<MapLabel>& labels, double wide, double high, double top = 0.0, const std::vector<MapLabel>& fixed = std::vector<MapLabel>());
+
+// The number of a squad stands where its leader is: the middle of the disc and how wide it is, in pixels. Those that would lie on each other make way, no further than it
+// takes to read them, and those in one place stand side by side in their order. `fixed`: the flags, which are not to be hidden by who stands there. `boxes`: what is written
+// beside them.
+struct MapDisc { double x = 0.0, y = 0.0, size = 0.0; };
+void spread(std::vector<MapDisc>& discs, const std::vector<MapDisc>& fixed = std::vector<MapDisc>(), const std::vector<MapLabel>& boxes = std::vector<MapLabel>());
+
+// The same from one picture to the next. `asides`: by how much each is moved from its place, which comes from the picture before. It stays on the side of a flag where it is
+// and goes round it as he does; only where that is much further from him than the other side, it crosses over. Without that a step of his can take it to the other side.
+struct MapAside { double x = 0.0, y = 0.0; };
+void keepRoom(const std::vector<MapDisc>& discs, std::vector<MapAside>& asides, double seconds, const std::vector<MapDisc>& fixed = std::vector<MapDisc>(),
+              const std::vector<MapLabel>& boxes = std::vector<MapLabel>());
+
+// How a mark goes to where the one that it stands for is now: across, down, size, turn in degrees. heads(): that has changed; `far`: from there on it is another place, and no
+// way. goes(): with every picture. Some are looked at with every picture and others once in a second, so it takes as long as the time between the last two changes.
+struct MapMotion
+{
+    double now[4] = { 0.0, 0.0, 0.0, 0.0 }, from[4] = { 0.0, 0.0, 0.0, 0.0 }, to[4] = { 0.0, 0.0, 0.0, 0.0 };
+    double at = 0.0, lasts = 0.2;           // when it set out, and how long it takes
+    double drawn = 0.0;                     // the clock of the picture before
+    void heads(const double* where, double clock, double far, double most = 1.5);        // `most`: seconds that it may take, little for whom is looked at with every picture
+    void goes(double clock);
+};
 
 struct CardFlag
 {
@@ -108,7 +132,7 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
 CardRide rideOf(const std::string& vehicle, const CardFiles& files);
 
 // How a flag is called: the words of the game for its key, else those for the same flag in another layout of the level, else the part of the key that is its own.
-std::string flagName(const std::string& flag, const std::function<std::string(const std::string& key, const std::string& otherwise)>& text);
+using dice::hfe::mapinfo::flagName;
 
 // How a vehicle is called in the language of the player: `told` is the hudName of its files, `text` finds the words of the game. Empty: it has none.
 std::string vehicleName(const std::string& told, const std::function<std::string(const std::string& key, const std::string& otherwise)>& text);

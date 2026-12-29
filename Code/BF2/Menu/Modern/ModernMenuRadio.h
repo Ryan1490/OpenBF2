@@ -5,6 +5,8 @@
 
 #include "ModernMenuGame.h"
 #include "ModernMenuSpawning.h"
+#include "../../Math/Vec3.h"
+#include "../../Game/Orders/AskBook.h"
 
 namespace dice {
 namespace hfe {
@@ -19,6 +21,15 @@ bool writes();                                  // the line is open: every key i
 void typed(int key);                            // a virtual key: enter, escape, backspace, the arrows
 void character(wchar_t letter);
 void closes();
+void answered(int squad, bool yes);             // its leader, to the commander: he takes the order, or he does not
+void sent(int squad);                           // the commander has just given it one
+bool agreed(int squad);                         // its leader has taken the last one
+
+// What a leader asks his commander for, by the name of the asset: docs/squads.md, "What he asks for".
+void asked(const std::string& what, const Vec3& at);           // he has just done so
+void stands(const std::string& what, bool there, bool used);    // the request of the game for it: on the map, or gone; used: the commander has used one since
+std::map<std::string, orders::AskTold> asks();                  // all that there is to say of them
+void overheard(world::IPlayer& player, const std::string& text);        // by radio, somebody of his side
 
 modernmenu::FieldRadio shown();
 std::vector<modernmenu::FieldMessage> log();    // what he has been told in this match, the last one at the end

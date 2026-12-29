@@ -19,6 +19,7 @@ public:
     // [RETIRE-WHEN: bf2-picture-native-accessors] Replace after the corresponding Node virtual slots are typed and validated.
     bool setIndexedTextureNameForHud(int index, const char* name);        // 7D10F0, +EC
     bool setIndexedTextureBindingForHud(int index, const char** binding);  // 7D1140, +F0
+    const float* getValueBindingForHud() const { return m_value; }          // [CHOSEN, not recovered] docs/hud-extended.md
     bool setValueBindingForHud(float* value);                            // 7D1380, +F4
     void setDirectionForHud(int direction);                              // 4B3A40, +F8
     bool setFillBorderForHud(int top, int bottom, int left, int right);   // 7D0070, +FC

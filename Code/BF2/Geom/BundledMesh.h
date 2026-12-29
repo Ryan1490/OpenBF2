@@ -5,6 +5,7 @@
 #define BF2_GEOM_BUNDLEDMESH_H
 #ifdef BF2_IMAGE_RENDDX9
 #include <string>
+#include "HeatDraw.h"
 #include "../Math/Mat4.h"
 #include "GeometryInstanceData.h"
 #include "../RendDX9/Ra/RaShader.h"
@@ -33,6 +34,7 @@ public:
     float getFov() const;
     void draw(void*,void*,void*);
     void drawShadowMap(void* light,void*,void*,void*,void*,void*);
+    void drawHeat(const HeatPass& pass);                             // [CHOSEN, not recovered] docs/visions.md
     void* setShadowProjection(void* value);
     void* getShadowProjection() const;
     int getGeometryType() const;                          // +2C,10103FE0 (selected lod)

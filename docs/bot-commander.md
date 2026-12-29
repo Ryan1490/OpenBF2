@@ -56,7 +56,7 @@ player can accept it or not. The shipped strategy keeps the spawn points and giv
 
 | Asset | When |
 |---|---|
-| Artillery | on enemies known at a flag that is not ours, `Command.strike`; never within `Command.safe` metres of one of ours, nor of where a squad of ours will be before the last shell; at most every `Command.guns` seconds |
+| Artillery | on enemies known at a flag that is not ours, `Command.strike`; never within `Command.spares` metres (150) of where the other side comes in from the beginning of the round, a base that nobody can take or the only flag that it began with, as long as it has it and no other flag is nearer, unless a player asks for it; never within `Command.safe` metres of one of ours, nor of where a squad of ours will be before the last shell. Between two salvos of his own 0.8 to 1.5 times `Command.guns` seconds (100; retail 60); a place where shells came down in the last three minutes counts `Command.again` of what it would (0.5) |
 | Drone, and any other that looks | over the place that is about to be attacked and of which the least is known |
 | Jammer | over that place instead once two of them are known there and ours are within 170 m; over one of ours whom a missile has found; decoys far from an attack, one time in four; `Command.jams` seconds apart, -1: never |
 | Strikes and drops of a mod | see [the assets](command-assets.md#bots) |
@@ -75,6 +75,9 @@ the same place get one answer, and a refusal says why (`cooldown`, `allies`, `de
 An installation of ours that is damaged gets the nearest bot with a wrench, alone, unless enemies are about; when nobody
 has one, the next to come back to life brings it.
 
+Whoever has laid charges at one of theirs gets away from them, then waits until none of his side is where they go off, up to
+twelve seconds; the bots among them are told, and go to where it does not reach them until it is over (`oursAt` in `WorkBrain.cpp`, `clearOut`). A look just before he presses.
+
 ### The post
 
 When nobody has had the post for `Command.wait` seconds and the side has at least `Command.seatFrom` men, a bot takes it:
@@ -89,6 +92,9 @@ The seat follows BF2CE (AndreasLauvhjell, commits `cd6737255` and `9ae04211c`, G
 `Command.assist`: `0` nothing; `1` he proposes, each piece of advice waits 40 s for a yes or a no; `2` (default) he orders
 the squads the player has not ordered, answers requests that lie there for 15 s and uses the assets the player leaves,
 and does everything after `Command.takes` seconds without a sign of him; `3` he decides.
+
+What the player leaves: an asset that has been ready for `Command.leaves` seconds (45) while he has not used it. For 20 s after each thing he does none of them is touched, and moving the pointer on the page of the
+commander is one of those things (`here`, once in 8 s), so that nothing is taken out of the hands of whoever is looking for a place for it.
 
 ## Orders of a player
 
@@ -111,6 +117,21 @@ wants to keep, or has invited; a bot the game has not let into a squad gets anot
 
 The two commanders do not send a drone over the same place at the same time: while one of the enemy flies within 220 metres, or has done so a moment ago, a bot takes another place or waits. Covering somebody whom a
 missile has found is the exception.
+
+### To a squad that a player leads
+
+Such a squad gets the commander's orders, too: what it would be worth most on, whoever is on that already. It is the shipped order, with its voice and
+its mark on the map, and lies with the leader until he says yes or no with the shipped keys. With his yes it counts as his own, and his bots go. A no
+is left alone for three minutes, and no answer within `Command.offers` seconds for a minute and a half. He is not asked while something of his own runs, nor when a player has
+the post: what that one orders lies with him in the same way. `Command.offers 0`: never.
+
+What he asks for and is not ready yet he gets as soon as it is, when that is within `Command.promise` seconds; it is spent on nothing else until then, and nothing else goes up that would keep it from him: a drone and a jammer with one trailer (`asset.group`) are one in this.
+A line `ask <asset> x/y/z` asks for any of them, those of the mod included (docs/command-assets.md). Whatever becomes of it goes to him as a refusal, with
+the asset and the reason: `soon` for what he only has to wait for, `comes` for what is on its way. With a player at the post the server keeps what the game has no request for, shows it to him
+(`want <squad> <asset> x z`) and takes his no (`deny <squad> <asset>`): [What he asks for](squads.md#what-he-asks-for).
+
+Bots answer over the radio: one for all of them, the one who is meant, or the bot who leads, who also accepts the order of a player at the post the
+shipped way. "Negative" when it cannot be done, also later, when there is no way or it has come to nothing.
 
 ## Messages
 
@@ -151,6 +172,9 @@ has told it, and `openbf2.command.ask post|resign|mutiny|leave|<squad>` for the 
 ## Settings
 
 `aiSettings.setBrain <name> <value>` or `ai\Brain\Commandant.ai`. Defaults and limits: `BrainSettings.h`, group `Command`.
+
+How often he uses what he has: `Command.guns`, `Command.drones`, `Command.scan`, `Command.jams`, `Command.men` (out of the sky) and `Command.ships`, in seconds between two of them besides the time that each needs until it is
+ready; `-1`: never. He still answers what a player asks for. The page where a match is made has the first four of it but the jammer (*Commander*; [match-rules.md](match-rules.md)): `botGuns`, `botDrones`, `botScans`, `botMen`.
 `Command.side 1` gives only that side a commander, to compare.
 
 ## Log

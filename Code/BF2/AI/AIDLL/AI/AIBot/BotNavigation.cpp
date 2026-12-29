@@ -272,6 +272,11 @@ void BotNavigation::updateOccationally()
 {
     if (m_byMesh)                          // [CHOSEN, not recovered] docs/navmesh.md
     {
+        // docs/bot-brain.md: a vehicle that stands to shoot, or waits, is not stuck. Its plan of fire turns it a little all the same, and to the
+        // shipped test that is somebody who wants to get on and does not.
+        const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+        if (m_road.pilot && m_body != BodySoldier && m_body != BodyBoat && !m_flag192 && (now - m_road.pressed > 1.0 || now < m_road.pressed))
+            clearProgress();
         if (m_int56 == 2 && !checkProgress())
             m_flag192 = true;
         if (m_updateSpaceLeftAndRight)

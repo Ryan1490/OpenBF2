@@ -169,6 +169,74 @@ int main()
         CHECK(metresOf(plan.steps[0].parts[0]) > 320.0f && metresOf(plan.steps[0].parts[0]) < 326.0f && secondsOf(plan.steps[0]) == 72 && secondsOf(plan.steps[2]) == 0);
         CHECK(std::string(toolName(Meet)) == "meet" && std::string(triggerName(OnPlaced)) == "placed" && std::string(toolName(99)).empty());
     }
+    {
+        const auto to = [](Tool tool, float x, float z, int flag) {
+            Next one;
+            one.part.tool = tool;
+            one.part.squad = 2;
+            one.part.path.push_back(at(x, z));
+            one.flag = flag;
+            return one;
+        };
+        Chain chain;                                        // one order after the other
+        Field now;
+        now.team = 1;
+        now.time = 100.0;
+        now.flags[7] = 2;
+        CHECK(!chain.on() && !chain.adds(to(Arrow, 0, 0, -1)));
+        chain.begins(to(Arrow, 200, 100, 7));
+        CHECK(chain.look(now, 2) == 0);                     // nothing waits
+        CHECK(chain.adds(to(Position, 300, 100, -1)) && chain.adds(to(Arrow, 400, 100, -1)));
+        now.squads[2].there = true;
+        now.squads[2].at = at(190, 90);
+        CHECK(chain.look(now, 2) == 0);
+        now.time += 60.0;
+        CHECK(chain.look(now, 2) == 0);                     // there, and the flag is not taken
+        now.flags[7] = 1;
+        const Next* begun = chain.look(now, 2);
+        CHECK(begun && begun->part.goal().x == 300.0f && chain.waiting().size() == 1);
+        now.squads[2].at = at(301, 101);
+        CHECK(chain.look(now, 2) == 0);
+        now.time += 10.0;
+        CHECK(chain.look(now, 2) == 0);                     // a position is held for a while
+        now.squads[2].there = false;
+        CHECK(chain.look(now, 2) == 0);                     // he is dead: it begins anew
+        now.squads[2].there = true;
+        now.time += 11.0;
+        CHECK(chain.look(now, 2) == 0);
+        now.time += 20.5;
+        begun = chain.look(now, 2);
+        CHECK(begun && begun->part.goal().x == 400.0f && chain.waiting().empty());
+        chain.begins(to(Arrow, 0, 0, 7));                   // to help hold what is ours: once he is there
+        chain.adds(to(Arrow, 50, 50, -1));
+        CHECK(chain.look(now, 2) == 0);
+        now.squads[2].at = at(5, 5);
+        CHECK(chain.look(now, 2) == 0);
+        now.time += 4.0;
+        CHECK(chain.look(now, 2) != 0);
+        for (std::size_t i = 0; i < kChain; ++i)
+            CHECK(chain.adds(to(Arrow, 1, 1, -1)));
+        CHECK(!chain.adds(to(Arrow, 1, 1, -1)));
+        chain.clear();                                      // they give up what they cannot reach, and the order is taken off them: on to the next
+        chain.begins(to(Arrow, 200, 100, -1));
+        chain.adds(to(Arrow, 400, 100, -1));
+        now.squads[2].at = at(20, 100);
+        CHECK(chain.look(now, 2) == 0);                     // it does not lie there yet
+        now.squads[2].told = true;
+        now.squads[2].to = at(210, 105);
+        now.time += 30.0;
+        CHECK(chain.look(now, 2) == 0);
+        now.squads[2].told = false;
+        begun = chain.look(now, 2);
+        CHECK(begun && begun->part.goal().x == 400.0f && chain.waiting().empty());
+        chain.adds(to(Arrow, 600, 100, -1));
+        now.squads[2].told = true;                          // the old one still lies there: that one says nothing
+        CHECK(chain.look(now, 2) == 0);
+        now.squads[2].to = at(400, 100);
+        CHECK(chain.look(now, 2) == 0);
+        now.squads[2].to = at(-300, 0);                     // somebody else has sent them elsewhere
+        CHECK(chain.look(now, 2) != 0);
+    }
     std::printf(s_failed ? "%d failed\n" : "battle_plan: all well\n", s_failed);
     return s_failed ? 1 : 0;
 }

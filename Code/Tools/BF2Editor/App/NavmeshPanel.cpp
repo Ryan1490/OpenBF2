@@ -351,7 +351,7 @@ void NavmeshPanel::drawSave(EditSession& session)
         ImGui::TextDisabled("saved");
     else
         ImGui::TextColored(kWarning, "the level has none until you save it");
-    ImGui::TextWrapped("Writes AI/Navmesh.ai (your changes) and AI/Navmesh.bin (the mesh). The game loads both first as a trial here, "
+    ImGui::TextWrapped("Writes AI/Navmesh.ai (your changes) and AIPathFinding/Navmesh.bin (the mesh). The game loads both first as a trial here, "
                        "only reads them, and never writes over them.");
 }
 
@@ -388,7 +388,7 @@ void NavmeshPanel::drawPreparation(EditSession& session)
         m_looked = -1.0;
         m_progress = navmesh::Progress();
     }
-    wrappedDim("Writes AI/Navmesh.bin beside the archives of each level that has none, with the settings of its own AI/AI.ai. Close the "
+    wrappedDim("Writes AIPathFinding/Navmesh.bin beside the archives of each level that has none, with the settings of its own AI/AI.ai. Close the "
                "game first.");
     if (m_isTold && m_progress.over && m_progress.levels.empty())
         ImGui::TextColored(kWarning, "The server ended without a word: it cannot run in this folder.");

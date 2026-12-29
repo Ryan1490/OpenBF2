@@ -15,7 +15,9 @@ sealed class SoundCapture : IDisposable {
     const int Strings=Header+MaxModels*EntrySize, Events=Header+5767168;
     const int Limit=32768;
     static readonly string[] Stages={"request","missing_file","culled","other_layer","no_sample",
-        "scheduled","late","limited","voice","no_voice","empty","stolen","level","expired","cancelled","shock_raise"};
+        "scheduled","late","limited","voice","no_voice","empty","stolen","level","expired","cancelled","shock_raise",
+        "unavailable_slot","not_loaded","slot_expired"};
+    const int UnavailableSlot=16, NotLoaded=17, SlotExpired=18;
     readonly Settings config;
     readonly MemoryMappedFile file;
     readonly MemoryMappedViewAccessor view;
@@ -199,7 +201,7 @@ sealed class SoundCapture : IDisposable {
     }
     public void Export(ZipArchive z,double since,double end) {
         foreach(Model m in models.Values) m.Requests=m.Voices=m.Positive=m.Quiet=m.Excluded=m.Readings=0;
-        int total=0;
+        int total=0, unavailable=0, notLoaded=0, failed=0, expired=0;
         using(var w=Writer(z,"SoundEvents.csv")) {
             w.WriteLine("t_s,frame_audio,template,owner,family,role,stage,file,index,delay_frames,distance_m,layer_gain,source_gain,range_scale,bass_setting,obstruction,reverb_setting,priority,shock_peak,shock_cover");
             foreach(Reading r in rows) {
@@ -207,7 +209,11 @@ sealed class SoundCapture : IDisposable {
                 byte[] b=r.Data;
                 Model m=r.Model;
                 int stage=BitConverter.ToInt32(b,32), delay=BitConverter.ToInt32(b,44);
-                if(stage==0 || stage==1) m.Requests++;
+                if(stage==0 || stage==1 || stage==UnavailableSlot || stage==NotLoaded) m.Requests++;
+                if(stage==1) failed++;
+                if(stage==UnavailableSlot) unavailable++;
+                if(stage==NotLoaded) notLoaded++;
+                if(stage==SlotExpired) expired++;
                 if(stage==8) m.Voices++;
                 if(stage==3) m.Excluded++;
                 if(stage==12) {
@@ -250,6 +256,7 @@ sealed class SoundCapture : IDisposable {
             w.WriteLine("Objet [{0}] · famille [{1}] · génération {2}",config.SoundObject,config.SoundFamily,generation);
             w.WriteLine("Modèles omis {0} · écrasés {1} · occupé {2} · sans modèle {3} · limite historique {4} · génération précédente {5}",
                 omitted,overwritten,busy,skipped,trimmed,prior);
+            w.WriteLine("Indices indisponibles {0} · retirés après demande {1} · fichiers non chargés {2} · échecs de chargement {3}",unavailable,expired,notLoaded,failed);
             if(generation==0) w.WriteLine("Aucun catalogue reçu. Vérifier la version du client et le chargement de la carte.");
             w.WriteLine("Un doute n'établit pas une erreur. Les niveaux positifs sont mesurés à la source, avant la sortie physique.");
             foreach(var pair in groups) {

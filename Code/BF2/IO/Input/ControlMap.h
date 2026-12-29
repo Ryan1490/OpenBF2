@@ -211,6 +211,12 @@ private:
     bool  axisToTrigger(IAdvancedInputDevice* device, TriggerMapping& mapping);
     bool  buttonsToTrigger(IInputDevice* device, TriggerMapping& mapping, float deltaTime);
 
+public:
+    // [CHOSEN, not recovered] docs/controls.md. Whether the key or the button of a trigger is down now, however the trigger counts it: Controls.con has the jump
+    // key as an edge, which tells of the press alone.
+    bool  triggerHeld(int triggerId) const;
+private:
+
     /* 0x04 */ int         m_refCount;
     /* 0x08 */ std::string m_name;
     /* 0x0C */ int         m_id;                    // not initialised by the ctor - see above

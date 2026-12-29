@@ -89,6 +89,8 @@ public:
     // [CHOSEN, not recovered] AIX build, appended: weaponTemplate.projectileTargets.
     virtual int getProjectileTargets() const = 0;
     virtual float getStandoffRange() const = 0;   // [CHOSEN, not recovered] AIX, appended
+    // [CHOSEN, not recovered] docs/bot-snipers.md: how wide it shoots just now, metres at a hundred metres; what the AI adds is part of it.
+    virtual float getSpreadNow() const = 0;
 };
 
 } // namespace ai

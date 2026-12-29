@@ -333,6 +333,16 @@ struct Image {
     uint32_t faces = 1, levels = 1;
     std::vector<Level> data;       // face * levels + level
     bf2rhi::TextureRef texture;    // empty for system memory images
+    // [CHOSEN, not recovered] docs/direct3d-12.md, "Depth". A reversed depth buffer is two images, `texture` the one in use: with a stencil every draw costs
+    // the card a fifth more (RTX 4070 Ti, 8 samples), and hardly anything asks for one. Masks, which want nothing else, are drawn into `other`.
+    // What wants the stencil and the depth at once gets a buffer with both from the next time on that the depth is cleared (Device::chooseDepth).
+    bf2rhi::TextureRef other;
+    bool otherFresh = false;       // it has never been cleared
+    uint8_t otherStencil = 0;      // what its stencil was cleared to
+    bool otherMarked = false;      // and whether something was drawn into it since
+    bool worldMarks = false;       // a draw that goes by the depth has written the stencil since that was cleared
+    bool bothAsked = false;        // and one has read it, since the depth was cleared
+    uint32_t bothLeft = 0;         // clears until the stencil goes again
     bool locked = false;
     RECT lockRect = {};
     uint32_t lockSub = 0;
@@ -458,6 +468,7 @@ struct BufferData {
     uint32_t waitFrom = 0, waitTo = 0;
     bool waitDiscard = false;
     bool vertices = false;
+    bool storage = false;                     // CardPrograms.h: programs of the card write it, and there is no copy to lock or to convert
     uint64_t usedIn = ~0ull;                  // the list whose draws read `buffer` (Device::sentLists)
     bool dynamic() const { return (usage & D3DUSAGE_DYNAMIC) != 0; }
     // [CHOSEN, not recovered] D3D9 turns SHORT2/SHORT4/UBYTE4 vertex data into floats; D3D11 has no such format, so the

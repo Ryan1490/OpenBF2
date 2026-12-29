@@ -26,6 +26,9 @@
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../AIDLL/AI/AIKnowledge/AIMineManager.h"                 // minePlaced +0x18 / mineRemoved +0x14
 #include <string>
+#include "../../../Game/Feel/FeelEngine.h"             // [CHOSEN, not recovered] docs/suppression.md
+#include "../../../Game/Feel/FeelRules.h"
+#include "../../../Game/Functions/FunctionEngine.h"
 
 namespace dice {
 namespace hfe {
@@ -161,6 +164,14 @@ void reportPlacedMine(world::IObject* object, unsigned int objectId)
                       object->getAbsoluteTransformation(), 7.5f);
 }
 
+// [CHOSEN, not recovered] Whether somebody who comes near sets it off (detonation.triggerType, triggerRadius): a mine.
+bool setsItselfOff(world::IObject* object)
+{
+    world::IProjectileDetonationComp* const detonation = static_cast<world::IProjectileDetonationComp*>(
+        object->queryComponent(world::IID_IProjectileDetonationComp, world::IID_IProjectileDetonationComp));
+    return detonation && detonation->getRadiusTriggerType() != 0;
+}
+
 // GenericProjectile is IProjectileObject's only implementor (see world::projectileOwner in
 // GenericProjectile.cpp); the typed downcast is the retail subtable dispatch minus the thunk.
 inline world::GenericProjectile* asGenericProjectile(world::IProjectileObject* projectile)
@@ -172,6 +183,32 @@ inline IAIObject* aiObjectOf(world::IObject* object)
 {
     return static_cast<IAIObject*>(world::object_detail::LayoutAccess::aiObject(object));   // +0x34
 }
+
+// [CHOSEN, not recovered] docs/suppression.md, docs/stun.md. While it lives, what is told to the bots is of this round, with what the mod has written about it.
+class OfRound
+{
+public:
+    explicit OfRound(world::IObject* round) : m_ai(static_cast<IAICollisionHandler*>(CommonSingletonServer::m_iAICollisionHandler))
+    {
+        const feel::Presses* const says = feel::pressesBots(round);
+        const bool                 jolts = functions::on(functions::FeelHits);
+        m_says = m_ai && (says || jolts);
+        if (m_says)
+            m_ai->sayOfRound(says ? feel::botWeight(*says) : -1.0f, says ? 0.01f * says->maxLevel : 1.0f, jolts);
+    }
+    ~OfRound()
+    {
+        if (m_says)
+            m_ai->sayOfRound(-1.0f, 1.0f, false);
+    }
+
+private:
+    OfRound(const OfRound&);
+    OfRound& operator=(const OfRound&);
+
+    IAICollisionHandler* const m_ai;
+    bool m_says;
+};
 
 } // namespace
 
@@ -204,6 +241,7 @@ void BFCollisionHandler::handleCollision(world::IObject* projectile, world::IObj
     if (!projectile)
         return;
 
+    const OfRound says(projectile);                             // [CHOSEN, not recovered]
     world::IProjectileObject* const proj =
         static_cast<world::IProjectileObject*>(projectile->queryInterface(world::IID_IProjectileObject));
     world::IPlayer* const player = proj ? asGenericProjectile(proj)->getPlayer() : 0;
@@ -255,7 +293,9 @@ int BFCollisionHandler::handleProjectileTimeout(world::IProjectileObject* projec
         const unsigned int objectId = owner->getObjectId();
         bool sticky = false;
         const world::IObjectTemplate* const objectTemplate = owner->getTemplate();
-        if (objectTemplate && objectTemplate->getComponentFromClassID(world::CID_StickyCollisionCompTemplate))   // +0x60
+        // [CHOSEN, not recovered] docs/retail-fixes.md: Weapons say what bots use them for. Retail forgets the C4 of a bot when
+        // any sticky round of his is gone, a mine too: only one that no mine sensor sets off counts.
+        if (objectTemplate && objectTemplate->getComponentFromClassID(world::CID_StickyCollisionCompTemplate) && !setsItselfOff(owner))   // +0x60
             sticky = true;
         const Vec3& position = owner->getAbsolutePosition();
         checkPointer(static_cast<IAICollisionHandler*>(CommonSingletonServer::m_iAICollisionHandler))
@@ -375,6 +415,22 @@ void BFCollisionHandler::handleExplosion(const Vec3& at, float radius)
         ai->handleExplosion(at, radius);
 }
 
+// [CHOSEN, not recovered] docs/bot-soldiers.md: a flash, with the seconds it blinds a player at its edge and in its middle.
+void BFCollisionHandler::handleFlash(const Vec3& at, float radius, float shortest, float longest)
+{
+    IAICollisionHandler* const ai = static_cast<IAICollisionHandler*>(CommonSingletonServer::m_iAICollisionHandler);
+    if (ai)
+        ai->handleFlash(at, radius, shortest, longest);
+}
+
+// [CHOSEN, not recovered] docs/stun.md
+void BFCollisionHandler::handleStun(int playerId, float seconds)
+{
+    IAICollisionHandler* const ai = static_cast<IAICollisionHandler*>(CommonSingletonServer::m_iAICollisionHandler);
+    if (ai)
+        ai->handleStun(playerId, seconds);
+}
+
 // handleExplosionDamage - bf2 0x83FE180, 651 B: GameLogicExplosion's queued damage. It compiles to
 // the same instructions as handleProjectileDamage (register choice in the checkPointer diagnostic
 // aside); [CHOSEN, not recovered] the body is shared through a non-virtual call.
@@ -418,6 +474,7 @@ int BFCollisionHandler::handleIndirectProjectileHit(world::IPlayer* player, IAIO
 // [CHOSEN, not recovered] the return value: the image sets none; the caller discards it.
 int BFCollisionHandler::handleProjectileMiss(int playerId, world::IObject* object, int objectId, const Vec3& at)
 {
+    const OfRound says(object);                                 // [CHOSEN, not recovered]
     if (world::IPlayer* const player = world::playerManager->getPlayerFromId(playerId))       // +0x20
     {
         world::IObject* const vehicle = player->getVehicle();                                  // +0x48

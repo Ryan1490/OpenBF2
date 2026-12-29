@@ -192,7 +192,13 @@ set SOURCES=^
  "%BF2%\RendDX9\SoftBackground.cpp" ^
  "%BF2%\RendDX9\SceneDepth.cpp" ^
  "%BF2%\RendDX9\ContactShadows.cpp" ^
+ "%BF2%\RendDX9\SmokeVolumes.cpp" ^
+ "%BF2%\Game\Smoke\SmokeVolume.cpp" ^
  "%BF2%\RendDX9\SunRays.cpp" ^
+ "%BF2%\RendDX9\HudImage.cpp" ^
+ "%BF2%\RendDX9\SecondView.cpp" ^
+ "%BF2%\RendDX9\Vision.cpp" ^
+ "%BF2%\RendDX9\Feel.cpp" ^
  "%BF2%\RendDX9\MenuFilm.cpp" ^
  "%BF2%\RendDX9\PageFade.cpp" ^
  "%BF2%\RendDX9\DeepPicture.cpp" ^
@@ -208,6 +214,7 @@ set SOURCES=^
  "%BF2%\RendDX9\StateManager.cpp" ^
  "%BF2%\RendDX9\RendDX9Draw.cpp" ^
  "%BF2%\RendDX9\MovieRenderer.cpp" ^
+ "%BF2%\RendDX9\FilmTap.cpp" ^
  "%BF2%\RendDX9\RenderQueues.cpp" ^
  "%BF2%\RendDX9\Ra\EffectManager.cpp" ^
  "%BF2%\RendDX9\Ra\RaShaderPermutator.cpp" ^
@@ -297,8 +304,15 @@ set SOURCES2=^
  "%BF2%\Geom\DecalSystem\DecalShadowManager.cpp" ^
  "%BF2%\Geom\DecalSystem\DecalObject.cpp" ^
  "%BF2%\Geom\DecalSystem\DecalTemplate.cpp" ^
- "%BF2%\Geom\DecalSystem\DecalRenderer.cpp" ^
+ "%BF2%\Geom\DecalSystem\DecalRenderer.cpp"
+set SOURCES2B=^
  "%BF2%\Geom\ParticleSystem\ParticleSystemManager.cpp" ^
+ "%BF2%\Geom\ParticleSystem\CardParticles.cpp" ^
+ "%BF2%\Geom\ParticleSystem\GroundColour.cpp" ^
+ "%BF2%\Geom\Lamps\Lamps.cpp" ^
+ "%BF2%\Geom\Lamps\LevelTree.cpp" ^
+ "%BF2%\Geom\Lamps\Probes.cpp" ^
+ "%BF2%\Geom\Lamps\FaceTree.cpp" ^
  "%BF2%\Geom\HemiMapManager\HemiMapManager.cpp" ^
  "%BF2%\Geom\ParticleSystem\ParticleSystemTemplate.cpp" ^
  "%BF2%\Geom\ParticleSystem\ParticleSystemTemplateType1.cpp" ^
@@ -332,7 +346,9 @@ set SOURCES2=^
  "%BF2%\GeomMisc\PerlinNoise.cpp" ^
  "%BF2%\GeomMisc\SplineControlPoint.cpp" ^
  "%BF2%\GeomMisc\EditorSpline.cpp" ^
+ "%BF2%\GeomMisc\MenuRend\HudScreens.cpp" ^
  "%BF2%\GeomMisc\MenuRend\MemeTexture.cpp" ^
+ "%BF2%\GeomMisc\MenuRend\SharpIcons.cpp" ^
  "%BF2%\GeomMisc\MenuRend\FSMoviePlayer.cpp" ^
  "%BF2%\GeomMisc\MenuRend\Video.cpp" ^
  "%BF2%\GeomMisc\MenuRend\QuadDrawer.cpp" ^
@@ -362,6 +378,7 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\d9\D9Asm.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D3dxDispatch.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D9Matrices.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Programs.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiCommandList.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiReplay.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiValidate.cpp" ^
@@ -443,7 +460,13 @@ for %%F in (%SOURCES2%) do (
     >"%JOBS%\!OBJN!.cmd" echo @set "CL=!CL!"
     >>"%JOBS%\!OBJN!.cmd" echo @cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" ^>"%JOBS%\!OBJN!.log" 2^>^&1
 )
-rem Second loop continues the same OBJN so object numbering stays unique across both lists.
+for %%F in (%SOURCES2B%) do (
+    set /a OBJN+=1
+    if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
+    >"%JOBS%\!OBJN!.cmd" echo @set "CL=!CL!"
+    >>"%JOBS%\!OBJN!.cmd" echo @cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" ^>"%JOBS%\!OBJN!.log" 2^>^&1
+)
+rem Keep one object sequence across the split lists, including on long checkout paths.
 if defined DX11_LINK for %%F in (%SOURCES3%) do (
     set /a OBJN+=1
     if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""

@@ -96,6 +96,7 @@
 #include "../../Sound/BfSound.h"         // g_bfSound - the local soldier VO's quality test
 #include "../../Core/Debug.h"            // the client chat display's unknown-type error
 #if !DEDICATED
+#include "../../Menu/OwnWheel.h"
 #include "../../Menu/BF2HudManager.h"    // the chat display and the radio speech localisation
 #include "../../Core/Random.h"          // failedExitVehicle's player-local seed
 #endif
@@ -655,6 +656,7 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
     world::IPlayer* const sender = world::playerManager->getPlayerFromId(senderId);
     bool useDefaultFilter = false;
     bool senderIsSoldier = false;
+    bool useDefaultFilterOfSeat = false;    // [CHOSEN, not recovered] he sits in the open
 
     if (!sender)
     {
@@ -673,7 +675,7 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
             {
                 filter = pco->getSoundFilter();
                 if (filter.empty())
-                    useDefaultFilter = true;
+                    useDefaultFilter = useDefaultFilterOfSeat = true;
             }
         }
 
@@ -693,6 +695,12 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
     // docs/radio-emotes.md.
     if (senderIsSoldier)
         messages->playEmote(messageId, sender->getVehicle(), senderId);
+
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/commander.md: what he offers to a leader can be answered in our list of the radio.
+    if (sender && sender->getIsCommander() && hud::ownWheel().hears)
+        hud::ownWheel().hears(messageId, senderId);
+#endif
 
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#15. Both takes represent one call.
     world::IPlayer* const localSpeaker = world::playerManager->getLocalHumanPlayer();
@@ -717,7 +725,14 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
     // although the filter was just cleared for him. He now hears his own nearby take, like anyone
     // standing beside him. See docs/retail-fixes.md, "The local player hears his own voice
     // without the radio".
-    if (world::playerManager->getLocalHumanPlayer() && sender && senderIsSoldier)
+    // The same holds in the open: who sits in a boat, in a jeep or behind a mounted gun speaks to those beside him, and hears himself.
+    // Only a seat with a soundFilter is closed, and speaks over the radio.
+    world::IObject* speaker = senderIsSoldier ? sender->getVehicle() : 0;
+    if (sender && !speaker && useDefaultFilterOfSeat)
+        speaker = sender->getDefaultVehicle();
+    if (speaker && speaker->getTemplate()->getClassID() != world::CID_SoldierTemplate)
+        speaker = 0;
+    if (world::playerManager->getLocalHumanPlayer() && sender && speaker)
     {
         // [CHOSEN, not recovered] closedVehicleRadio: a listener sealed in a vehicle seat that has
         // a soundFilter gets the radio, not the voice of a soldier outside (VoiceMessages.h).
@@ -733,7 +748,7 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
         }
         if (!listenerSealed && g_bfSound->engine()->getQualityLevel() != 2)
         {
-            world::IObject* const soldier = sender->getVehicle();
+            world::IObject* const soldier = speaker;
             Mat4 camera = Mat4::getIdentity();
             world::objectManager->getCameraInfo(&camera, 0, 0);
             const Vec3 cameraPosition = {camera.m[12], camera.m[13], camera.m[14]};

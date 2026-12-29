@@ -9,6 +9,7 @@
 #include "../VoipClient/BF2VoipClient.h"   // bf2VoipClient (ds:0x9A4DA0)
 #include "../AudioSettings.h"              // loadVoiceMessages' englishOnlyVoices read (+0x90)
 #include "../GraphicsSettingsEngine.h"     // [CHOSEN, not recovered] docs/graphics-settings.md
+#include "../Cameras/CameraEngine.h"        // [CHOSEN, not recovered] docs/screens.md
 #include "../Main/BF2ClientSeams.h"        // g_audioSettings (ds:0x987384)
 #include "../Main/BF2.h"                   // loading-time message pump
 #include "../../Menu/IMenuLogic.h"
@@ -115,6 +116,7 @@
 #include "../../Menu/ISwiffHost.h"             // PE-only load-state / rounds-left publication
 #include "../../Menu/BF2HudManager.h"          // handleEvent id 20's UAV reload reset (client arm)
 #include "../../Menu/Bf2MenuMapNode.h"
+#include "../../Menu/Modern/ModernMenuBridge.h"  // [CHOSEN, not recovered] docs/loading.md, "Between two levels"
 #endif
 #include <cfloat>                              // FLT_EPSILON - the dynamic bundle's -1 test
 // the killPlayer slice
@@ -124,12 +126,19 @@
 #include "../GameServer/AutoControllerSeats.h"   // [CHOSEN] AIX autoController seats
 #include "../MatchRulesEngine.h"              // [CHOSEN, not recovered] docs/match-rules.md
 #include "../Functions/FunctionEngine.h"      // [CHOSEN, not recovered] docs/mod-functions.md
+#include "../Functions/ModFolder.h"
 #include "../Kits/KitEngine.h"                // [CHOSEN, not recovered] docs/kits.md
 #include "../Command/AssetEngine.h"           // [CHOSEN, not recovered] docs/command-assets.md
+#include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
+#include "../Vision/VisionEngine.h"         // [CHOSEN, not recovered] docs/visions.md
+#include "../Effects/EffectEngine.h"
+#include "../Feel/ShakeEngine.h"             // [CHOSEN, not recovered] docs/camera-shake.md
+#include "../Feel/FeelEngine.h"
 #include "../Command/Flights.h"               // [CHOSEN, not recovered] docs/command-assets.md
 #include "../Command/CommandEngine.h"
 #include "../Command/DropVehicles.h"
 #include "../Weather/WeatherEngine.h"         // [CHOSEN, not recovered] docs/weather.md
+#include "../Objects/Projectiles/SmokeClouds.h"   // [CHOSEN, not recovered] docs/smoke-volume.md
 #include <cmath>
 
 #include <list>
@@ -182,6 +191,17 @@ void tellStep(const char* step)
         std::fprintf(stderr, "Leaving: %.2f s, %s\n", now - s_last, step);
     s_last = now;
 }
+
+// docs/loading.md, "Between two levels": a page tells how far it is.
+void shows(double share)
+{
+#if !DEDICATED
+    if (!isDedicated())
+        modern::levelEnds(share);
+#else
+    (void)share;
+#endif
+}
 } // anonymous namespace
 
 // Destroys level objects before clearing registries, drops networkable metadata
@@ -189,15 +209,19 @@ void tellStep(const char* step)
 // flush sound triggers. Returns true.
 bool GameLogic::unload()
 {
+    shows(0.0);
     tellStep(0);
     m_isLevelLoadedXP = false;
     destroyAllControlPoints();
     reset();
     tellStep("control points");
+    shows(0.15);
     world::objectManager->deleteAllRegisteredObjects();
     tellStep("objects");
+    shows(0.75);
     world::objectTemplateManager->deleteAll(true);
     tellStep("templates");
+    shows(0.85);
 
     m_controlPointGroups.clear();
     m_controlPointMap.clear();
@@ -212,13 +236,23 @@ bool GameLogic::unload()
     static_cast<world::MaterialManager*>(world::materialManager)->removeAll();
     static_cast<world::IHeightmapCluster*>(world::heightmapCluster)->reset();
     tellStep("materials and ground");
+    shows(0.9);
     // [PLATFORM] Clients remove sound triggers after deleting templates and before
     // posting the unload event. Requires the sound module and engine.
     if (!isDedicated())
         g_bfSound->engine()->removeAllTriggers();
     weather::levelEnds();                                   // [CHOSEN, not recovered] docs/weather.md
+    world::smoke::levelEnds();                              // [CHOSEN, not recovered] docs/smoke-volume.md
     functions::levelEnds();                                 // [CHOSEN, not recovered] docs/mod-functions.md
     command::templatesGone();                               // [CHOSEN, not recovered] docs/command-assets.md
+    cameras::levelEnds();                                   // [CHOSEN, not recovered] docs/screens.md
+    vision::levelEnds();                                    // [CHOSEN, not recovered] docs/visions.md
+    feel::serverReset();                                    // [CHOSEN, not recovered] docs/stun.md, docs/suppression.md
+#if !DEDICATED
+    feel::levelEnds();                                      // [CHOSEN, not recovered] docs/camera-shake.md
+    feel::silence();
+    effects::levelGone();                                   // [CHOSEN, not recovered] docs/effects.md
+#endif
     tellStep("sounds");
     eventManager->postEvent(ECCore, 13, 0, 0.0f);
     tellStep("those that are told");
@@ -229,6 +263,7 @@ bool GameLogic::unload()
     if (ai::g_aiInstance)
         bf2Engine->shutdownAI();
     tellStep("bots");
+    shows(1.0);
 
     static_cast<SpawnManager*>(spawnManager)->removeAll();
     if (CombatAreaManager::getInstance())
@@ -632,6 +667,7 @@ bool GameLogic::load(const std::string& levelPath)
     if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
     {
         runScript(std::string("AI/AIDefault.ai"));
+        modfolder::run(modfolder::Bots);                       // [CHOSEN, not recovered] docs/mod-functions.md
         ai::aiInstance()->setFlag14(true);                     // settings-from-menu, literal true
         runScript(std::string("AI/AIBehaviours.ai"));
         ai::aiInstance()->reloadBrain();                       // [CHOSEN, not recovered] docs/bot-brain.md
@@ -679,6 +715,10 @@ bool GameLogic::load(const std::string& levelPath)
         }
         if (m_byte1B0)
             return false;
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A level for bots without files for the AI". The AI/AI.ai of the level makes the AI. Without
+        // it all that asks isBotsGame() from here on would call one that is not there: this is a match without bots then.
+        if (!chosenSize || !io::fileManager->fileExists(levelPath + std::string("AI/AI.ai")))
+            bf2Engine->shutdownAI();
     }
 
     // the object scripts (0x80CF2E0-0x80CFA92): tear down the old world at the fork point,
@@ -867,6 +907,7 @@ void GameLogic::convertOneDynamicObject(world::IObject* object, SpawnerTemplateM
                 spawnerObject->init();                                 // +0x20
             }
         }
+        cameras::replaced(*object);                                    // [CHOSEN, not recovered] docs/screens.md
         object->destroy(true);                                         // +0x34 - queued; swept after the walk
     }
     else if (object->getNetworkable()                                  // +0xD8
@@ -1779,6 +1820,10 @@ std::acos
 (cosine);
         if (angle > maxAngle)
             continue;
+        // [CHOSEN, not recovered] docs/smoke-volume.md: smoke that stops it lies between. TTLaser, TTHeat; a TTUnique goes where its gunner aims.
+        if (world::smoke::isAnywhere()
+            && world::smoke::blocks(position, targetPosition, static_cast<int>(targetType) == 1 ? world::smoke::Settings::LaserTarget : static_cast<int>(targetType) == 2 ? world::smoke::Settings::HeatTarget : 0u))
+            continue;
 
         if (testTerrain)
         {
@@ -2545,6 +2590,7 @@ void GameLogic::handleEvent(EventCategory category, unsigned int id, EventNode* 
                 io::mainConsole->runFullAccess(std::string("GameLogicInit.con"),
                                                empty, empty, empty, empty,
                                                empty, empty, empty, empty, out);
+                modfolder::run(modfolder::GameLogic);
                 functions::modScripts(false);
 #if !DEDICATED
                 graphics::modScriptsEnd();

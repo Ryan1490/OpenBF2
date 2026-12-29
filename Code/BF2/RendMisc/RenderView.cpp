@@ -11,6 +11,7 @@
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
 #endif
+#include "../Core/DepthMode.h"
 #include "../Math/Frustum.h"
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "../Platform/X87Compat.h"          // [CHOSEN, not recovered] the projection quotient
@@ -610,6 +611,10 @@ Mat4* RenderView::getLinearProjectionMatrixPtr()
         m_matrix[5] = m_matrix[4];                         // sub_10030E80, the sixteen-float copy
         m_matrix[5].m[10] = 1.0f;                          // +0x1A4
         m_matrix[5].m[14] = -m_nearPlane;                  // +0x1B4 from +0x28
+        // [CHOSEN, not recovered] Core/DepthMode.h. Only the sky is drawn with this one. It is as far away as there is, which is what the depth buffer was
+        // cleared to: whoever wants to know where nothing but sky is asks the depth (Weather/WeatherDraw.cpp, drawSky).
+        if (::bf2depth::reversed())
+            m_matrix[5].m[10] = m_matrix[5].m[14] = 0.0f;
 
         m_dirty428 &= ~2u;                                 // bit 1, see above
     }
@@ -675,6 +680,13 @@ void RenderView::rebuildProjection()
         // the ortho arm: sub_101C28D0 calls the d3dx9_25 import.
         ::D3DXMatrixOrthoLH(reinterpret_cast<D3DXMATRIX*>(&m_matrix[4]), m_orthoWidth,
                             m_orthoHeight, m_nearPlane, m_nearPlane + m_farPlane);
+        // [CHOSEN, not recovered] Core/DepthMode.h
+        if (::bf2depth::reversed())
+        {
+            float* const o = m_matrix[4].m;
+            o[10] = -o[10];
+            o[14] = 1.0f - o[14];
+        }
     }
     else if (m_projectionMode == dx9rend::kProjectionFromAfar)      // [CHOSEN, not recovered] IRenderView.h
     {
@@ -688,6 +700,11 @@ void RenderView::rebuildProjection()
         m[11] = 1.0f;
         m[14] = -m[10] * m_nearPlane;
         m[15] = away;
+        if (::bf2depth::reversed())
+        {
+            m[10] = -eye / m_farPlane;
+            m[14] = eye + eye / m_farPlane * m_nearPlane;
+        }
     }
     else
     {
@@ -706,6 +723,12 @@ void RenderView::rebuildProjection()
         m[11] = 1.0f;
         m[14] = -(q * m_nearPlane);
         m[15] = 0.0f;
+        // [CHOSEN, not recovered] Core/DepthMode.h. One minus the depth above, near * (far - z) / (z * (far - near)), written so that no large number is in it.
+        if (::bf2depth::reversed())
+        {
+            m[10] = -(m_nearPlane / m_farPlane);
+            m[14] = m_nearPlane * q;
+        }
     }
 
     m_dirty428 &= ~1u;

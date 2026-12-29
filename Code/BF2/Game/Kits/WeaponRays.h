@@ -7,13 +7,17 @@
 
 namespace dice {
 namespace hfe {
-namespace world { class IPlayer; }
+namespace world { class IObject; class IPlayer; }
 namespace kits {
 namespace weaponrays {
 
 // On the server: that key went down. It keeps whether his kit shines (KitContents.h), and tells the others with what is in that (KitContentsEvent.h).
 void pressed(world::IPlayer& player);
 void levelBegins();
+// What he has in his hands on foot, 0: nothing; `on`: it shines.
+world::IObject* inHands(world::IPlayer& player, bool& on);
+// Something shines from the weapon in his hands that one sees as it is, or, with `infrared`, only through goggles.
+bool shining(world::IPlayer& player, bool infrared);
 
 #if !DEDICATED
 // Before each picture, once its camera stands. `projection`: of the last picture, for how wide this one is.

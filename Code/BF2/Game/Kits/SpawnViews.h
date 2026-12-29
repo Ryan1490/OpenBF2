@@ -40,8 +40,12 @@ float roofOver(const std::function<float(float high)>& under);
 View mounted(const View& his, const Point& up, float roof, const Eye& eye);
 
 // Over the right shoulder of somebody whose head is there, `high` metres above his feet, and who looks along yaw and pitch; closer to
-// him where something is behind him.
-View shoulder(const Point& head, float high, float yaw, float pitch, const Eye& eye);
+// him where something is behind him. `size`: metres to the right of his head, above it and behind it.
+struct Shoulder { float aside, up, back; };
+View shoulder(const Point& head, float high, float yaw, float pitch, const Eye& eye, const Shoulder& size = Shoulder{ 0.34f, 0.05f, 0.66f });
+
+// He lies there: from where he was looked at, a little further off and from above. `yaw` as before he fell.
+View fallen(const Point& body, float yaw, const Eye& eye);
 
 // A vehicle, from behind and above; `radius` is that of the whole of it.
 View behind(const Point& middle, float radius, float yaw, const Eye& eye);

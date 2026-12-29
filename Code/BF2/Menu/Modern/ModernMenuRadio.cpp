@@ -4,6 +4,7 @@
 #if !DEDICATED && defined(_WIN32)
 
 #include "ModernMenuRadio.h"
+#include "ModernMenuCommanding.h"
 #include "ModernMenuOrdering.h"
 #include "ModernMenuSquads.h"
 
@@ -14,9 +15,12 @@
 #include "../../Core/ClassManager.h"
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
+#include "../../Game/Command/AssetEngine.h"
 #include "../../Game/Command/CommandEngine.h"
 #include "../../Game/Common/ClientVoteManager.h"
 #include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
+#include "../../Game/GameLogic/GameLogic.h"
+#include "../../Game/GameLogic/VoiceMessages.h"
 #include "../../Game/GameLogic/SquadManager/ISquadManager.h"
 #include "../../Game/GameLogic/SquadManager/SquadOrder.h"
 #include "../../Game/GeneralSettings.h"
@@ -56,7 +60,7 @@ const int    kSquads = 9;
 using pages::contents;                          // how long a message stands: what a squad wants of the commander, what he is only told
 const char* const kAssets[4] = { "artillery", "drone", "vehicle", "crate" };           // by the number of the request of the game
 
-enum Kind { Question, Request, Advice, Told };
+enum Kind { Question, Request, Advice, Told, Offer, Wanted };
 
 struct State
 {
@@ -66,9 +70,16 @@ struct State
     unsigned int heard = 0;
     std::map<int, int> progress;                // of the squads, and of the bots beyond a thousand
     std::set<int> landings;                     // that he has been told of
+    std::map<int, double> asked;                // the squads that he has just given an order, and when
+    std::map<int, std::pair<int, std::string>> jobs;    // what their bots are at
+    std::set<int> agreed;
     int          team = 0;
     bool         shown = false, all = false;
     std::vector<std::pair<double, orders::Message>> told;
+    orders::AskBook book;                       // what he has asked the commander for
+
+    double       offered[4] = { -1000.0, -1000.0, -1000.0, -1000.0 };        // since when the commander has something for him, by the number of the request
+    std::string  offers;                        // who that is
 
     bool         line = false;
     double       closed = 0.0;
@@ -203,6 +214,8 @@ void questions(std::vector<orders::Message>& all, world::IPlayer& player, const 
 }
 
 // What the squads want of him who commands: one message for all that want one thing at one place.
+std::string assetCalled(const std::string& what);
+
 void requests(std::vector<orders::Message>& all, world::IPlayer& player, const modernmenu::MapCard* card)
 {
     s.squads.clear();
@@ -245,8 +258,34 @@ void requests(std::vector<orders::Message>& all, world::IPlayer& player, const m
             all.push_back(one);
         }
     }
+    for (const command::WantState& want : command::state().wants)      // what the game itself has no request for: docs/squads.md
+    {
+        const std::string name = assetCalled(want.what);
+        if (name.empty() || !manager()->getSquadInfo(team, want.squad))
+            continue;
+        const Vec3 at = { static_cast<float>(want.x), 0.0f, static_cast<float>(want.z) };
+        orders::Message one;
+        one.key = "want " + std::to_string(want.squad) + " " + want.what;
+        one.kind = Wanted;
+        one.other = want.squad;
+        one.answers = true;
+        one.lasts = contents().number("radio.wantsSeconds");
+        one.tone = "ask";
+        one.icon = want.what == command::assetName(command::AssetScan) ? "scan" : "artillery";
+        for (const command::AssetSheet& sheet : command::sheets())
+            if (sheet.id == want.what)
+                one.icon = commanding::kindCalled(sheet.kind);
+        one.who = calledSo(nameOf(team, want.squad), leaderOf(team, want.squad));
+        one.asks = want.placed ? says("radio.wants.own", { name, placeOf(at, card, player) }) : says("radio.wants.now", { name });
+        one.yes = says("radio.send");
+        if (want.placed)
+            put(one, at);
+        all.push_back(one);
+    }
     for (std::size_t i = first; i < all.size(); ++i)
     {
+        if (all[i].kind == Wanted)
+            continue;
         const std::vector<int>& squads = s.squads[all[i].key];
         if (squads.size() == 1)
             all[i].who = calledSo(all[i].who, leaderOf(team, all[i].other));
@@ -255,6 +294,99 @@ void requests(std::vector<orders::Message>& all, world::IPlayer& player, const m
             some += (some.empty() ? "" : ", ") + nameOf(team, squads[k]);
         if (squads.size() > 1)
             all[i].who = says("radio.and", { some, nameOf(team, squads.back()) });
+    }
+}
+
+void tell(const std::string& key, const std::string& icon, const std::string& tone, const std::string& who, const std::string& what);
+std::string assetCalled(const std::string& what);
+
+// Who commands his side, as the lines of the radio begin.
+std::string chiefCalled(const world::IPlayer& player)
+{
+    world::IPlayer* const chief = manager() ? world::playerManager->getPlayerFromId(manager()->getCommander(player.getTeam())) : 0;
+    return chief ? says("radio.chief", { chief->getName() }) : says("radio.commander");
+}
+
+bool ofGame(const std::string& what)
+{
+    for (int asset = 0; asset < command::kAssets; ++asset)
+        if (what == command::assetName(asset))
+            return true;
+    return false;
+}
+
+// What the commander says to one of the requests of a leader.
+void answers(const std::string& what, const std::string& why, const world::IPlayer& player)
+{
+    const std::string name = assetCalled(what);
+    if (name.empty())
+        return;
+    const orders::AskTold before = s.book.of(what, now());
+    s.book.answers(what, why, now());
+    const orders::AskTold told = s.book.of(what, now());
+    if (told.stand == before.stand && told.since > 0.01)
+        return;                                 // he has heard that already
+    if (told.stand == before.stand && told.why == before.why && before.since < 5.0)
+        return;
+    const std::string because = orders::whyText(what, told.why), key = ofGame(what) ? what : std::string("own");
+    if (told.stand == orders::AskRefused)
+        tell("refused " + what, "destroy", "danger", chiefCalled(player), key == "own" ? because.empty() ? says("radio.no.own", { name }) : says("radio.becauseOwn", { name, "@" + because })
+             : because.empty() ? says("radio.no." + key) : says("radio.because", { "@radio.no." + key, "@" + because }));
+    else if (told.stand == orders::AskPromised)
+        tell("refused " + what, "hold", "good", chiefCalled(player), says("radio.soon", { name }));
+    else if (told.stand == orders::AskComes)
+        tell("refused " + what, "hold", "good", chiefCalled(player), what == command::assetName(command::AssetScan) ? says("radio.go.scan") : told.place.empty() ? says("radio.goes", { name })
+             : key == "own" ? says("radio.go.own", { name, told.place }) : says("radio.go." + key, { told.place }));
+}
+
+// What the commander has said that he has ready: a leader needs one key to have it where he looks to.
+const char* const kOffers[4] = { "COMMSL_COMRADIO_artilleryavailable", "COMMSL_COMRADIO_uavavailable", "COMMSL_COMRADIO_vehicledropavailable", "COMMSL_COMRADIO_supplydropavailable" };
+
+void hears(int message, int sender)
+{
+    world::IPlayer* const player = self();
+    world::IPlayer* const chief = world::playerManager->getPlayerFromId(sender);
+    if (!player || !chief || chief == player || !player->getIsSquadLeader() || chief->getTeam() != player->getTeam())
+        return;
+    VoiceMessages* const messages = static_cast<GameLogic*>(gameLogic)->getVoiceMessages();
+    for (int i = 0; messages && i < 4; ++i)
+    {
+        int id = -1, voice = -1, filter = -1;
+        if (messages->namesToIds(&id, &voice, &filter, kOffers[i], "commander", "commander") && id == message)
+        {
+            s.offered[i] = now();
+            s.offers = chief->getName();
+        }
+        // The answer of a commander who is a player, whatever game he plays. Of a bot our server says it in words, and why: his voice comes with that.
+        static const char* const kWords[4] = { "artillery", "uav", "vehicledrop", "supply" };
+        const bool inWords = command::state().speaks && chief->getIsAIPlayer();
+        for (const char* const said : { "_accept", "_deny", "_unavailable" })
+            if (!inWords && chief->getIsCommander() && messages->namesToIds(&id, &voice, &filter, std::string(kWords[i]) + said, "commander", "commander") && id == message)
+                answers(kAssets[i], said[1] == 'a' ? "comes" : said[1] == 'd' ? "" : "other", *player);
+    }
+}
+
+void offers(std::vector<orders::Message>& all, world::IPlayer& player)
+{
+    const double lasts = contents().number("radio.offerSeconds");
+    for (int i = 0; i < 4; ++i)
+    {
+        const double left = lasts - (now() - s.offered[i]);
+        if (left <= 0.0 || left > lasts || !player.getIsSquadLeader() || !player.getIsAlive() || player.getIsCommander())
+            continue;
+        orders::Message one;
+        one.key = "offer " + std::to_string(i);
+        one.kind = Offer;
+        one.number = i;
+        one.answers = true;
+        one.tone = "ask";
+        one.icon = kAssets[i];
+        one.left = left;
+        one.whole = lasts;
+        one.who = s.offers;
+        one.asks = says(std::string("radio.offers.") + kAssets[i]);
+        one.yes = says("radio.there");
+        all.push_back(one);
     }
 }
 
@@ -293,6 +425,43 @@ void tell(const std::string& key, const std::string& icon, const std::string& to
     s.told.push_back(std::make_pair(now(), one));
     if (s.told.size() > 40)
         s.told.erase(s.told.begin());
+    spawning::told(who, what, tone == "danger" ? 2 : 1);        // the pages cover the list of the match
+}
+
+std::string takes(int order, const std::string& place) { return says("radio.told.taken", { "@squad.order." + std::to_string(order), place }); }
+
+// Of a squad of bots: they answer nobody, and what they are at tells whether they have taken it.
+void taken(world::IPlayer& player, const command::SquadState& one, const modernmenu::MapCard* card)
+{
+    const std::pair<int, std::string> job(one.job, one.target);
+    const auto was = s.jobs.find(one.squad);
+    const auto asked = s.asked.find(one.squad);
+    const bool other = was == s.jobs.end() || was->second != job;
+    s.jobs[one.squad] = job;
+    if (asked == s.asked.end() || one.job == command::JobNone || one.progress > command::ProgressEngaged || (!other && now() - asked->second < 2.0))
+        return;
+    s.asked.erase(asked);
+    const int order = one.job == command::JobTake ? 5 : one.job == command::JobHold ? 6 : one.job == command::JobRepair ? 7 : one.job == command::JobDestroy ? 8 : 4;
+    tell("squad " + std::to_string(one.squad), "hold", "good", nameOf(player.getTeam(), one.squad), takes(order, ordering::placeCalled(one.target, card)));
+}
+
+// What was refused to him, or promised, as the page of the squad calls it; empty: not an asset.
+std::string assetCalled(const std::string& what)
+{
+    for (int asset = 0; asset < command::kAssets; ++asset)
+        if (what == command::assetName(asset))
+            return "@order." + what;
+    for (const command::AssetSheet& sheet : command::sheets())
+        if (!what.empty() && sheet.id == what)
+            return "@" + sheet.name;
+    return std::string();
+}
+
+std::string whyNot(const std::string& why)
+{
+    static const std::set<std::string> kSaid = { "allies", "base", "busy", "cooldown", "destroyed", "empty", "enemies", "few", "flag", "nobody", "none", "off", "place", "range",
+                                                 "rank", "rate", "sky", "soon", "there" };
+    return says("radio.why." + (kSaid.count(why) ? why : std::string("other")));
 }
 
 // What has come in since the last time: what was refused to him, and what became of an order.
@@ -304,7 +473,12 @@ void reports(world::IPlayer& player, const modernmenu::MapCard* card)
     s.heard = command::stateNumber();
     const command::State& told = command::state();
     for (const command::Refusal& one : told.refusals)
-        tell("refused", "destroy", "danger", says("radio.refused"), says("radio.why." + one.why));
+    {
+        if (!player.getIsCommander() && !assetCalled(one.what).empty())
+            answers(one.what, one.why, player);     // to what he has asked his commander for
+        else if (one.why != "soon" && one.why != "comes")
+            tell("refused", "destroy", "danger", says("radio.refused"), whyNot(one.why));
+    }
     std::set<int> landings;
     for (const command::LandingState& one : told.landings)          // for his squad, or for everybody; whoever has opened it knows
         if (landings.insert(one.group).second && !first && !s.landings.count(one.group) && !player.getIsCommander())
@@ -317,6 +491,9 @@ void reports(world::IPlayer& player, const modernmenu::MapCard* card)
         s.progress[number] = progress;
         return !first && was != before.end() && was->second != progress;
     };
+    if (player.getIsCommander() && !first)
+        for (const command::SquadState& one : told.squads)
+            taken(player, one, card);
     for (const command::SquadState& one : told.squads)
         if (turned(one.squad, one.progress) && player.getIsCommander() && one.job != command::JobNone && one.progress >= command::ProgressDone)
             tell("squad " + std::to_string(one.squad), one.progress == command::ProgressDone ? "hold" : "destroy", one.progress == command::ProgressDone ? "good" : "danger",
@@ -326,6 +503,78 @@ void reports(world::IPlayer& player, const modernmenu::MapCard* card)
             if (world::IPlayer* const man = world::playerManager->getPlayerFromId(one.player))
                 tell("bot " + std::to_string(one.player), "destroy", "danger", man->getName(), says(std::string("radio.told.") + command::progressName(one.progress), { std::string() }));
 }
+
+}
+
+static std::shared_ptr<const modernmenu::MapCard> s_card;       // of the level, for the names of its places
+
+// Into the list of the pages, and nowhere else.
+static void notes(const std::string& who, const std::string& what)
+{
+    orders::Message one;
+    one.who = who;
+    one.says = what;
+    s.told.push_back(std::make_pair(now(), one));
+    if (s.told.size() > 40)
+        s.told.erase(s.told.begin());
+}
+
+void asked(const std::string& what, const Vec3& at)
+{
+    const std::string name = assetCalled(what);
+    if (name.empty())
+        return;
+    const bool scans = what == command::assetName(command::AssetScan);
+    const std::string place = scans ? std::string() : squading::placed(at, 0, s_card.get()).place;
+    s.book.asks(what, place, at.x, at.z, now());
+    notes(says("radio.you"), ofGame(what) ? place.empty() ? says("radio.asks." + what) : says("radio.askedFor", { "@radio.asks." + what, place })
+          : place.empty() ? says("radio.asks.own", { name }) : says("radio.askedForOwn", { name, place }));
+}
+
+void stands(const std::string& what, bool there, bool used)
+{
+    if (there)
+        s.book.stays(what);
+    else
+        s.book.gone(what, used, now());
+}
+
+std::map<std::string, orders::AskTold> asks() { return s.book.all(now()); }
+
+void overheard(world::IPlayer& player, const std::string& text)
+{
+    world::IPlayer* const own = self();
+    if (!own || &player == own || player.getTeam() != own->getTeam() || !own->getSquadId() || (player.getSquadId() != own->getSquadId() && !player.getIsCommander()))
+        return;                                 // of his squad, and of who commands: the others have their own
+    const std::string name = player.getName();
+    const std::size_t from = text.compare(0, name.size(), name) == 0 ? text.find_first_not_of(" :", name.size()) : 0;
+    if (from != std::string::npos && from < text.size())
+        notes(player.getIsCommander() ? says("radio.chief", { name }) : name, text.substr(from));
+}
+
+void sent(int squad)
+{
+    s.asked[squad] = now();
+    s.agreed.erase(squad);
+}
+
+bool agreed(int squad) { return s.agreed.count(squad) != 0; }
+
+void answered(int squad, bool yes)
+{
+    world::IPlayer* const player = self();
+    ISquadInfo* const info = player && manager() && squad > 0 ? manager()->getSquadInfo(player->getTeam(), squad) : 0;
+    if (!info)
+        return;
+    if (yes)
+        s.agreed.insert(squad);
+    s.asked.erase(squad);
+    const modernmenu::SquadDuty duty = squading::duty(info->getCommanderOrders() ? info->getCommanderOrders() : info->getSquadOrders(), 0, s_card.get());
+    tell("squad " + std::to_string(squad), yes ? "hold" : "destroy", yes ? "good" : "danger", calledSo(nameOf(player->getTeam(), squad), leaderOf(player->getTeam(), squad)),
+         yes && duty.kind ? takes(duty.kind, duty.place) : says(yes ? "radio.told.yes" : "radio.told.no"));
+}
+
+namespace {
 
 bool wanted()
 {
@@ -366,6 +615,15 @@ bool answers(bool yes)
     }
     if (one.kind == Request)
         hudManager->answerRequest(yes, s.squads[one.key], one.number, Vec3{ one.x, one.y, one.z });
+    if (one.kind == Wanted)
+        commanding::answer(one.key.substr(5), yes);            // "want 3 scan": as his page calls it
+    if (one.kind == Offer)
+    {
+        static const orders::Means kAsks[4] = { orders::Artillery, orders::Drone, orders::Vehicle, orders::Crate };
+        s.offered[one.number] = -1000.0;
+        if (yes)
+            ordering::asks(kAsks[one.number]);
+    }
     if (one.kind == Advice)
     {
         command::Order order;
@@ -378,7 +636,8 @@ bool answers(bool yes)
 }
 
 // Below one of our pages as well: there it is in a bar of its own, and in the list once the page has gone.
-bool lists() { return s.shown || (hud::ownSpawnPage().covers && wanted() && squading::watches()); }
+// Also while it cannot be seen, before he has come in: a question that comes then waits here for him, and the words of the original would stand beside it.
+bool lists() { return s.shown || (self() && wanted()); }
 
 // ---- the line
 
@@ -461,11 +720,15 @@ void begins()
     hud::OwnWheel& hook = hud::ownWheel();
     hook.answers = &answers;
     hook.lists = &lists;
+    hook.hears = &hears;
     hook.writes = &writes;
 }
 
 void frame(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help&)
 {
+    if (s_card != card)                         // another level: nothing is left of what he wanted there
+        s.book.clear();
+    s_card = card;
     world::IPlayer* const player = self();
     s.shown = player && hudManager && gameLogic && manager() && wanted() && squading::watches() && spawning::interfaceDrawn();
     if (s.line && (!s.shown || chair() == orders::Member))
@@ -486,12 +749,14 @@ void frame(const std::shared_ptr<const modernmenu::MapCard>& card, const spawnin
         s.radio.clear();
         s.progress.clear();
         s.told.clear();
+        s.book.clear();
     }
     reports(*player, card.get());
     s.team = player->getTeam();
     std::vector<orders::Message> all;
     questions(all, *player, card.get());
     requests(all, *player, card.get());
+    offers(all, *player);
     advice(all, *player, card.get());
     s.radio.stands(all, now());
     if (s.line && s.places.empty())

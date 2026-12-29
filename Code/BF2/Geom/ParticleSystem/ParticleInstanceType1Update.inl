@@ -46,6 +46,11 @@ int psmType1AdvanceParticle(void* self,float* particle,int index,float step,unsi
         psmRecordLink(particle, 1)=manager->m_type1FreeList;
         manager->m_type1FreeList=particle;
         ++psmInstanceB<unsigned int>(self,0x140);
+        if (g_psmAnyLines)                                                                                // [CHOSEN, not recovered] docs/effects.md
+        {
+            static const float up[3]={0,1,0};
+            psmFollow(psmInstanceB<void*>(self,0x2C),EffectLines::Death,&psmRuntimeField<float>(particle,0x50),up);
+        }
         return 0;
     }
 
@@ -72,8 +77,8 @@ int psmType1AdvanceParticle(void* self,float* particle,int index,float step,unsi
     const float dragCurve=static_cast<float>(t*t*psmDescriptor1<float>(descriptor,0x120)
         +t*psmDescriptor1<float>(descriptor,0x124)+t*t*t*psmDescriptor1<float>(descriptor,0x11C)
         +psmDescriptor1<float>(descriptor,0x128));
-    const float drag=static_cast<float>(static_cast<double>(psmEmissionClamp(dragCurve))
-        *psmDescriptor1<float>(psmInstanceB<void*>(self,0x2C),0xA8)*step);
+    const float drag=psmThinAir(self,static_cast<float>(static_cast<double>(psmEmissionClamp(dragCurve))        // [CHOSEN, not recovered] docs/effects.md, fx.scale
+        *psmDescriptor1<float>(psmInstanceB<void*>(self,0x2C),0xA8)*step));
 
     for (unsigned int remaining=steps;remaining!=0;--remaining)
     {
@@ -162,6 +167,8 @@ int psmType1AdvanceParticle(void* self,float* particle,int index,float step,unsi
                     +static_cast<double>(plane[0])*psmRuntimeField<float>(particle,0x84);
                 if (reflected<0)
                 {
+                    if (g_psmAnyLines && reflected<-0.4)                                                  // [CHOSEN, not recovered] docs/effects.md: one that lies there strikes nothing
+                        psmFollow(psmInstanceB<void*>(self,0x2C),EffectLines::Hit,&psmRuntimeField<float>(particle,0x44),plane);
                     void* const collision=psmInstanceB<void*>(self,0x2C);
                     const float normalFactor=psmDescriptor1<float>(collision,0xF0);
                     const double normalX=reflected*plane[0], normalY=reflected*plane[1];
@@ -233,6 +240,7 @@ void psmType1Update(void* self,float dt)
     }
     // The refusal tests the RAW dt (like type 2), and a NaN dt is not refused (AH&41 parity).
     if (psmInstanceB<unsigned char>(self,0x21D) || dt<=0) return;
+    if (!(elapsed>=0)) return;     // [CHOSEN, not recovered] EmissionInterval.h: also for a time that is no number, or before now
     void* descriptor=psmInstanceB<void*>(self,0x2C);
     if (psmDescriptor1<unsigned char>(descriptor,0xEC))
     {
@@ -282,7 +290,13 @@ void psmType1Update(void* self,float dt)
                 if (!(next>0)) break;
             }
     }
+    const unsigned int before=psmInstanceB<unsigned int>(self,0x28);                                      // [CHOSEN, not recovered] docs/effects.md
     psmType1Emit(self,elapsed);
+    if (const EffectLines* const lines=psmLinesOf(psmInstanceB<void*>(self,0x2C))) psmPieces(*lines,self,before,elapsed);
+    if (psmHasBetween(psmInstanceB<float>(self,0xD0)) && !psmDescriptor1<unsigned char>(psmInstanceB<void*>(self,0x2C),0x1F1)
+        && !psmDescriptor1<unsigned char>(psmInstanceB<void*>(self,0x2C),0xD0))                            // [CHOSEN, not recovered] ParticleSight.inl
+        for (unsigned int i=0;float* const particle=psmInstanceB<float**>(self,0x14)[i];++i)
+            psmBetweenSteps(&psmRuntimeField<float>(particle,0x50),&psmRuntimeField<float>(particle,0x44),&psmRuntimeField<float>(particle,0x84),psmInstanceB<float>(self,0xD0));
     psmInstanceB<Vec3>(self,0xA4)=psmInstanceB<Vec3>(self,0xB4);
     float* const bounds=&psmInstanceB<float>(self,0xFC);
     if (psmInstanceB<unsigned int>(self,0x28))

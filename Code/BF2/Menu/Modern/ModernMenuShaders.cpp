@@ -5,7 +5,10 @@
 
 #include "ModernMenuShaders.h"
 
+#include "../../Core/ClassManager.h"
 #include "../../Game/GraphicsSettingsEngine.h"
+#include "../../Game/IModInfo.h"
+#include "../ISwiffHost.h"
 
 #include <windows.h>
 
@@ -13,6 +16,9 @@
 
 namespace dice {
 namespace hfe {
+
+extern ClassManager* classManager;
+
 namespace modern {
 namespace shaders {
 namespace {
@@ -20,7 +26,7 @@ namespace {
 using modernmenu::SettingRow;
 using modernmenu::ShaderWork;
 
-const char* const kRebuild = "shaders.rebuild";
+const char* const kRebuild = "shaders.rebuild", * const kRestart = "renderer.restart";
 const ULONGLONG   kSureFor = 8000;          // milliseconds in which the second click counts
 
 struct State
@@ -78,8 +84,35 @@ ShaderWork work()
     return state().work;
 }
 
+// Another renderer needs another start of the game: the player asks for it here, at the main menu, and comes back with the same mod and the same profile.
+void addRestart(std::vector<SettingRow>& rows, bool inMatch)
+{
+    if (graphics::rendererNow() != graphics::RendererAtNextStart)
+        return;
+    SettingRow row;
+    row.name = kRestart;
+    row.group = "renderer";
+    row.kind = modernmenu::Kind::Button;
+    row.when = modernmenu::Unsaid;
+    row.value = "now";
+    row.off = inMatch;
+    if (inMatch)
+        row.why = "shaders.atMenu";
+    rows.push_back(row);
+}
+
+void restart()
+{
+    IBase* const info = classManager->getSingleton(std::string("ModInfo"));
+    const IModInfo::Mod* const mod = info ? static_cast<IModInfo*>(info)->getCurrentMod() : 0;
+    ui::ISwiffHost* const host = static_cast<ui::ISwiffHost*>(classManager->getSingleton(std::string("SwiffHost")));
+    if (mod && host)
+        host->requestActivateMod(&mod->path);
+}
+
 void add(std::vector<SettingRow>& rows, bool inMatch)
 {
+    addRestart(rows, inMatch);
     look();
     State& s = state();
     if (s.engine.empty())
@@ -99,6 +132,10 @@ void add(std::vector<SettingRow>& rows, bool inMatch)
 
 bool step(const std::string& name, bool inMatch)
 {
+    if (name == kRestart && !inMatch)
+        restart();
+    if (name == kRestart)
+        return true;
     if (name != kRebuild)
         return false;
     look();

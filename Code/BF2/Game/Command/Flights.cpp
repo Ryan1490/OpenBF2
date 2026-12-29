@@ -34,6 +34,7 @@
 #include "../../Scene/Object/PlayerManager.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -69,6 +70,7 @@ struct Flight
     std::vector<route::Place> way, line;            // that it flies along; fewer than two places: it has none. line: around the corners in a curve
     int          end = route::Still;
     float        flown = 0.0f;                      // metres of it
+    BeamState    beam;                              // period 0: it has not set out yet, or none goes round
     double       since = 0.0, until = 0.0;
 };
 
@@ -193,6 +195,12 @@ void sendAlong(Flight& one, const AssetSheet& sheet, const std::vector<int>& not
         one.heading = route::after(one.line, one.end, 0.0f).heading;
 }
 
+bool isSound(std::string what)
+{
+    std::transform(what.begin(), what.end(), what.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return what == "radarsound";
+}
+
 // What the dials and the file say, as the radar wants to read it.
 unsigned int observe(const Flight& one, const AssetSheet& sheet, const std::vector<int>& notches, float seconds)
 {
@@ -203,6 +211,7 @@ unsigned int observe(const Flight& one, const AssetSheet& sheet, const std::vect
     mission.radius = one.radius;
     mission.heading = one.heading;
     mission.height = one.high > 0.0f ? one.high : 120.0f;
+    mission.follows = 0.8;                                          // as the marks of the game: 0.3 seconds, and the 0.5 in which they fade (0x007827A0)
     mission.until = WorldPref::getWorldTime() + seconds + 5.0;      // it is ended from here; that is only in case nobody does
     std::vector<std::pair<std::string, std::string> > lines;
     const unsigned int who = jam::whoOf(wordOf(sheet, notches, "targets", "all"));
@@ -212,6 +221,8 @@ unsigned int observe(const Flight& one, const AssetSheet& sheet, const std::vect
     lines.push_back(std::make_pair(std::string("radarShare"), wordOf(sheet, notches, "share", "team")));
     // docs/ability-radar.md; what the mod writes itself comes after it, and goes before it.
     const auto line = [&lines](const char* what, const char* value) { lines.push_back(std::make_pair(std::string(what), std::string(value))); };
+    if (one.mode == "sweep" && one.radius > 100.0f)         // more ground takes longer: the beam of the game covers 100 metres in 1.57 seconds
+        lines.push_back(std::make_pair(std::string("radarSweepTime"), std::to_string(1.5708f * (std::min)(3.0f, one.radius / 100.0f))));
     if (one.mode == "cone")
     {
         line("radarMode", "Sector");
@@ -225,13 +236,27 @@ unsigned int observe(const Flight& one, const AssetSheet& sheet, const std::vect
         line("radarMode", "Pulse");
         line("radarSweepTime", "4");
         line("radarContactTime", "2.5");
+        lines.push_back(std::make_pair(std::string("radarPulseWave"), std::to_string(kPulseWave)));     // each when the wave comes to him, as the map draws it
     }
     else if (one.mode == "steady")
     {
         line("radarMode", "Continuous");
         line("radarContactTime", "0.5");
     }
-    lines.insert(lines.end(), sheet.radar.begin(), sheet.radar.end());
+    // In percent, how fast its beam goes round, a cone swings or one pulse comes after the other: whom it finds is told when it comes to him, so the slower, the later again.
+    const float pace = valueOf(sheet, notches, "pace", 100.0f) / 100.0f;
+    if (one.mode != "steady" && std::fabs(pace - 1.0f) > 0.01f)
+    {
+        const float usual = one.mode == "cone" ? 1.2f : one.mode == "pulse" ? 4.0f : 1.5708f * (std::max)(1.0f, (std::min)(3.0f, one.radius / 100.0f)), turn = usual / pace;
+        lines.push_back(std::make_pair(std::string("radarSweepTime"), std::to_string((std::max)(0.4f, turn))));
+        lines.push_back(std::make_pair(std::string("radarContactTime"), std::to_string((std::max)(1.5f, (std::min)(5.0f, turn)))));
+    }
+    const std::string says = contactSound(sheet);
+    if (!says.empty())
+        line("radarSound", says.c_str());
+    for (const std::pair<std::string, std::string>& said : sheet.radar)
+        if (!isSound(said.first))
+            lines.push_back(said);
     return world::radar::beginMission(mission, lines);
 }
 
@@ -604,6 +629,16 @@ void logFlights(double time)
     std::fprintf(stderr, "Command flights: %d players have a jammed map, %d were refused a target lately\n", dark, static_cast<int>(s_refused.size()));
 }
 
+// Retail plays this one for each soldier that the line of the drone goes over, on the map of everybody on that side (Bf2MenuMapNode::updateUavTarget).
+std::string contactSound(const AssetSheet& sheet)
+{
+    std::string says = "HUD_Satellite_target";
+    for (const std::pair<std::string, std::string>& line : sheet.radar)
+        if (isSound(line.first))
+            says = line.second;
+    return says == "none" ? std::string() : says;
+}
+
 bool jams() { return !s_zones.empty(); }
 
 bool mapJammed(world::IPlayer& player)
@@ -715,8 +750,21 @@ void tellFlights(world::IPlayer& player, State& state)
     if (s_flights.empty() || !isTeam(team))
         return;
     const double time = now();
-    const bool commands = player.getIsCommander();
     state.measured = measures(player);
+    for (Flight& one : s_flights)
+        if (one.team == team && one.mission && !one.zone.effect)
+        {
+            unsigned int tick = 0;
+            double period = 0.0;
+            if (!one.beam.period && world::radar::missionBeam(one.mission, tick, period))        // once: it is told again only when it is another one
+            {
+                one.beam.id = kDroneZone - AssetDrone + one.asset;
+                one.beam.tick = static_cast<int>(tick);
+                one.beam.period = static_cast<int>(period * 1000.0 + 0.5);
+            }
+            if (one.beam.period > 0)
+                state.beams.push_back(one.beam);
+        }
     if (!s_zones.empty())
     {
         const std::map<int, double>::const_iterator refused = s_refused.find(player.getId());
@@ -727,24 +775,17 @@ void tellFlights(world::IPlayer& player, State& state)
     for (const Flight& one : s_flights)
     {
         const bool own = one.team == team;
-        // The drone that stays where it is has always been on the map of its side. Whoever lays false tracks does not say so.
-        if (own ? one.plain && !one.squad : !commands || !(one.zone.effect & ~jam::Decoys))
+        // The drone that stays where it is has always been on the map of its side. The other side knows where its maps are blind: all of it, for there is a hole in all of them.
+        if (own ? one.plain && !one.squad : !jam::isKnown(one.zone) || time < one.zone.since)
             continue;
         ZoneState it;
         it.other = !own;
         it.id = own ? (one.zone.effect ? one.zone.id : kDroneZone - AssetDrone + one.asset) : one.zone.id;
-        float x = one.at.x, z = one.at.z, radius = one.radius;
-        if (!own)
+        const float x = one.at.x, z = one.at.z, radius = one.radius;
+        it.left = (std::max)(0, static_cast<int>(std::ceil(one.until - time)));
+        it.effect = one.zone.effect ? jam::effectName(one.zone.effect) : "look";
+        if (own)
         {
-            const jam::Trace trace = jam::traceOf(one.zone, time);
-            x = trace.x;
-            z = trace.z;
-            radius = trace.radius;
-        }
-        else
-        {
-            it.left = (std::max)(0, static_cast<int>(std::ceil(one.until - time)));
-            it.effect = one.zone.effect ? jam::effectName(one.zone.effect) : "look";
             it.squad = one.squad;
             it.mode = one.zone.effect ? std::string() : one.mode;
             it.heading = static_cast<int>(one.heading / 5.0f + 0.5f) * 5 % 360;
@@ -757,7 +798,9 @@ void tellFlights(world::IPlayer& player, State& state)
         // In steps: a circle that creeps along is no news every time.
         it.x = static_cast<int>(std::floor(x / 5.0f + 0.5f)) * 5;
         it.z = static_cast<int>(std::floor(z / 5.0f + 0.5f)) * 5;
-        it.radius = own ? static_cast<int>(radius + 0.5f) : static_cast<int>(std::floor(radius / 10.0f + 0.5f)) * 10;
+        it.radius = static_cast<int>(radius + 0.5f);
+        if (one.asset >= 0 && one.asset < static_cast<int>(book().all().size()))
+            it.look = lookOf(book().all()[one.asset], !own);
         state.zones.push_back(it);
     }
 }

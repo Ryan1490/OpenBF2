@@ -3,6 +3,13 @@
 
 
 #include "BundlePlayer.h"
+#if !DEDICATED && defined(BF2_ANIM_COMPARE) && BF2_ANIM_COMPARE
+#define BF2_CHECK_DISPATCH 1
+#include "BundleDispatch.h"
+#include <cstdio>
+#else
+#define BF2_CHECK_DISPATCH 0
+#endif
 
 #include "Bundle.h"
 #include "Trigger.h"
@@ -16,6 +23,38 @@ namespace dice {
 namespace anim {
 
 namespace {
+#if BF2_CHECK_DISPATCH
+// [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/7
+// Report each thread independently. No I/O during dispatch.
+struct EventChecks
+{
+    unsigned long long updates = 0, messages = 0, different = 0, overflow = 0;
+    compare::Difference first{};
+
+    void add(const compare::Events& events)
+    {
+        ++updates;
+        messages += events.published();
+        const auto diff = events.finish();
+        if (diff.field != compare::Equal)
+        {
+            if (first.field == compare::Equal)
+                first = diff;
+            if (diff.field == compare::Overflow)
+                ++overflow;
+            else
+                ++different;
+        }
+    }
+
+    ~EventChecks()
+    {
+        std::fprintf(stderr, "BF2_ANIM_COMPARE updates=%llu messages=%llu different=%llu "
+                     "overflow=%llu first=%d index=%zu\n", updates, messages, different,
+                     overflow, int(first.field), first.index);
+    }
+};
+#endif
 // Backward-cycle offset as a fraction of the first animation's length.
 float* const anim_offsetBackwardTime = hfe::Vars::getFloat("anim_offsetBackwardTime", 0.5f);
 }
@@ -67,12 +106,17 @@ void BundlePlayer::resetTime()
 void BundlePlayer::setBlendAnimations(float blend, int indexA, int indexB)
 {
     Bundle* const bundle = m_bundle;
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_BLEND_WALK) && BF2_ANIM_BLEND_WALK
+    if (bundle->m_animations.size() <= 1)
+        return;
+#else
     int count = 0;
     for (Bundle::AnimationList::const_iterator it = bundle->m_animations.begin();
          it != bundle->m_animations.end(); ++it)
         ++count;
     if (count <= 1)
         return;
+#endif
 
     m_blendFactor = blend;
     const int previous = m_blendIndexA;
@@ -148,6 +192,13 @@ bool BundlePlayer::update(hfe::world::IObject* object, float dt)
 {
     Bundle* bundle = m_bundle;
 
+#if BF2_CHECK_DISPATCH
+    compare::Event buffer[64];
+    compare::Events events(buffer, 64);
+    if (object)
+        referenceEvents(*this, events);
+#endif
+
     // 1. events
     for (Bundle::EventList::iterator it = m_eventIt; it != bundle->m_events.end(); it = m_eventIt)
     {
@@ -156,14 +207,27 @@ bool BundlePlayer::update(hfe::world::IObject* object, float dt)
         if (object)
         {
             const Bundle::BundleEvent& event = it->second;
+#if BF2_CHECK_DISPATCH
+            if (event.m_type == 1 || event.m_type == 2)
+            {
+                const int message = event.m_id + (event.m_type == 1 ? 54 : 44);
+                events.observe({it->first, event.m_type, event.m_id, unsigned(message)});
+                object->handleMessage(static_cast<hfe::world::TemplateMessage>(message), 0, false);
+            }
+#else
             if (event.m_type == 1)
                 object->handleMessage(static_cast<hfe::world::TemplateMessage>(event.m_id + 54), 0, false);
             else if (event.m_type == 2)
                 object->handleMessage(static_cast<hfe::world::TemplateMessage>(event.m_id + 44), 0, false);
+#endif
             bundle = m_bundle;
         }
         ++m_eventIt;
     }
+#if BF2_CHECK_DISPATCH
+    static thread_local EventChecks checks;
+    checks.add(events);
+#endif
 
     // 2. time
     bool pastEndHandled = false;                 // the LABEL_58 entry - see below
@@ -401,26 +465,44 @@ void BundlePlayer::applyAnimations(Skeleton* skeleton)
     }
 
     Bundle* const bundle = m_bundle;
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_BLEND_WALK) && BF2_ANIM_BLEND_WALK
+    // [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/8
+    // The pair is ordered by the blend, not by position in the list.
+    const int indexB = m_blendIndexB;
+    const auto count = bundle->m_animations.size();
+    if (indexB < 0 || static_cast<std::size_t>(indexA) >= count ||
+        static_cast<std::size_t>(indexB) >= count)
+        return;
+    auto it = bundle->m_animations.begin();
+    const int first = indexA < indexB ? indexA : indexB;
+    const int last = indexA < indexB ? indexB : indexA;
+    for (int i = 0; i < first; ++i)
+        ++it;
+    BoneAnimation* const earlier = it->second;
+    for (int i = first; i < last; ++i)
+        ++it;
+    BoneAnimation* const animationA = indexA == first ? earlier : it->second;
+    BoneAnimation* const animationB = indexB == first ? earlier : it->second;
+#else
     int count = 0;
     for (Bundle::AnimationList::const_iterator it = bundle->m_animations.begin();
          it != bundle->m_animations.end(); ++it)
         ++count;
-    if (indexA < count && m_blendIndexB >= 0)
-    {
-        int count2 = 0;
-        for (Bundle::AnimationList::const_iterator it = bundle->m_animations.begin();
-             it != bundle->m_animations.end(); ++it)
-            ++count2;
-        if (m_blendIndexB < count2)
-        {
-            BoneAnimation* const animationA = bundle->getAnimation(indexA);
-            BoneAnimation* const animationB = m_bundle->getAnimation(m_blendIndexB);
-            float offset = 0.0f;
-            if (!m_bundle->useSpeedAsTime && m_blendIndexB == 1)
-                offset = *anim_offsetBackwardTime * animationA->length;
-            applyAnimationsOnSkeleton(skeleton, animationA, animationB, m_blendFactor, offset);
-        }
-    }
+    if (indexA >= count || m_blendIndexB < 0)
+        return;
+    int count2 = 0;
+    for (Bundle::AnimationList::const_iterator it = bundle->m_animations.begin();
+         it != bundle->m_animations.end(); ++it)
+        ++count2;
+    if (m_blendIndexB >= count2)
+        return;
+    BoneAnimation* const animationA = bundle->getAnimation(indexA);
+    BoneAnimation* const animationB = m_bundle->getAnimation(m_blendIndexB);
+#endif
+    float offset = 0.0f;
+    if (!m_bundle->useSpeedAsTime && m_blendIndexB == 1)
+        offset = *anim_offsetBackwardTime * animationA->length;
+    applyAnimationsOnSkeleton(skeleton, animationA, animationB, m_blendFactor, offset);
 }
 
 

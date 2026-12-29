@@ -65,6 +65,7 @@ input selection { background-color: $accent/80; }
 #entering.shown { opacity: 1; visibility: visible; }
 #meCareer { display: flex; align-items: center; gap: 14dp; margin: 0 0 16dp -12dp; padding: 8dp 18dp 8dp 12dp; border-radius: 12dp; cursor: pointer; transition: background-color 0.12s; }
 #meCareer:hover { background-color: $tint/18; }
+#meLinks { display: flex; gap: 24dp; white-space: nowrap; }
 #meCareer.flat { pointer-events: none; }
 .loginNote { margin-top: 14dp; }
 .meRank { width: 46dp; height: 46dp; }
@@ -124,6 +125,16 @@ input selection { background-color: $accent/80; }
 	animation: 0.3s cubic-out 1 open;
 }
 .wide .sheet { left: 2%; right: 2%; }
+#modRows { flex: 1 1 0; overflow: hidden auto; }
+.modRow { display: flex; align-items: center; margin: 0 10dp 8dp 0; padding: 13dp 20dp; border-radius: 12dp; border: 1dp transparent; background-color: $tint/12; cursor: pointer; transition: background-color 0.12s; }
+.modRow:hover { background-color: $tint/22; }
+.modRow.chosen { border-color: $accent; background-color: $accent/33; }
+.modLine { display: flex; align-items: center; }
+.modName { margin-right: 14dp; font-size: 19dp; line-height: 26dp; font-weight: bold; color: $strong; }
+.modAbout { max-height: 38dp; margin-top: 3dp; overflow: hidden; }
+.modSide { flex: 0 0 auto; max-width: 240dp; margin-left: 28dp; text-align: right; }
+#modFoot { display: flex; align-items: center; margin-top: 14dp; }
+#modFoot .note { margin-right: 30dp; }
 @keyframes open { from { top: 9.6%; bottom: 4.4%; } to { top: 7%; bottom: 7%; } }
 .top { display: flex; align-items: center; height: 54dp; margin-bottom: 12dp; }
 .top .name { flex: 1 1 0; font-size: 28dp; line-height: 36dp; font-weight: bold; }
@@ -338,12 +349,20 @@ body.loading { background-color: $ground; }
 .cardOrigin { position: absolute; left: 0; top: 2dp; width: 26dp; text-align: right; font-size: 10dp; line-height: 12dp; color: $soft; }
 .cardMap { position: relative; z-index: 0; width: 538dp; height: 538dp; overflow: hidden; clip: always; background-color: #05080c; cursor: arrow; drag: drag; }
 .cardMap:active { cursor: move; }
-.cardSpot div, .cardPole { cursor: pointer; }
+.cardSpot div, .cardPole, .cardMap.nearing { cursor: pointer; }
+/* the camera of a man who has just been killed: its glass is broken */
+.camGlass { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; decorator: image( "images/broken.png" cover ); }
+/* about the mark that a press means */
+.cardNear { position: absolute; left: 0; top: 0; z-index: 4; width: 0; height: 0; visibility: hidden; pointer-events: none; }
+.cardNear div { position: absolute; left: -16dp; top: -16dp; width: 28dp; height: 28dp; border: 2dp #ffffff; border-radius: 16dp; background-color: #00000040; }
 .ruled .cardMap { position: absolute; left: 34dp; top: 20dp; width: 504dp; height: 504dp; }
 .cardSheet { position: absolute; left: 0; top: 0; }
 /* What moves on it is drawn by parts of a pixel, and turned: Card::stand. Until that knows where, it is not seen. */
-.cardPerson, .cardPlace, .cardAir { left: 0; top: 0; visibility: hidden; }
+.cardPerson, .cardPlace, .cardAir { position: absolute; left: 0; top: 0; visibility: hidden; }
 .cardGround { position: absolute; }
+/* the line of a scan, and what it has just gone over */
+.cardSweep { position: absolute; top: 0; bottom: 0; width: 0; z-index: 2; pointer-events: none; }
+.cardSweep div { position: absolute; left: -150dp; top: 0; bottom: 0; width: 148dp; border-right: 2dp #b8ffe0; decorator: horizontal-gradient( #58e0a000 #58e0a060 ); }
 .cardBeside { overflow: hidden; clip: always; }
 .cardTile { position: absolute; }
 /* on the ground, which is a photograph: light words in every style */
@@ -475,7 +494,20 @@ body.loading { background-color: $ground; }
 .cardChoice.head, .cardChoice.head:hover { height: 26dp; margin-top: 4dp; font-size: 11dp; letter-spacing: 1dp; color: $soft; background-color: transparent; cursor: arrow; }
 .cardChoice.three, .cardChoice.three:hover { background-color: transparent; cursor: arrow; }
 .cardLevels { display: flex; gap: 5dp; padding: 3dp 6dp 7dp 6dp; }
-.cardLevel { flex: 1 1 0; height: 27dp; line-height: 25dp; text-align: center; font-size: 13dp; color: $text; border-radius: 7dp; background-color: $tint/14; cursor: pointer; transition: background-color 0.1s; }
+/* a class or a kind of vehicle to look for */
+.cardSeeks { padding: 2dp 6dp 6dp 6dp; margin-bottom: 4dp; border-bottom: 1dp $tint/22; }
+.cardSeeksTold { height: 22dp; line-height: 22dp; padding-left: 4dp; font-size: 11dp; font-weight: bold; letter-spacing: 1dp; color: $soft; }
+.cardRoles { display: flex; flex-wrap: wrap; gap: 4dp; margin-bottom: 4dp; }
+.cardRole { display: flex; align-items: center; width: 42dp; height: 26dp; padding: 0 3dp; border: 1dp transparent; border-radius: 7dp; font-size: 12dp; color: $text; background-color: $tint/14; cursor: pointer; transition: background-color 0.1s; }
+.cardRole:hover { background-color: $accent/60; }
+.cardRole.none { opacity: 0.45; }
+.cardRole.on { opacity: 1; border-color: #ffffff; color: $onAccent; background-color: $accent; }
+.cardRoleIcon { flex: 0 0 auto; width: 19dp; height: 19dp; margin-right: 4dp; image-color: #ffffff; }
+.cardOnly { position: absolute; left: 0; right: 0; top: 8dp; z-index: 6; display: flex; justify-content: center; pointer-events: none; }
+.cardOnlyTold { display: flex; height: 26dp; line-height: 25dp; padding: 0 12dp; border-radius: 13dp; font-size: 13dp; font-weight: bold; color: $onAccent; background-color: $accent; cursor: pointer; pointer-events: auto; }
+.cardOnlyTold:hover { background-color: $accentLight; }
+.cardOnlyNone { margin-left: 8dp; }
+.cardLevel { flex: 1 1 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; height: 27dp; line-height: 25dp; text-align: center; font-size: 13dp; color: $text; border-radius: 7dp; background-color: $tint/14; cursor: pointer; transition: background-color 0.1s; }
 .cardLevel:hover { background-color: $accent/60; color: $strong; }
 .cardLevel.chosen { background-color: $accent; color: $onAccent; font-weight: bold; }
 .cardHow { display: flex; border-radius: 6dp; background-color: $tint/14; }
@@ -505,6 +537,9 @@ body.loading { background-color: $ground; }
 .cardCrossTold.across.beyond div, .cardCrossTold.square.beyond div { left: -6dp; }
 .cardCrossTold.down.below div { top: -23dp; }
 .cardCrossTold.square.below div { top: -23dp; }
+/* the menu of the right button is open over it */
+.menued .cardFact, .menued .cardCross { display: none; }
+.cardFactLine.more, .cardFactLine.more .cardFactValue { color: $accentLight; }
 .cardFact.brief, .full .cardFact.brief { bottom: auto; }
 .cardFact.brief .cardFactBody { flex: 0 0 auto; }
 .cardFactLine .grow { flex: 1 0 auto; margin-right: 12dp; }
@@ -562,23 +597,36 @@ body.loading { background-color: $ground; }
 .listed .cardToldName { font-size: 19dp; line-height: 25dp; }
 .listed .cardToldMore { margin-top: 4dp; font-size: 14dp; line-height: 20dp; }
 /* the enemy jams his map: docs/command-assets.md. The picture is ours and a mod can put its own in its place */
-.cardSnow { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 6; overflow: hidden; pointer-events: none; background-color: #0a0d12b4; decorator: image( "images/snow.png" repeat 0px 0px ); animation: 0.6s cubic-in-out 1 snowComes; transition: opacity 0.6s cubic-out; }
-.cardSnow.clears { opacity: 0; }
+.cardSnow { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 6; overflow: hidden; pointer-events: auto; background-color: #090b13fa; animation: 0.6s cubic-in-out 1 snowComes; transition: opacity 0.6s cubic-out; }
+.cardSnow.clears { opacity: 0; pointer-events: none; }
+.cardSnow.atonce { animation: none; }
 @keyframes snowComes { from { opacity: 0; } to { opacity: 1; } }
-.cardSnow.n1 { decorator: image( "images/snow.png" repeat 71px 113px ); }
-.cardSnow.n2 { decorator: image( "images/snow.png" repeat 157px 39px ); }
-.cardSnow.n3 { decorator: image( "images/snow.png" repeat 29px 197px ); }
-.cardSnow.n4 { decorator: image( "images/snow.png" repeat 211px 83px ); }
-.cardSnow.n5 { decorator: image( "images/snow.png" repeat 97px 229px ); }
-.cardSnow.n6 { decorator: image( "images/snow.png" repeat 13px 61px ); }
-.cardSnow.n7 { decorator: image( "images/snow.png" repeat 181px 151px ); }
+/* The picture goes on beyond the edges and is put somewhere else twenty times a second, twice and once the other way round: how far a picture that repeats itself begins from the corner RmlUi does not say */
+.snowField { position: absolute; left: 0; top: 0; right: -256px; bottom: -256px; decorator: image( "images/snow.png" repeat ); }
+.snowField.far { opacity: 0.55; transform: scaleX(-1); }
+.cardSnow.n1 .snowField { transform: translate(-71px, -113px); }
+.cardSnow.n1 .snowField.far { transform: translate(-190px, -20px) scaleX(-1); }
+.cardSnow.n2 .snowField { transform: translate(-157px, -39px); }
+.cardSnow.n2 .snowField.far { transform: translate(-44px, -201px) scaleX(-1); }
+.cardSnow.n3 .snowField { transform: translate(-29px, -197px); }
+.cardSnow.n3 .snowField.far { transform: translate(-233px, -88px) scaleX(-1); }
+.cardSnow.n4 .snowField { transform: translate(-211px, -83px); }
+.cardSnow.n4 .snowField.far { transform: translate(-101px, -7px) scaleX(-1); }
+.cardSnow.n5 .snowField { transform: translate(-97px, -229px); }
+.cardSnow.n5 .snowField.far { transform: translate(-17px, -150px) scaleX(-1); }
+.cardSnow.n6 .snowField { transform: translate(-13px, -61px); }
+.cardSnow.n6 .snowField.far { transform: translate(-166px, -240px) scaleX(-1); }
+.cardSnow.n7 .snowField { transform: translate(-181px, -151px); }
+.cardSnow.n7 .snowField.far { transform: translate(-79px, -53px) scaleX(-1); }
+.cardSnow.n3 .cardSnowTold { transform: translateX(-4dp); }
+.cardSnow.n6 .cardSnowTold { transform: translateX(5dp); }
 /* the picture of a bad line rolls through */
 /* moved by a transform: `top` would have the whole page laid out anew with every picture. In lengths, for per cents do not move. Only while it is seen: an animation runs in what is hidden, too */
 .snowBand { position: absolute; left: 0; width: 100%; top: -20%; height: 18%; background-color: #dfe8f520; border-top: 1dp #ffffff50; border-bottom: 1dp #ffffff30; animation: 4.2s linear infinite snowRolls; }
 .snowBand.late { height: 7%; animation: 6.7s linear infinite snowRolls; }
 .cardSnow.clears .snowBand { animation: none; }
 @keyframes snowRolls { from { transform: translateY(1dp); } to { transform: translateY(1250dp); } }
-.cardSnowTold { position: absolute; left: 50%; top: 50%; width: 200dp; height: 38dp; margin: -19dp 0 0 -100dp; line-height: 36dp; text-align: center; border-radius: 9dp; border: 2dp $warn; background-color: $panel/e8; font-size: 22dp; font-weight: bold; color: $warn; }
+.cardSnowTold { position: absolute; left: 50%; top: 22%; width: 200dp; height: 34dp; margin: -17dp 0 0 -100dp; line-height: 32dp; text-align: center; border-radius: 9dp; border: 1dp #ff5048; background-color: #090b13e8; font-size: 18dp; font-weight: bold; letter-spacing: 1dp; color: #ffffff; }
 .cardHint { position: absolute; left: 362dp; top: 14dp; width: 160dp; font-size: 14dp; line-height: 20dp; color: $faint; transition: opacity 0.15s; }
 .pointing .cardHint { opacity: 0; }
 .cardList {
@@ -778,7 +826,7 @@ body.loading { background-color: $ground; }
 	.cardLegend { height: 19dp; }
 	.cardChoices { padding: 4dp; }
 	.cardChoices.open { top: 70dp; }
-	.sheet .cardChoice { height: 21dp; }
+	.sheet .cardChoice { height: 20dp; }
 	.sheet .cardLegend { display: none; }
 	.sheet .full .cardChoice { height: 30dp; }
 	.sheet .full .cardLegend { display: flex; height: 24dp; }

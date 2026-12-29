@@ -146,7 +146,7 @@ public:
         // PE1017D99A tests AH&5 parity: unordered, like greater/equal, takes the visible arm.
         if (!(distance*distance<static_cast<double>(x)*x+static_cast<double>(z)*z+static_cast<double>(y)*y))
         {
-            at<unsigned int>(0x124)=dx9rend::rendererFrameOrdinal();
+            at<unsigned int>(0x124)=psmSightNow();
             at<unsigned char>(0x128)=1; at<unsigned char>(0x129)=1;
         }
         else { at<unsigned int>(0x124)=0; at<unsigned char>(0x128)=0; at<unsigned char>(0x129)=0; }
@@ -184,6 +184,7 @@ public:
         at<unsigned int>(0x208) = x;
         psmNormalize3(&at<float>(0x208));
         at<unsigned int>(0x214) = distance;
+        psmFloorFromTheStart(&at<float>(0x168), &at<float>(0x208), at<unsigned char>(0x218), at<unsigned char>(0x219));     // [CHOSEN, not recovered] ParticleSight.inl
     }
     // PE 0x1017C9F0
     void reserved19(float value) override { at<float>(0xDC)=value; }

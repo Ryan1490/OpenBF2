@@ -69,6 +69,12 @@ float MeshNavigator::room(const Vec3& from, const Vec2& way, float most)
     return ways.straight(here, to, area == AreaStand, end) ? most : flat(from, end.at);
 }
 
+void MeshNavigator::corners(const Vec3& at, float reach, std::vector<Vec3>& out)
+{
+    if (serves())
+        soldiers().corners(at, reach, 2.5f, 2.5f, out);
+}
+
 bool MeshNavigator::route(int who, const Vec3& from, const Vec3& to, std::vector<Vec3>& way, bool& failed)
 {
     NavmeshWays& ways = NavmeshSystem::instance().ways();
@@ -119,6 +125,30 @@ bool MeshNavigator::reaches(const Vec3& from, const Vec3& to)
     const Stand stand = standOf(from);
     NavmeshSpot spot;
     return soldiers().find(to, 0.3f, 1.5f, 2.5f, stand.floor, spot, GroupFloor) && (stand.floor >= 0 || isWide(spot));
+}
+
+bool MeshNavigator::onLevel(const Vec3& from, Vec3& at, float around, float up, float down)
+{
+    const Stand stand = standOf(from);
+    NavmeshSpot spot;
+    if (stand.zone < 0 || !soldiers().find(at, around, up, down, stand.zone, spot, GroupZone, true))
+        return false;
+    at = spot.at;
+    return true;
+}
+
+bool MeshNavigator::floorAt(const Vec3& from, Vec3& at, float around, float up, float down, bool& walks)
+{
+    const Stand stand = standOf(from);
+    NavmeshSpot spot;
+    if (stand.zone >= 0 && soldiers().find(at, around, up, down, stand.zone, spot, GroupZone, true))
+        walks = true;
+    else if (soldiers().find(at, around, up, down, -1, spot, GroupZone, true))
+        walks = soldiers().zoneOf(spot.polygon) == stand.zone;
+    else
+        return false;
+    at = spot.at;
+    return true;
 }
 
 bool MeshNavigator::settle(const Vec3& from, Vec3& at)

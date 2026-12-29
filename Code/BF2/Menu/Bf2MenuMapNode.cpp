@@ -2,6 +2,9 @@
 #include "../Game/Objects/GameLogicComp/AbilityRadar.h"
 #include "Bf2MenuMapNode.h"
 #include "RadarArt.h"
+#include "MapContacts.h"
+#include "MapHoles.h"
+#include "OwnSpawnPage.h"
 #include "HudWidescreen.h"
 #include <list>
 #if !DEDICATED
@@ -28,6 +31,7 @@
 #include "../Game/Objects/IStrategicObjectComp.h"
 #include "../Game/Objects/StrategicObjectComp.h"
 #include "../Game/Objects/Game/RemoteControlledObject.h"
+#include "../Game/Objects/RemoteControlledObjectTemplate.h"
 #include "../Game/Objects/IWeaponObject.h"
 #include "../Game/Objects/IVehicleHudComp.h"
 #include "../Game/Objects/Base/SimpleObject.h"
@@ -60,6 +64,7 @@
 #include "../Core/System.h"
 #include "../Game/HudInformationLayer.h"
 #include "../Game/Command/CommandEngine.h"            // [CHOSEN, not recovered] docs/command-assets.md
+#include "../Game/Command/JamField.h"
 #include "../Game/Main/BF2ClientSeams.h"
 #include "../External/BFMeme/System.h"
 #include "../External/BFMeme/Data.h"
@@ -156,7 +161,9 @@ void Bf2MenuMapNode::setUAVMarker(hfe::Vec3 position, float duration)
     hfe::world::IPlayer* player = hfe::world::playerManager->getLocalHumanPlayer();
     if (!player) return;
     // Only ordered equality with zero passes the commander's reload check.
-    if (player->getIsCommander() && !(m_uavReloadRemaining == 0.0f)) return;
+    // [CHOSEN, not recovered] docs/commander.md, "What the drone shows". That count begins anew when he takes the post, and a server of ours lets him have at once what is ready: his
+    // first drone was on nobody's map but those of his side.
+    if (player->getIsCommander() && !(m_uavReloadRemaining == 0.0f) && !hfe::command::state().speaks) return;
     m_uavActive = duration > 0.0f;
     if (!m_uavActive) return;
     m_fieldaac = 0;
@@ -179,6 +186,20 @@ void Bf2MenuMapNode::addUavObject(hfe::world::IObject* object)
     const unsigned int id = object ? object->getObjectId() : 0xffffffffu;
     if (m_uavObjects.find(id) == m_uavObjects.end())
         m_uavObjects.insert(std::make_pair(id, object));
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md. Whether somebody is still in the vehicle whose radar is on the map. Retail takes it off only when a man gets out by the
+// seat that has it: whoever dies in there, or has changed seats before, leaves it on for the rest of the round.
+static bool radarServed(unsigned int id, hfe::world::IObject* known)
+{
+    hfe::world::IObject* const object = hfe::world::objectManager ? hfe::world::objectManager->getObjectFromGrid(id) : nullptr;
+    if (!object || (known && object != known)) return false;
+    hfe::world::IObject* const root = hfe::world::getRootParent(object);
+    hfe::world::IPlayerControlObject* const control = root ? static_cast<hfe::world::IPlayerControlObject*>(root->queryInterface(hfe::world::IID_IPlayerControlObject)) : nullptr;
+    if (!control || !control->getPcos()) return true;
+    for (const auto& seat : *control->getPcos())
+        if (seat.second && seat.second->getOccupingPlayer()) return true;
+    return false;
 }
 
 // BF2.exe 0x77BFE0: the view-distance lookup precedes the player/vehicle tests,
@@ -243,6 +264,7 @@ void Bf2MenuMapNode::setSquadRequestType(int squad, int type)
         for (int i = 0; i != 10; ++i) m_squadRequestTypes[i] = 0;
         return;
     }
+    if (squad > 9) return;       // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": ten squads
     m_squadRequestTypes[squad] = type;
 }
 // +F4, 77A8D0 (29 B). (D2). The reader: negative -> [0], above 10 -> [10].
@@ -615,6 +637,10 @@ const hfe::Vec3& zeroMarkerPosition()
     return position;
 }
 
+// [CHOSEN, not recovered] docs/hud-extended.md, setMapNodePlace: what is seen of the small map where a HUD has put it, in place of the round picture of the game. There is one such map.
+static TextureHandle s_ownMask = 0;
+static TextureHandle maskOf(TextureHandle round) { return s_ownMask ? s_ownMask : round; }
+
 // ds:A1D0A8 is the active-combat-area mask cache. It lives in the PE's zeroed
 // writable section; ECCore 13 also resets it explicitly.
 std::uint32_t mapStatic_A1D0A8 = 0;
@@ -753,6 +779,7 @@ Bf2MenuMapNode::Bf2MenuMapNode(System* system, const char* name, int, int, int, 
     m_field928[2] = m_system->loadTexture("Ingame/Minimap/map_Shadow.tga", true);   // +930
     m_field928[3] = m_system->loadTexture("Ingame/Minimap/map_Frame.tga", true);    // +934
     m_field928[1] = m_system->loadTexture("Ingame/Minimap/map_Mask.tga", true);     // +92C
+    s_ownMask = 0;                                   // [CHOSEN, not recovered]
     std::memset(m_field7fc, 0, sizeof(m_field7fc));  // +7FC..823, decoded 0x28
     std::memset(m_squadNumberIcons, 0, sizeof(m_squadNumberIcons));  // +824..84B, decoded 0x28
     std::memset(m_field84c, 0, sizeof(m_field84c));  // +84C..89B, decoded 0x50
@@ -1123,7 +1150,8 @@ void Bf2MenuMapNode::handleHudEvent(unsigned int id, hfe::EventNode*, void* data
         if (!hfe::gameLogic) return;
         const float visibleTime = hfe::gameLogic->getSatelliteScanVisibleTime();   // +29C
         const float activeTime  = hfe::gameLogic->getSatelliteScanActiveTime();    // +28C
-        if (m_satelliteReloadRemaining == 0.0f) {                                  // +AA4
+        // [CHOSEN, not recovered] docs/commander.md. Retail: only when its own clock says 0 exactly. The server has started this one, whatever that clock says.
+        if (m_satelliteReloadRemaining == 0.0f || !m_satelliteActive) {            // +AA4
             m_fielda84 = activeTime;                                               // +A84
             m_satelliteActive = true;                                              // +A7D
             m_fielda8c = visibleTime;                                              // +A8C
@@ -1880,6 +1908,29 @@ hfe::geom::IMemeTexture* Bf2MenuMapNode::combatAreaTexture() const
     return reinterpret_cast<hfe::geom::IMemeTexture*>(m_field93c[2]);
 }
 
+// [CHOSEN, not recovered] docs/hud-extended.md, setMapNodePlace.
+void Bf2MenuMapNode::smallForHud(hfe::Vec2& place, hfe::Vec2& size) const
+{
+    place = m_field788;
+    size = m_field798;
+}
+
+void Bf2MenuMapNode::standForHud(const hfe::Vec2& place, const hfe::Vec2& size, TextureHandle mask, bool toTheEdge)
+{
+    s_ownMask = mask;
+    m_field788 = place;
+    m_field798 = size;
+    if (!toTheEdge)                                         // update() moves the small map to the edge of a wide screen; this place is one already
+        m_field788.x -= hfe::hud::widescreen::edgeOffset(m_system);
+    if (!m_field68d || m_expandedMap)                       // open, or on its way back: it comes to that place by itself
+        return;
+    m_field780 = m_field788;
+    m_field778 = m_field798;
+    getPosition().x = m_field780.x + 400.0f + hfe::hud::widescreen::edgeOffset(m_system);
+    getPosition().y = m_field780.y + 300.0f;
+    getSize() = m_field778;
+}
+
 // 774A60. [INFERRED] void return; the caller discards the incidental draw result.
 // BF2.exe 0x00774A60
 void Bf2MenuMapNode::drawMapTexture(TextureHandle texture, const Rect* adjusted,
@@ -1893,7 +1944,7 @@ void Bf2MenuMapNode::drawMapTexture(TextureHandle texture, const Rect* adjusted,
         bounds->y + bounds->height * 0.5f
     };
     rotateQuad(&quad, center, m_field76c);
-    if (shouldUseSecondaryIconTexture()) quad.texture2 = m_field928[1];
+    if (shouldUseSecondaryIconTexture()) quad.texture2 = maskOf(m_field928[1]);
     drawContextTexture(context, system, texture, &quad);
 }
 
@@ -1912,7 +1963,7 @@ void Bf2MenuMapNode::drawMapTint(TextureHandle texture, const Color* color, cons
     rotateQuad(&quad, center, m_field76c);
     quad.state08 = m_fieldb44;
     quad.state0c = m_fieldb48;
-    if (shouldUseSecondaryIconTexture()) quad.texture2 = m_field928[1];
+    if (shouldUseSecondaryIconTexture()) quad.texture2 = maskOf(m_field928[1]);
     drawContextTexture(context, system, texture, &quad);
 }
 
@@ -2043,7 +2094,7 @@ void Bf2MenuMapNode::drawCombatAreaTexture(TextureHandle texture, const Rect* ad
         bounds->y + bounds->height * 0.5f
     };
     rotateQuad(&quad, center, m_field76c);
-    if (shouldUseSecondaryIconTexture()) quad.texture2 = m_field928[1];
+    if (shouldUseSecondaryIconTexture()) quad.texture2 = maskOf(m_field928[1]);
     drawContextTexture(context, system, texture, &quad);
 }
 
@@ -2156,6 +2207,10 @@ static void submitMapIcon(hfe::Vec2 position, float rotation, hfe::Vec2 size,
 
 // [CHOSEN, not recovered] docs/ability-radar.md. What comes to him without artwork of its own looks like what the drone of the original game showed: the sign of
 // its class, and for a man the dot of the satellite, for nobody knows which way he looks.
+// [CHOSEN, not recovered] docs/commander.md, "What the drone shows". Where the scan has found somebody, by his network number. Retail keeps the number alone and draws
+// the mark where the client has the object: whoever only plays there has it where it was sent last, but on the computer that runs the match the mark walks about with him.
+static std::map<int, hfe::Vec3>& scanned() { static std::map<int, hfe::Vec3> where; return where; }
+
 static TextureHandle usualMark(hfe::world::radar::Kind kind, TextureHandle dot)
 {
     using namespace hfe::world;
@@ -2165,13 +2220,13 @@ static TextureHandle usualMark(hfe::world::radar::Kind kind, TextureHandle dot)
     return sign ? sign : dot;
 }
 
-// [CHOSEN, not recovered] docs/command-assets.md. What he sees of his map where the enemy jams it: a veil, streaks that jump and two lines that wander. It hides nothing
-// that he could have had: the server has not told him.
+// [CHOSEN, not recovered] docs/command-assets.md. What he sees of his map while he stands where the enemy blinds him: nothing of it, streaks that jump and two lines that
+// wander.
 template<class Put> static void paintSnow(double time, float shown, const Put& put)
 {
     unsigned int lot = static_cast<unsigned int>(time * 14.0) * 2654435761u + 12345u;
     const auto next = [&lot]() { lot = lot * 1664525u + 1013904223u; return static_cast<float>((lot >> 8) & 0xFFFFu) / 65535.0f; };
-    put(0.0f, 0.0f, 1.0f, 1.0f, Color{0.04f, 0.05f, 0.07f, 0.72f * shown});
+    put(0.0f, 0.0f, 1.0f, 1.0f, Color{0.035f, 0.043f, 0.075f, 0.97f * shown});
     for (int i = 0; i < 280; ++i)
     {
         const float x = next(), y = next(), wide = 0.02f + 0.09f * next() * next(), light = 0.45f + 0.55f * next();
@@ -2182,6 +2237,22 @@ template<class Put> static void paintSnow(double time, float shown, const Put& p
         const double at = time * (i ? 0.31 : 0.47) + 0.4 * i;
         put(0.0f, static_cast<float>(at - std::floor(at)), 1.0f, 0.012f, Color{0.75f, 0.78f, 0.8f, 0.45f * shown});
     }
+}
+
+// [CHOSEN, not recovered] docs/command-assets.md, "How it looks". The places where the enemy blinds his side, once a picture, and whether he stands in one of them.
+static std::vector<hfe::holes::Hole> s_lost;
+static bool s_dark = false;
+static void lookForLost(double time)
+{
+    static double before = 0.0;
+    std::vector<hfe::holes::Told> told;
+    for (const hfe::command::ZoneState& one : hfe::command::state().zones)
+        if (one.other && (hfe::command::jam::effectOf(one.effect) & hfe::command::jam::Map)) {
+            const hfe::holes::Told is = {one.id, static_cast<double>(one.x), static_cast<double>(one.z), static_cast<double>(one.radius), one.left > 0 ? hfe::command::secondsLeft(one.left) : 0};
+            told.push_back(is);
+        }
+    hfe::holes::look(s_lost, told, time - before);
+    before = time;
 }
 
 // 7746E0, virtual +124. [INFERRED] void return/name.
@@ -2196,7 +2267,7 @@ void Bf2MenuMapNode::paintMapIcon(hfe::Vec2 position, float rotation,
     // 32-bit value.
     if (texture == 0) return;
     submitMapIcon(position, rotation, size, texture, system, adjusted, bounds, color, context,
-                  m_field76c, shouldUseSecondaryIconTexture() ? m_field928[1] : 0,
+                  m_field76c, shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0,
                   size.y < 0 && texture == m_uavTexture, false);
 }
 
@@ -2231,7 +2302,7 @@ public:
         hfe::geom::screenfit::Plain* const plain = drawer ? static_cast<hfe::geom::screenfit::Plain*>(drawer->queryInterface(hfe::geom::screenfit::kPlainQuery)) : 0;
         squeeze = plain ? plain->squeeze : 1.0f;
         if (!plain || plain->on || !plain->fit || plain->fit->covers(bounds->x, bounds->x + bounds->width)) return;
-        const float by = plain->fit->shift(bounds->x, bounds->x + bounds->width);
+        const float by = s_ownMask ? 0.0f : plain->fit->shift(bounds->x, bounds->x + bounds->width);     // a part of the HUD has it: that counts from the true edges
         m_bounds.x += by;
         bounds = &m_bounds;
         if (clip) {
@@ -2373,7 +2444,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     if (isMapFilterEnabled(22) || isMapFilterEnabled(23)
             || isMapFilterEnabled(37) || isMapFilterEnabled(39))
         collectIconFamily783440();
-    if (local->getIsAlive() && isMapFilterEnabled(6)) collectLocalPlayerIcon();
+    if ((local->getIsAlive() || hfe::hud::ownSpawnPage().roams) && isMapFilterEnabled(6)) collectLocalPlayerIcon();      // roams: [CHOSEN, not recovered]
     if (isMapFilterEnabled(38)) collectSquadRequestIcons();
     if (isMapFilterEnabled(16)) collectIconFamily77E500();
     if (isMapFilterEnabled(31) && m_field708[0] > 0.01) collectSpawnGroupIcons();
@@ -2400,7 +2471,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
                 {
                     const bool pulse = std::strcmp(key, "pulse") == 0;
                     if (!pulse && std::strcmp(key,"sweep") != 0 && std::strcmp(key,"trail") != 0) return;
-                    const auto mask = shouldUseSecondaryIconTexture() ? m_field928[1] : 0;
+                    const auto mask = shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0;
                     const auto cover = mask ? mask : radarArt::layer(system,*panel.art,"mask");
                     radarArt::strokes(pulse, bearing, diameter*scale*.5f, alpha,
                         [&](float phi, float start, float end, float width, float opacity) {
@@ -2435,17 +2506,26 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     paintMapIcons(system, &m_fieldb5c, bounds, context);
     // [CHOSEN, not recovered] #14. Paint authorized tracks above the sweep.
     // Keep contacts legible at every zoom, including mods with blank spotted art.
+    std::vector<unsigned int> asFound;
     if (!radarFrame.merged.empty() && isMapFilterEnabled(24))
     {
         static const hfe::world::radar::Art generic;
-        const auto mask = shouldUseSecondaryIconTexture() ? m_field928[1] : 0;
+        const auto mask = shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0;
         const int chosen = radarFrame.select("auto");
         const auto* selected = chosen < 0 ? nullptr : hfe::world::radar::Display::closest(
             radarFrame.merged, radarFrame.panels[chosen].origin);
         for (const auto& mark : radarFrame.merged)
         {
-            const auto* style = mark.slot < 0 ? nullptr : radarFrame.panels[mark.slot].art;
+            const auto* const by = mark.slot < 0 ? nullptr : &radarFrame.panels[mark.slot];
+            const auto* style = by ? by->art : nullptr;
             const auto& art = style ? *style : generic;
+            // Whose direction is known has the sign of the game, below. For what his own vehicle finds the mod may have a picture: that stays, and turns if the mod has said which
+            // direction it is (radarDirection).
+            const auto own = style ? radarArt::contact(system, art, mark.kind, 0) : 0;
+            const bool points = mark.heading != hfe::world::radar::noHeading;
+            if (points && !own) continue;
+            asFound.push_back(mark.key);
+            const float turned = own && points && by->options && !by->options->direction.values.empty() ? m_field76c - mark.heading : 0.f;
             const auto cover = mask ? mask : radarArt::layer(system,art,"mask");
             const auto outside = radarArt::layer(system,art,"offscreen");
             const float alpha = m_field6fc * radarArt::alpha(art, mark, radarTime);
@@ -2453,7 +2533,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             const auto& point = mark.pos;
             hfe::Vec2 pos;
             projectWorldPosition(hfe::Vec3{point.x, point.y, point.z}, &pos);
-            const auto texture = radarArt::contact(system, art, mark.kind, style ? 0 : usualMark(mark.kind, m_fielda94));
+            const auto texture = own ? own : usualMark(mark.kind, m_fielda94);
             const float flash = radarArt::flash(art, mark, radarTime);
             if (const auto glow = radarArt::layer(system, art, "contactglow"))
             {
@@ -2470,7 +2550,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
                                   m_field76c,cover,false,true);
                 }
             auto draw = [&](float size, Color color, bool front = true) {
-                submitMapIcon(pos, texture ? 0.f : .78539816f, {size,size}, texture, system,
+                submitMapIcon(pos, texture ? turned : .78539816f, {size,size}, texture, system,
                               &m_fieldb5c, bounds, &color, context, m_field76c, cover, false, true, 0.f, front ? outside : 0);
             };
             if (texture)
@@ -2487,6 +2567,22 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             }
         }
     }
+    // [CHOSEN, not recovered] docs/commander.md, "What the drone shows". The soldier of the map turns with him, a vehicle has the sign of its class.
+    if (isMapFilterEnabled(24)) {
+        static const hfe::world::radar::Art plain;
+        const auto round = shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0;
+        const auto cover = round ? round : radarArt::layer(system, plain, "mask");
+        for (const hfe::contacts::Shown& one : hfe::contacts::shown()) {
+            if (!one.looks || !(one.alpha > 0.0) || std::find(asFound.begin(), asFound.end(), one.key) != asFound.end()) continue;
+            hfe::Vec2 pos;
+            projectWorldPosition(hfe::Vec3{static_cast<float>(one.x), 1.0f, static_cast<float>(one.z)}, &pos);
+            Color tint = hfe::hud::mapAlertColors[local->getTeam()];
+            tint.a = static_cast<float>(one.alpha) * m_field6fc;
+            submitMapIcon(pos, m_field76c - static_cast<float>(one.turn * 0.017453292519943295), {16, 16},
+                          usualMark(static_cast<hfe::world::radar::Kind>(one.kind), m_field93c[19]), system, &m_fieldb5c, bounds, &tint, context,
+                          m_field76c, cover, false, true);
+        }
+    }
     // [CHOSEN, not recovered] docs/command-assets.md
     // A mod's shader may move and bend all of its HUD, so nobody else knows where the map is on the screen: the word is written here, in the letters of the
     // flags. A mod without them has it from our page, about where the map is.
@@ -2494,9 +2590,13 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     const float all = hfe::hud::widescreen::width(system);
     if (bounds->width > 1.0f && !m_expandedMap && all > 1.0f && !letters)
         hfe::command::mapDrawn(0.5f + bounds->x * whole.squeeze / all, 0.5f + bounds->y / 600.0f, bounds->width * whole.squeeze / all, bounds->height / 600.0f);
-    if (hfe::command::state().jam.map && m_field6fc > 0.0f)
+    s_dark = hfe::command::state().jam.map;
+    lookForLost(hfe::g_system ? hfe::g_system->getExactTime() : 0.0);
+    if (!s_dark && m_field6fc > 0.0f)
+        drawLostPlaces(system, state, bounds, context);
+    if (s_dark && m_field6fc > 0.0f)
     {
-        const TextureHandle mask = shouldUseSecondaryIconTexture() ? m_field928[1] : 0;
+        const TextureHandle mask = shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0;
         paintSnow(hfe::g_system ? hfe::g_system->getExactTime() : 0.0, m_field6fc, [&](float x, float y, float wide, float high, const Color& color) {
             const Rect there = {bounds->x + x * bounds->width, bounds->y + y * bounds->height, wide * bounds->width, (std::max)(1.0f, high * bounds->height), 0.0f};
             Quad quad(&there, bounds);
@@ -2504,9 +2604,12 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             if (mask) quad.texture2 = mask;
             drawContextTexture(context, system, 0, &quad);
         });
+        for (const MapIconRecord& icon : m_icons[6])            // he himself, and nobody else
+            paintMapIcon(icon.position, icon.rotation, icon.size, icon.texture, system, &m_fieldb5c, bounds, &icon.color, context);
         const double time = hfe::g_system ? hfe::g_system->getExactTime() : 0.0;
         if (letters)
-            drawWord(system, state, bounds, context, hfe::command::mapWord(), Color{1.0f, 0.71f, 0.33f, m_field6fc * static_cast<float>(0.8 + 0.2 * std::sin(time * 4.0))});
+            drawWord(system, state, bounds, context, hfe::command::mapWord(), Color{1.0f, 0.42f, 0.38f, m_field6fc * static_cast<float>(0.85 + 0.15 * std::sin(time * 4.0))},
+                     bounds->x + bounds->width * 0.5f, bounds->y + bounds->height * 0.26f);
     }
     if (m_satelliteActive) drawSatellite(system, bounds, context);
     if (isMapFilterEnabled(41)
@@ -2666,7 +2769,7 @@ void Bf2MenuMapNode::drawSupplyLine(const Rect* adjusted, const Rect* bounds, Sy
     };
     rotateQuad(&quad, center, m_field76c);
     if (shouldUseSecondaryIconTexture())                                            // +10C
-        quad.texture2 = m_field928[1];                                              // +92C
+        quad.texture2 = maskOf(m_field928[1]);                                              // +92C
     drawContextTexture(context, system, m_field93c[1], &quad);
 }
 
@@ -3342,6 +3445,7 @@ void Bf2MenuMapNode::updateSatelliteTarget(hfe::world::IObject* object,
     const float distance = objectX - scan;
     m_satelliteScanY = scan;
     if (std::fabs(distance) < std::fabs(step) && distance < 0.0f) {
+        if (!resolveTimedMarker(networkId, nullptr, nullptr, nullptr, nullptr, nullptr)) scanned()[networkId] = object->getAbsolutePosition();
         MapIconRecord icon;
         icon.position = hfe::Vec2{0.0f, 0.0f};
         icon.color = Color{1.0f, 1.0f, 1.0f, 1.0f};
@@ -3377,6 +3481,7 @@ void Bf2MenuMapNode::updateUavTarget(hfe::world::IObject* object,
             sourcePosition = m_uavPosition;
             radius = m_uavRadius;
         } else if (it->second) {
+            if (!radarServed(it->first, it->second)) continue;      // [CHOSEN, not recovered]
             sourcePosition = it->second->getAbsolutePosition();
             hfe::world::IAbilityGLComp* const ability =
                 static_cast<hfe::world::IAbilityGLComp*>(
@@ -3411,6 +3516,12 @@ void Bf2MenuMapNode::seen(std::vector<MapSeen>& all)
 {
     std::map<unsigned int, hfe::world::IObject*>* const objects = hfe::gameLogic ? hfe::gameLogic->getPcoMap() : nullptr;
     if (!objects || !hfe::world::playerManager->getLocalHumanPlayer()) return;
+    // How far the line of the scan has come and what lies below the drone is measured in parts of this map as it was drawn last. Where a page of ours has always
+    // stood in its place it never was, and the scan found nobody.
+    if (m_fieldb5c.width <= 0.0f || m_fieldb5c.height <= 0.0f) {
+        m_fieldb5c.x = m_fieldb5c.y = 0.0f;
+        m_fieldb5c.width = m_fieldb5c.height = 512.0f;
+    }
     for (std::map<unsigned int, hfe::world::IObject*>::iterator it = objects->begin(); it != objects->end(); ++it) {
         hfe::world::IObject* const object = it->second;
         hfe::io::INetworkable* const known = object ? object->getNetworkable() : nullptr;
@@ -3422,17 +3533,86 @@ void Bf2MenuMapNode::seen(std::vector<MapSeen>& all)
         hfe::world::IPlayerControlObject* const pco = static_cast<hfe::world::IPlayerControlObject*>(object->queryInterface(hfe::world::IID_IPlayerControlObject));
         if (m_satelliteActive && pco && pco->isOccupied()) updateSatelliteTarget(object, known->m_networkableId, m_fielda94);
         if (!m_uavObjects.empty() && owner && owner->getIsAlive() && !owner->getIsManDown()) updateUavTarget(object, known->m_networkableId, 0);
-        bool marked = resolveTimedMarker(known->m_networkableId, nullptr, nullptr, nullptr, nullptr, nullptr);
+        int number = known->m_networkableId;
+        bool marked = resolveTimedMarker(number, nullptr, nullptr, nullptr, nullptr, nullptr);
         hfe::io::INetworkable* const body = !marked && owner && owner->getDefaultVehicle() ? owner->getDefaultVehicle()->getNetworkable() : nullptr;
-        if (body) marked = resolveTimedMarker(body->m_networkableId, nullptr, nullptr, nullptr, nullptr, nullptr);
-        if (marked) all.push_back(MapSeen{object, object->getAbsolutePosition()});
+        if (body) marked = resolveTimedMarker(number = body->m_networkableId, nullptr, nullptr, nullptr, nullptr, nullptr);
+        if (marked) all.push_back(seenAs(object, number, true));
+    }
+    // Whoever is on foot is measured by another loop of the game, that of the players (their type is 23), in the same two ways.
+    const int team = hfe::world::playerManager->getLocalHumanPlayer()->getTeam();
+    if (team == 1 || team == 2) {
+        const std::list<hfe::world::IPlayer*>& others = hfe::world::playerManager->getPlayers(3 - team);
+        for (std::list<hfe::world::IPlayer*>::const_iterator it = others.begin(); it != others.end(); ++it) {
+            hfe::world::IPlayer* const player = *it;
+            hfe::world::IObject* const body = player && player->getIsAlive() ? player->getVehicle() : nullptr;
+            hfe::io::INetworkable* const known = body && body == player->getDefaultVehicle() ? body->getNetworkable() : nullptr;
+            if (!known) continue;
+            if (m_satelliteActive) updateSatelliteTarget(body, known->m_networkableId, m_fielda94);
+            if (!m_uavObjects.empty() && !player->getIsManDown()) updateUavTarget(body, known->m_networkableId, m_field93c[19]);
+            if (resolveTimedMarker(known->m_networkableId, nullptr, nullptr, nullptr, nullptr, nullptr)) all.push_back(seenAs(body, known->m_networkableId, false));
+        }
     }
     for (std::vector<MapTimedMarker>::const_iterator it = m_timedMarkers.begin(); it != m_timedMarkers.end(); ++it)
         if (it->kind == 3) {
             hfe::Vec3 at = hfe::Vec3::getZero();
             mapCoordinatesToWorld(at, it->position);
-            all.push_back(MapSeen{nullptr, at});
+            all.push_back(MapSeen{nullptr, at, 1.0f, false, false});
         }
+}
+
+// As resolveTimedMarker and colorMapIcon have it: a mark of the drone or of the scan fades in the last part of its time.
+MapSeen Bf2MenuMapNode::seenAs(hfe::world::IObject* object, int networkId, bool vehicle)
+{
+    MapSeen one = {object, object->getAbsolutePosition(), 1.0f, false, vehicle};
+    for (std::vector<MapTimedMarker>::const_iterator it = m_timedMarkers.begin(); it != m_timedMarkers.end(); ++it) {
+        if (it->networkId != networkId || it->kind == 3) continue;
+        if (it->kind == 2 && it->initialDuration > 0.0f) one.alpha = (std::max)(0.0f, (std::min)(1.0f, it->remaining / it->initialDuration));
+        const std::map<int, hfe::Vec3>::const_iterator where = scanned().find(networkId);
+        one.still = it->kind == 2 && it->texture == m_fielda94 && where != scanned().end();
+        one.looks = !one.still && (vehicle || it->kind == 2);
+        if (one.still) one.at = where->second;
+        break;
+    }
+    return one;
+}
+
+bool Bf2MenuMapNode::pinScanned(int networkId, MapIconRecord* icon)
+{
+    const std::map<int, hfe::Vec3>::const_iterator where = scanned().find(networkId);
+    if (where == scanned().end() || icon->texture != m_fielda94) return false;
+    projectWorldPosition(where->second, icon);
+    icon->rotation = 0.0f;
+    return true;
+}
+
+bool Bf2MenuMapNode::beamTurn(float& degrees) const
+{
+    degrees = 180.0f - 57.2957795f * m_fieldabc;        // from the south against the clock: updateUavTarget
+    return true;
+}
+
+bool Bf2MenuMapNode::droneTurn(float& degrees) const
+{
+    double told = 0.0;
+    if (hfe::contacts::beam(hfe::command::kDroneZone, told)) degrees = static_cast<float>(told);
+    else return m_uavActive && beamTurn(degrees);
+    return true;
+}
+
+bool Bf2MenuMapNode::scanLine(float& x) const
+{
+    if (!m_satelliteActive || m_fieldb5c.width <= 0.0f || !hfe::settings) return false;
+    x = (m_satelliteScanX / m_fieldb5c.width - 0.5f) * static_cast<float>(hfe::settings->intGet(std::string("GLSWorldSizeX"), 0));       // as updateSatelliteTarget
+    return true;
+}
+
+void Bf2MenuMapNode::falls(std::vector<MapFall>& all) const
+{
+    if (m_airstrikeActive) all.push_back(MapFall{MapFall::Shells, 0, m_airstrikePosition});
+    if (m_suppliesActive) all.push_back(MapFall{MapFall::Crate, 0, m_suppliesPosition});
+    for (std::list<MapVehicleDrop>::const_iterator it = m_vehicleDrops.begin(); it != m_vehicleDrops.end(); ++it)
+        if (it->active) all.push_back(MapFall{MapFall::Vehicle, it->id, it->position});
 }
 
 // BF2.exe 0x00783F90
@@ -3681,6 +3861,7 @@ void Bf2MenuMapNode::collectIconFamily783F90()
             colorMapIcon(owner, &icon, type, true);
             icon.color.a = iconAlpha;
         }
+        else if (object->getNetworkable()) pinScanned(object->getNetworkable()->m_networkableId, &icon);    // [CHOSEN, not recovered] the scan has found it there
 
         type = static_cast<int>(remapMapIconType(
             static_cast<unsigned int>(type), icon.texture, timed,
@@ -3889,13 +4070,14 @@ void Bf2MenuMapNode::collectControlPointIcons(bool supplyLine)
                     pointTransform.m[13] + radiusOffset.y,
                     pointTransform.m[14] + radiusOffset.z
                 };
-                hfe::world::objectManager->getObjectsFromGrid(
-                    centre, pointTemplate->getRadius(), nearby, nullptr);
-
+                // [CHOSEN, not recovered] Retail asks the grid at every flag, in every picture: only to say no where he is in none.
                 bool insideControlPoint = false;
                 hfe::world::IObject* const vehicle = local->getVehicle();
-                if (std::find(nearby.begin(), nearby.end(), vehicle) != nearby.end())
-                    insideControlPoint = local->getIsInsideCP();
+                if (local->getIsInsideCP() && local->getIsAlive()) {
+                    hfe::world::objectManager->getObjectsFromGrid(
+                        centre, pointTemplate->getRadius(), nearby, nullptr);
+                    insideControlPoint = std::find(nearby.begin(), nearby.end(), vehicle) != nearby.end();
+                }
 
                 const hfe::Vec3 pointPosition = {
                     pointTransform.m[12], pointTransform.m[13], pointTransform.m[14]
@@ -4573,10 +4755,10 @@ void Bf2MenuMapNode::collectIconFamily783440()
             headingIcon.rotation = rotation;
         else
             icon.rotation = rotation;
-
         projectWorldPosition(
             hfe::Vec3{transform.m[12], transform.m[13], transform.m[14]},
             &icon);
+        if (timed && networkable) pinScanned(networkable->m_networkableId, &icon);      // [CHOSEN, not recovered] the scan has found him there
 
         if (m_fielda7b) {
             if (lowStatus) {
@@ -4614,6 +4796,18 @@ void Bf2MenuMapNode::collectLocalPlayerIcon()
     icon.rotation = 0.0f;
     icon.texture = m_field93c[18];                                   // +984
     icon.clampToVisibleMap = true;
+
+    // [CHOSEN, not recovered] docs/controls.md, "The free camera". Retail has nobody on the map for whoever is dead; who flies about is where his camera is.
+    if (!local->getIsAlive())
+    {
+        if (!local->getCamera()) return;
+        const hfe::Mat4& eye = local->getCamera()->getTransformation(0.0f);
+        projectWorldPosition(hfe::Vec3{eye.m[12], eye.m[13], eye.m[14]}, &icon);
+        icon.color = Color{1.0f, 1.0f, 1.0f, m_field6fc};
+        icon.rotation = m_field76c - std::atan2(eye.m[8], eye.m[10]);
+        addMapIcon(6, icon);
+        return;
+    }
 
     hfe::world::IObject* const vehicle = local->getVehicle();        // PE IPlayer +0x44
     bool byVehicleType = false;
@@ -4739,6 +4933,37 @@ private:
 };
 
 } // namespace
+
+// [CHOSEN, not recovered] docs/commander.md: the same ones as below, for a page of ours that covers this map.
+void Bf2MenuMapNode::landmarks(std::vector<MapLandmark>& all)
+{
+    std::map<std::string, hfe::world::StrategicObjectHolder*>* const objects = hfe::gameLogic ? hfe::gameLogic->getStrategicObjectMap() : nullptr;
+    hfe::world::IPlayer* const local = hfe::world::playerManager ? hfe::world::playerManager->getLocalHumanPlayer() : nullptr;
+    if (!objects || !local) return;
+    for (const auto& known : *objects) {
+        hfe::world::IObject* const object = known.second ? known.second->getObjectByIndex(0) : nullptr;
+        hfe::world::IStrategicObjectComp* const component = object ? static_cast<hfe::world::IStrategicObjectComp*>(object->getStrategicObjectComponent()) : nullptr;
+        if (!component) continue;
+        std::vector<hfe::world::IObject*> remote;
+        StrategicRemoteControlledPredicator served;
+        hfe::world::getChilds(object, remote, &served, nullptr);
+        MapLandmark one;
+        one.post = 0;
+        if (!remote.empty() && remote.front()) {
+            hfe::world::RemoteControlledObject* const post = static_cast<hfe::world::RemoteControlledObject*>(remote.front());
+            if (post->getTeam() != local->getTeam()) continue;
+            one.post = static_cast<const hfe::world::RemoteControlledObjectTemplate*>(remote.front()->getTemplate())->getRcType();
+        }
+        one.name = known.first;
+        one.destroyed = known.second->getNrDestroyedObjects() > 0;
+        one.icon = one.destroyed ? component->getDestroyedIconName() : component->getIntactIconName();
+        one.at = known.second->getPosition();
+        const hfe::Mat4& stands = object->getAbsoluteTransformation();
+        one.heading = 57.2957795f * std::atan2(stands.m[8], stands.m[10]);
+        one.object = object;
+        all.push_back(one);
+    }
+}
 
 // The strategic-object landmark pass. Every map value is the real
 // StrategicObjectHolder assembled by GameLogic; the first piece supplies the
@@ -4957,6 +5182,10 @@ void Bf2MenuMapNode::collectIconFamily77FC30()
                 if (hfe::command::droneCircle(hfe::command::state().zones, position.x, position.z, metres))
                     radius = static_cast<int>(metres + 0.5f);
                 rotation = m_fieldabc;
+                // [CHOSEN, not recovered] docs/commander.md: where the server measures, its beam is the one that finds them
+                double beamAt = 0.0;
+                if (hfe::contacts::beam(hfe::command::kDroneZone, beamAt))
+                    rotation = static_cast<float>((180.0 - beamAt) * 0.017453292519943295);
                 texture = m_uavTexture;
                 emit = true;
                 emitCentre = true;
@@ -4979,6 +5208,10 @@ void Bf2MenuMapNode::collectIconFamily77FC30()
         } else {
             hfe::world::IObject* const object =
                 hfe::world::objectManager->getObjectFromGrid(it->first);
+            if (object && !radarServed(it->first, nullptr)) {       // [CHOSEN, not recovered] on again as soon as somebody sits in it
+                ++it;
+                continue;
+            }
             if (object) {
                 hfe::world::IAbilityGLComp* const ability =
                     static_cast<hfe::world::IAbilityGLComp*>(
@@ -5168,9 +5401,57 @@ void Bf2MenuMapNode::drawSatellite(System* system, const Rect* bounds,
     colorQuad(&quad, &hfe::hud::mapAlertColors[0]);
     drawContextTexture(context, system, m_fielda90, &quad);
 }
-// [CHOSEN, not recovered] docs/command-assets.md. As drawControlPointLabels writes one of its names, in the middle.
-void Bf2MenuMapNode::drawWord(System* system, const NodeState* state, const Rect* bounds, RenderContext* context, const std::wstring& word, const Color& color)
+// [CHOSEN, not recovered] docs/command-assets.md, "How it looks". Over all that the map has there, so that nothing of it is forgotten: a dark circle with lines that jump in
+// it, its edge, and in its middle what it is and how long it lasts, as far as there is room for that.
+void Bf2MenuMapNode::drawLostPlaces(System* system, const NodeState* state, const Rect* bounds, RenderContext* context)
 {
+    const TextureHandle mask = shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0;
+    const hfe::holes::Box map = {bounds->x, bounds->y, bounds->width, bounds->height};
+    const float middle[2] = {bounds->x + bounds->width * 0.5f, bounds->y + bounds->height * 0.5f};
+    const double time = hfe::g_system ? hfe::g_system->getExactTime() : 0.0;
+    const auto put = [&](const Rect& there, const Color& color, float angle) {
+        Quad quad(&there, bounds);
+        const float own[2] = {there.x + there.width * 0.5f, there.y + there.height * 0.5f};
+        if (angle != 0.0f) rotateQuad(&quad, own, angle);
+        colorQuad(&quad, &color);
+        if (mask) quad.texture2 = mask;
+        drawContextTexture(context, system, 0, &quad);
+    };
+    for (const hfe::holes::Hole& one : s_lost) {
+        hfe::Vec2 at, edge;
+        projectWorldPosition(hfe::Vec3{static_cast<float>(one.x), 1.0f, static_cast<float>(one.z)}, &at);
+        projectWorldPosition(hfe::Vec3{static_cast<float>(one.x + one.radius), 1.0f, static_cast<float>(one.z)}, &edge);
+        const float reach = std::fabs(edge.x - at.x) * m_fieldb5c.width, shown = m_field6fc * static_cast<float>(one.alpha);
+        at.x -= std::floor(at.x + 0.5f);        // as submitMapIcon puts an icon there
+        at.y -= std::floor(at.y + 0.5f);
+        const Rect dot = {m_fieldb5c.x + (0.5f + at.x) * m_fieldb5c.width, m_fieldb5c.y + (0.5f + at.y) * m_fieldb5c.height, 0.0f, 0.0f, 0.0f};
+        Quad turned(&dot, bounds);
+        rotateQuad(&turned, middle, m_field76c);
+        const float x = turned.corners[0].x, y = turned.corners[0].y;
+        if (!(reach > 0.5f) || !(shown > 0.0f) || x + reach < bounds->x || x - reach > bounds->x + bounds->width || y + reach < bounds->y || y - reach > bounds->y + bounds->height)
+            continue;
+        hfe::holes::rows(x, y, reach, map, time, [&](double left, double top, double wide, double high, hfe::holes::Part part, float light) {
+            const Rect there = {static_cast<float>(left), static_cast<float>(top), static_cast<float>(wide), static_cast<float>(high), 0.0f};
+            put(there, part == hfe::holes::Ground ? Color{0.035f, 0.043f, 0.075f, shown} : Color{1.0f, 0.31f, 0.28f, light * shown}, 0.0f);
+        });
+        hfe::holes::ring(x, y, reach, map, [&](double left, double top, double wide, double angle) {
+            const Rect there = {static_cast<float>(left - 0.5 * wide), static_cast<float>(top) - 0.7f, static_cast<float>(wide), 1.4f, 0.0f};
+            put(there, Color{1.0f, 0.31f, 0.28f, shown}, -static_cast<float>(angle));          // rotateQuad turns the other way round
+        });
+        const bool word = reach >= 38.0f && !hfe::command::mapWord().empty();
+        if (word) drawWord(system, state, bounds, context, hfe::command::mapWord(), Color{1.0f, 0.95f, 0.95f, shown}, x, y - 5.0f);
+        if (reach >= 12.0f && one.left > 0) {
+            wchar_t left[16];
+            std::swprintf(left, 16, L"%d:%02d", one.left / 60, one.left % 60);
+            drawWord(system, state, bounds, context, left, Color{1.0f, 0.62f, 0.59f, shown}, x, word ? y + 5.0f : y);
+        }
+    }
+}
+
+// [CHOSEN, not recovered] docs/command-assets.md. As drawControlPointLabels writes one of its names, around that place.
+void Bf2MenuMapNode::drawWord(System* system, const NodeState* state, const Rect* bounds, RenderContext* context, const std::wstring& word, const Color& color, float x, float y)
+{
+    if (!m_fieldc64) return;
     Bf2ColorEffect colorEffect(color.r, color.g, color.b, color.a);
     Bf2EffectNode effectNode(nullptr, &colorEffect);
     if (Effect* const effect = effectNode.getEffectForHud())
@@ -5180,13 +5461,13 @@ void Bf2MenuMapNode::drawWord(System* system, const NodeState* state, const Rect
     Bf2CenterAlignedStyle style(nullptr, static_cast<FontHandle>(m_fieldc64));
     WstringData* const stringData = new WstringData(word.c_str(), "");
     IntData* const typeData = new IntData(0, nullptr);
-    if (shouldUseSecondaryIconTexture()) style.setTexture(m_field928[1]);       // a shader that moves what has the mask of the map moves the word with it
+    if (shouldUseSecondaryIconTexture()) style.setTexture(maskOf(m_field928[1]));       // a shader that moves what has the mask of the map moves the word with it
     transform.setChild(1, &effectNode);
     effectNode.setChild(0, &textNode);
     textNode.setStyleForHud(&style);
     textNode.setStringDataForHud(stringData);
     textNode.setTypeDataForHud(typeData);
-    transform.setPositionForHud(bounds->x + bounds->width * 0.5f + 350.0f, bounds->y + bounds->height * 0.5f + 295.0f);
+    transform.setPositionForHud(x + 350.0f, y + 295.0f);
     transform.setSizeForHud(100.0f, 10.0f);
     const Rect whole = {-400.0f, -300.0f, 800.0f, 600.0f, 0.0f};
     transform.paint(system, state, &whole, bounds, context);
@@ -5233,7 +5514,7 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
     IntData* const typeData = typeAllocation
         ? new(typeAllocation) IntData(0, nullptr) : nullptr;
 
-    if (shouldUseSecondaryIconTexture()) style.setTexture(m_field928[1]);
+    if (shouldUseSecondaryIconTexture()) style.setTexture(maskOf(m_field928[1]));
     transform.setChild(1, &effectNode);
     effectNode.setChild(0, &textNode);
     textNode.setStyleForHud(&style);
@@ -5262,6 +5543,9 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
             stringData->setWideString(m_system, localized.c_str());
         }
         (void)point->getTeam();
+
+        // [CHOSEN, not recovered] docs/command-assets.md: nothing is named where the enemy blinds his side.
+        if (s_dark || hfe::holes::hides(s_lost, object->getAbsolutePosition().x, object->getAbsolutePosition().z)) continue;
 
         hfe::Vec2 mapPosition{0.0f, 0.0f};
         hfe::Vec2 position{0.0f, 0.0f};

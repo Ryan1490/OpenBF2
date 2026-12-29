@@ -50,6 +50,8 @@ public:
     float getEntryRadius() const;
     float getCollisionStartRadius() const;
     void  destroyZipline();                              // object-manager forward
+    // [CHOSEN, not recovered] docs/bot-soldiers.md: its two ends.
+    bool  hangs(Vec3& low, Vec3& high, int& riders) const;
     void  updateTimeOut(float deltaTime);
     float getZiplineHeight();
     float getAbsoluteTop();

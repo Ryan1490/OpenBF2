@@ -45,6 +45,12 @@
 #include "../IO/Stream/IStream.h"
 #include "../Physics/IPhysicsNode.h"
 #include "../Game/Kits/CameraSound.h"
+#include "../Game/Common/OpenBF2Channel.h"
+#include "../Game/Functions/FunctionEngine.h"
+#include "../Game/IGameLogic.h"
+#include "SoundPolicy.h"
+#include "../Physics/HeightmapCluster.h"
+#include "../Scene/Object/WindManager.h"
 #include "../Scene/Object/ObjectManager.h"
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Scene/Object/PlayerManager.h"
@@ -231,12 +237,35 @@ bool s_cover = false, s_havePosition = false;
 Vec3 s_lastPosition;
 std::uintptr_t s_lastOwner = 0;
 
+// [CHOSEN, not recovered] #15, #16, #21. Only the effective value reaches
+// the mixer. Keep the mod's request while waiting for the server.
+void syncSoundMix(ISoundEngine* e, bool newLevel = false)
+{
+    auto& session = soundpolicy::session();
+    const bool guest = gameLogic && !gameLogic->isServer();
+    const bool welcome = guest && openbf2_channel::clientServerProtocolVersion() != 0;
+    const bool declared = functions::has(functions::AudioMix);
+    if (!session.update(declared, functions::on(functions::AudioMix), guest, welcome, newLevel))
+        return;
+    e->setProperty("sound-rework", session.active ? 1.0f : 0.0f);
+    s_havePosition = s_cover = false;
+    s_room = acoustics::Room();
+    e->setProperty("facade-return", 0);
+    e->setProperty("facade-axis", 0);
+    e->setProperty("facade-diagonal", 0);
+    if (std::getenv("BF2_AUDIO_TRACE"))
+        std::fprintf(stderr, "[AUDIO] mix declared=%d request=%d guest=%d welcome=%d active=%d level=%d\n",
+                     int(declared), session.request, int(guest), int(welcome), int(session.active), int(newLevel));
+}
+
 void updateAcousticSpace(ISoundEngine* e, const Vec3& p, world::IObject* ignore)
 {
     s_budget.begin();
     s_rays = s_reuse = 0;
     const bool active = e->getProperty("sound-rework") >= 0.5f;
-    s_cover = active && e->getProperty("acoustic-cover") > 0.0f;
+    const bool cover = active && e->getProperty("acoustic-cover") > 0.0f;
+    if (cover != s_cover) ++s_view;
+    s_cover = cover;
     // [CHOSEN, not recovered] #16. Refresh on the next regular budget,
     // never from a physics or replication callback.
     acoustics::Changes& changed = acoustics::changes();
@@ -371,6 +400,8 @@ void BfSound::init()
     engine()->setSoundTrace(this);
     engine()->setProfilerClient(profilerClient);
     engine()->setListenerReverb(0.0f);
+    soundpolicy::session() = soundpolicy::Session();
+    syncSoundMix(engine());
     engine()->setProperty("soundfile-use-usagerefcount", 1.0f);
     if (*s_optLateLoading)
         engine()->setInteractiveMode(true);
@@ -427,6 +458,7 @@ void BfSound::update(int steps)
         g_system->restoreFPUExceptions();
         return;
     }
+    syncSoundMix(engine());
     // [CHOSEN, not recovered] Held back once at most; a step that finds one waiting runs both.
     if (s_listenerIsCamera && !m_forceUpdate && !s_heldSteps
         && engine()->getProperty("sound-rework") > 0.0f && engine()->getProperty("spread-load") > 0.0f)
@@ -528,6 +560,31 @@ void BfSound::refreshListener()
     g_system->restoreFPUExceptions();
 }
 
+// [CHOSEN, not recovered] #21. Game thread, once per audio update. The
+// global wind already includes weather. No local wind search or extra ray.
+namespace {
+ambience::Exposure listenerAir(const Vec3& p, const Vec3& speed, const Mat4& basis,
+                               float roof, float cabin)
+{
+    float above = 0;
+    auto* ground = static_cast<world::IHeightmapCluster*>(world::heightmapCluster);
+    if (ground && std::isfinite(p.x) && std::isfinite(p.z) &&
+        ground->isInsideHeightmapCluster(p.x,p.z) && ground->getHeightmapInWorldCoords(p.x,p.z)) {
+        const float terrain = ground->getHeightInWorldCoords(p.x,p.z);
+        const float water = ground->getWaterLevelInWorldCoords(p.x,p.z);
+        above = p.y - (water > terrain ? water : terrain);
+    }
+    ambience::Point wind = {};
+    if (world::windManager) {
+        const Vec3& v = static_cast<world::WindManager*>(world::windManager)->getGlobalWind();
+        if (std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z))
+            wind = {v.x,v.y,v.z};
+    }
+    return ambience::exposure({speed.x,speed.y,speed.z}, wind,
+        {basis.m[8],basis.m[9],basis.m[10]}, above, roof, cabin);
+}
+}
+
 // Wind, group fades, the listener state (reverb from the environment probe on the
 // matrix's translation, position = translation column, orientation = the Z row as facing and the
 // Y row as up, velocity), then the engine's update - with one step while a forced update is
@@ -541,14 +598,33 @@ void BfSound::update(int steps, const Mat4& listener, const Vec3& velocity, bool
     g_system->storeAndTurnOffFPUExceptions();
     if (steps > 0 || m_forceUpdate)
     {
-        updateWind(windActive);
-        fadeWind(m_forceUpdate ? 1 : steps);                // [CHOSEN, not recovered]
+        ISoundEngine* e = engine();
+        syncSoundMix(e);
+        const bool local = e->getProperty("sound-rework") >= 0.5f &&
+                           e->getProperty("local-ambience") > 0.0f && !e->getInteractiveMode();
+        const Vec3* translation = reinterpret_cast<const Vec3*>(&listener.m[12]);
+        const float roof = computeListenerReverb(*translation);
+        if (local) {
+            const auto air = listenerAir(*translation,velocity,listener,roof,
+                                         e->getProperty("listener-3d-obstruction"));
+            e->setProperty("listener-air",air.mapLevel);
+            // Fade a stopped listener even when a mod has a nonzero first
+            // envelope value. The seat still decides whether wind can play.
+            const float previous = m_windSound ? m_windParam : 0.0f;
+            updateWind(windActive && air.motionSpeed > 0.0f);
+            if (m_windSound && m_windLeaving)
+                m_windParam = previous;
+            else if (m_windSound && m_windFactor >= 1.0f)
+                m_windParam = clampf(air.motionSpeed / m_windFactor, 0.0f, 1.0f);
+        } else {
+            updateWind(windActive);
+        }
+        fadeWind(m_forceUpdate ? 1 : steps);
         updateGroups();
         m_listenerVelocity = velocity;
         m_listenerMatrix   = listener;
-        const Vec3* translation = reinterpret_cast<const Vec3*>(&m_listenerMatrix.m[12]);
-        ISoundEngine* e = engine();
-        e->setListenerReverb(computeListenerReverb(*translation));
+        translation = reinterpret_cast<const Vec3*>(&m_listenerMatrix.m[12]);
+        e->setListenerReverb(roof);
         updateAcousticSpace(e, *translation, m_ignoreObject.get());
         engine()->setListenerPosition(translation);
         engine()->setListenerOrientation(reinterpret_cast<const Vec3*>(&m_listenerMatrix.m[8]),
@@ -866,6 +942,11 @@ void* BfSound::getTriggerList() { return 0; }
 // BF2.exe 0x007DE3B0
 void BfSound::setProperty(const std::string& name, float value)
 {
+    if (name == "sound-rework") {
+        soundpolicy::session().request = std::isfinite(value) && value >= 0.5f ? 1 : 0;
+        syncSoundMix(engine());
+        return;
+    }
     if (setSoundRule(name, value))                  // [CHOSEN, not recovered] sound rework
         return;
     engine()->setProperty(name.c_str(), value);
@@ -1142,6 +1223,9 @@ void BfSound::handleEvent(EventCategory category, unsigned int id, EventNode* /*
         return;
     if (id == 3)                                    // CEPostLoad
     {
+        s_heldSteps = 0;
+        s_listenerIsCamera = s_heldThisFrame = false;
+        syncSoundMix(engine(), true);
         loadGameSounds();
         // BF2.exe 0x007E037B: AudioTweak uses Console's shared output object at 0x00A02FF0.
         std::string& out = io::Console::ignoredString_;
@@ -1917,6 +2001,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("audio.spottedRepeat", int, true, radio_mix::level
                              radio_mix::setRepeat, kBfSoundConsoleTag)
 // [CHOSEN, not recovered] docs/cameras.md: how loud the camera of a mate is.
 BF2_CONSOLE_PROPERTY_FN_NAMED("audio.cameraVolume", int, true, camerasound::volume(), camerasound::setVolume, kBfSoundConsoleTag)
+// [CHOSEN, not recovered] docs/kits.md: how much of the battle is heard while he is dead and chooses where he comes in.
+BF2_CONSOLE_PROPERTY_FN_NAMED("audio.waitVolume", int, true, camerasound::waitVolume(), camerasound::setWaitVolume, kBfSoundConsoleTag)
 #endif
 ConsoleObjectList& bfSoundConsoleObjects() { return consoleBindingList(kBfSoundConsoleTag); }
 

@@ -7,6 +7,18 @@
 #include "Soldier.h"
 #include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 #include "SoldierPoseBatch.h"                                      // [CHOSEN, not recovered] docs/jobs.md
+#include "CoverPose.h"                                             // [CHOSEN, not recovered] docs/bot-soldiers.md
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#include "../../../Animation/BoneAnimation/LayerRuntime.h"
+#endif
+#if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
+#include "ProneClearance.h"
+#include <chrono>
+#include <cstdio>
+#endif
+#if defined(BF2_BODY_TURN) && BF2_BODY_TURN && !DEDICATED
+#include "../../Main/VisualTurn.h"
+#endif
 #include "../../../Platform/X87Compat.h"
 #include "../../../Physics/SoldierArithmetic.h"
 #include "../../../Physics/SoldierAnimationArithmetic.h"
@@ -43,6 +55,9 @@
 #include "../../../Animation/BoneAnimation/Skeleton.h"   // initAnimation makes two
 #include "../../../Animation/BoneAnimation/RagDoll.h"
 #include "../../../Animation/BoneAnimation/AnimationSystem.h"   // the manager at ds:0x8AB0F88
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+#include "../../../Animation/BoneAnimation/ViewPosture.h"
+#endif
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"   // "fallingWeapon"
 #include "../ICameraObject.h"
 #include "../IObject.h"
@@ -93,12 +108,23 @@
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h" // handleFrameUpdate's active-weapon reconciliation
 #include "../../../Scene/Object/ObjectPredicator.h"  // ProjectileVsTargetPredicator - dropKit's ray
 #include "../../../Sound/BfSound.h"                  // g_bfSound - stopTinnitus
+#include "../../Feel/FeelEngine.h"                  // [CHOSEN, not recovered] docs/stun.md
 #include "../../SingletonServer.h"                   // m_iNametagManager - stopManDownEffect's client arm
 #include "../../Main/Game.h"                         // isDedicated() - the same arm (inline true on the server)
 #include "../../../Scene/Object/WorldObjTemplPortal/PortalManager.h"   // purgePortalPassingObject (SimpleObject)
 #include "../../../Scene/Object/ObjectUtil.h"    // setNetworkableComp
 #include "../../Weather/WeatherGround.h"
 #include "../../Kits/SpawnCamera.h"
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+#include "FirstPersonMotion.h"
+#endif
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+#include "FirstPersonBody.h"
+#if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
+#include "FirstPersonShoulders.h"
+#include "../../../Geom/ShoulderPose.h"
+#endif
+#endif
 
 namespace dice {
 namespace hfe {
@@ -1211,6 +1237,11 @@ void Soldier::increaseSoldierCameraTransformation(float dx, float dy)
     m_cameraYaw   += dx * mod * g_lookFactorX;
     m_cameraPitch += mod * dy * g_lookFactorY;
 #endif
+#if defined(BF2_BODY_TURN) && BF2_BODY_TURN && !DEDICATED
+    // [CHOSEN, not recovered] #11. Reuse the already scaled, unconsumed
+    // mouse input. Never sample the input device a second time.
+    visualturn::input() = {m_characterMode == 1 && !m_ragDoll && m_pose < 2, m_cameraYaw};
+#endif
     updateCameraTransformation();
 }
 
@@ -1557,7 +1588,12 @@ void Soldier::playDamageAnimations()
 #endif
 
     if (m_characterMode == 1)
+    {
         m_animationSystem3P->playPostTrigger(std::string(trigger), false);   // +0x20
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+        anim::layers::hit(this);
+#endif
+    }
 }
 
 // [CHOSEN, not recovered] Battlefield 2 has no gestures; the conditions are those of Battlefield 2142
@@ -1568,8 +1604,19 @@ const char* Soldier::playEmote(const std::string& name)
 {
     if (name.empty())
         return "no name";
-    if (m_characterMode != 1 || !m_animationSystem3P)
-        return "soldier not shown in third person";
+    if (m_characterMode != 1 || !m_animationSystem3P) {
+#if BF2_LOCAL_RADIO
+        // [CHOSEN, not recovered] #19. No hidden 3P post-trigger.
+        auto* player=playerManager?playerManager->getLocalHumanPlayer():nullptr;
+        if (m_characterMode || !m_animationSystem3P || m_byte27F[1] || !unified::requested() ||
+            !hybrid::enabled() || !gameLogic || !gameLogic->isServer() ||
+            !player || player!=getOccupingPlayer() || !player->hasFirstPersonView() ||
+            player->getVehicle()!=static_cast<IObject*>(this) || m_isManDown ||
+            m_isSwimming || m_isSkyDiving || !m_soldierTemplate ||
+            shoulders::profiles().get(m_soldierTemplate)==0)
+#endif
+            return "soldier not shown in third person";
+    }
     if (m_ragDoll)
         return "ragdoll";
     if (getIsSprinting())
@@ -1584,7 +1631,33 @@ const char* Soldier::playEmote(const std::string& name)
     if (itemTemplate && itemTemplate->getClassID() == CID_GenericFireArmTemplate
         && !static_cast<const GenericFireArmTemplate*>(itemTemplate)->m_allowEmoteAnimation)
         return "weapon forbids it";
+#if BF2_LOCAL_RADIO
+    if (!m_characterMode) {
+        auto* arms=static_cast<anim::Skeleton*>(m_animSkeleton);
+        auto* rig=m_collisionSkeleton;
+        if (!itemTemplate || itemTemplate->getClassID()!=CID_GenericFireArmTemplate ||
+            !arms || !rig || !unified::matches(arms->m_boneTemplates,arms->m_boneCount,
+                                               rig->m_boneTemplates,rig->m_boneCount))
+            return "unsupported first person grip";
+        if (!anim::layers::beginRadio(this,item,m_animationSystem3P,name))
+            return "unsupported first person gesture";
+        auto& state=anim::layers::lookup(this);
+        state.serial=0;
+        if (std::getenv("BF2_INPUT_SCRIPT"))
+            std::fprintf(stderr,"BF2_RADIO_1P begin=%u variant=%u duration=%.3f\n",
+                         state.gesture.code,state.gesture.variant,state.gesture.duration);
+        return nullptr;
+    }
+#endif
 
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#if defined(BF2_ANIM_GESTURES) && BF2_ANIM_GESTURES && defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG
+    if (m_collisionSkeleton && m_collisionSkeleton->m_transforms &&
+        geom::body::accepts(m_collisionSkeleton->m_boneTemplates,m_collisionSkeleton->m_boneCount)
+        && anim::layers::beginRadio(this,item,m_animationSystem3P,name))
+        return 0;
+#endif
+#endif
     return m_animationSystem3P->playPostTrigger(name, false)
         ? 0 : "unknown trigger or animation system busy";
 }
@@ -1980,10 +2053,121 @@ Soldier::~Soldier()
     }
 }
 
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+namespace localbody {
+static View view{};
+static const void* mover=nullptr;
+static hybrid::Motion motion{};
+#if BF2_LOCAL_RADIO
+static unified::SupportPose support{};
+static bool detached=false;
+extern "C" __declspec(dllexport) const Mat4* BF2_LocalArmV1(
+        const void* geometry,const void* bones) {
+    return view.ready && detached && view.geometry==geometry && view.arms==bones
+        ? support.bones : nullptr;
+}
+// Local render preparation runs after the native camera and hand IK.
+// Re-resolve the mod's clip, never retain a resource across an update.
+static void connect(const SoldierTemplate* source,const anim::Skeleton* arms,
+                    anim::IAnimationSystem* system,const void* item,const Mat4& eye) {
+    auto* ref=source->getSkeleton1P();
+    auto* rig=source->getSkeleton3P();
+    if (!ref || !rig || !ref->m_transforms || ref->m_boneTemplates!=arms->m_boneTemplates ||
+        ref->m_boneCount!=arms->m_boneCount || shoulders::profiles().get(source)==0 ||
+        !unified::matches(arms->m_boneTemplates,arms->m_boneCount,
+                          rig->m_boneTemplates,rig->m_boneCount)) return;
+    auto& state=anim::layers::lookup(view.owner);
+    const auto& g=state.gesture;
+    geom::body::Layer l{};
+    bool apply=false;
+    if (item && state.item==item && g.code && g.weight>0) {
+        const auto* clip=anim::VisualBinding::gesture(system,g.code,g.variant);
+        apply=clip && anim::VisualBinding::sample(*clip,g.time,geom::body::Support,g.weight,l) &&
+              support.solve(arms->m_transforms,ref->m_transforms,view.absolute,l);
+        if (apply) {
+            static const bool trace=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+            const auto before=ground::pos(support.bones[5]);
+            support.frameInView(eye,g.weight);
+            if (trace && g.weight>.99f) {
+                using namespace geom::body;
+                const auto a=localOf(eye,ground::sub(before,ground::pos(eye)));
+                const auto b=localOf(eye,ground::sub(ground::pos(support.bones[5]),ground::pos(eye)));
+                std::fprintf(stderr,"BF2_RADIO_FRAME code=%u before=%.4f/%.4f/%.4f after=%.4f/%.4f/%.4f\n",
+                             g.code,a.x,a.y,a.z,b.x,b.y,b.z);
+                const auto tip=localOf(eye,ground::sub(ground::pos(support.bones[13]),ground::pos(eye)));
+                const auto palm=localOf(eye,ground::sub(ground::pos(support.bones[10]),ground::pos(eye)));
+                std::fprintf(stderr,"BF2_RADIO_HAND code=%u palm=%.4f/%.4f/%.4f tip=%.4f/%.4f/%.4f\n",
+                             g.code,palm.x,palm.y,palm.z,tip.x,tip.y,tip.z);
+            }
+        }
+    }
+    const bool joined=unified::join(view.absolute,arms->m_transforms,ref->m_transforms,
+                                    apply?&support:nullptr);
+    detached=joined && apply;
+    static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+    if (scripted) {
+        static unsigned samples=0;
+        if (g.code || samples++%120==0) {
+            const float distance=detached?ground::length(ground::sub(
+                ground::pos(support.bones[5]),ground::pos(arms->m_transforms[7]))):0;
+            std::fprintf(stderr,"BF2_RADIO_1P joined=%d code=%u t=%.4f w=%.3f tracks=%u arm=%d distance=%.4f\n",
+                int(joined),g.code,g.time,g.weight,l.count,int(detached),distance);
+        }
+    }
+}
+#endif
+#if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#19. Only the local pose
+// copy is adjusted, after the native hands and item were published.
+static shoulders1p::Follow shoulderFollow{};
+static void followShoulders(const SoldierTemplate* source,const anim::Skeleton* arms,
+                            const void* camera,bool host,float dt) {
+    auto* ref=source->getSkeleton1P();
+    auto* rig=source->getSkeleton3P();
+    const float weight=shoulders::amount(shoulders::profiles().get(source),shoulders::requested(),host);
+    const bool match=ref && rig && ref->m_boneTemplates==arms->m_boneTemplates &&
+        ref->m_boneCount==arms->m_boneCount &&
+        shoulders1p::compatible(arms->m_boneTemplates,arms->m_boneCount,
+                               rig->m_boneTemplates,rig->m_boneCount);
+    const bool applied=shoulderFollow.apply(view.absolute,match?ref->m_transforms:nullptr,
+                       arms->m_transforms,view.owner,camera,weight,dt,view.ready);
+    static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+    if (scripted) {
+        static unsigned samples=0;
+        if ((samples++%30)==0)
+            std::fprintf(stderr,"BF2_SHOULDERS pose=%u host=%d match=%d active=%d weight=%.2f sine=%.6f\n",
+                         view.pose,int(host),int(match),int(applied),weight,ground::length(shoulderFollow.swing));
+    }
+}
+#endif
+void capture(const void* owner,float x,float z,float speed) {
+    if (hybrid::enabled()) { mover=owner; motion={x,z,speed}; }
+}
+// Borrowed for the same visual frame as the native geometry and bones.
+// Never publish a stale packet to another soldier, camera or spawn.
+extern "C" __declspec(dllexport) bool BF2_LocalBodyV1(
+    const void* geometry,const void* bones,hybrid::Packet* out) {
+    if (!view.ready || view.geometry!=geometry || view.arms!=bones || !out) return false;
+    *out={view.body.mesh,view.kit.mesh,view.kitGeom,view.absolute,view.pose,view.phase};
+    return true;
+}
+}
+#endif
 // Deletes the ragdoll and both owned skeleton/animation-system pairs, clearing their pointers.
 // BF2.exe 0x0061C9D0; bf2_w32ded.exe 0x005BC150; ELF 0x081B25C0.
 void Soldier::releaseAnimation()
 {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+    if (firstview::enabled()) firstview::local().forget(static_cast<IObject*>(this));
+#endif
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+#if BF2_LOCAL_RADIO
+    if (unified::requested() && localbody::view.owner==this)
+        anim::layers::lookup(this).gesture={};
+#endif
+    if (localbody::view.owner==this) localbody::view.release();
+    if (localbody::mover==this) localbody::mover=nullptr;
+#endif
     if (m_ragDoll)
     {
         delete m_ragDoll;                                   // ~RagDoll + operator delete
@@ -2027,6 +2211,66 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
     }
 
     applyAnimationsOnSkeleton(deltaTime, true);                           // tail call, 0x81B5D60
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+    auto& view=localbody::view;
+    if (m_characterMode!=0 || !hybrid::enabled()) {
+#if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
+        if (view.owner==this && shoulders::requested()) localbody::shoulderFollow={};
+#endif
+        return;
+    }
+    auto* player=playerManager ? playerManager->getLocalHumanPlayer() : nullptr;
+    if (!player || player!=getOccupingPlayer()) {
+        if (view.owner==this) view.ready=false;
+        return;
+    }
+    if (view.owner!=this) { view.release(); view.owner=this; }
+    auto* arms=static_cast<anim::Skeleton*>(m_animSkeleton);
+    void* geometry=object_detail::LayoutAccess::geometry(this);
+    if (m_ragDoll || m_isManDown || m_ladderId || !player->hasFirstPersonView() ||
+        player->getVehicle()!=static_cast<IObject*>(this) || !geometry || !arms ||
+        !arms->m_transforms || !m_soldierTemplate || localbody::mover!=this) {
+        view.ready=false; return;
+    }
+    if (view.geometry!=geometry || view.arms!=arms->m_transforms) view.ready=false;
+    view.geometry=geometry; view.arms=arms->m_transforms;
+    bool solved=view.evaluate(m_soldierTemplate->getSkeleton3P(),m_animationSystem3P,
+                              localbody::motion,unsigned(m_pose),unsigned(m_soldierSpeedIndex),deltaTime);
+    float retreat=0;
+    if (solved) {
+        auto* camera=getSoldierCamera();
+        auto* object=camera ? static_cast<IObject*>(camera->queryInterface(IID_IObject)) : nullptr;
+        if (!object) { view.ready=false; return; }
+        const Mat4& eye=object->getRelativeTransformation();
+#if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
+        if (shoulders::requested())
+            localbody::followShoulders(m_soldierTemplate,arms,camera,gameLogic && gameLogic->isServer(),deltaTime);
+#endif
+        retreat=hybrid::clearance(eye.m[14],view.absolute[0].m[14],
+                                  view.absolute[12].m[14],view.absolute[13].m[14]);
+        if (!(std::fabs(eye.m[14])<2 && retreat<1.6f)) { view.ready=false; return; }
+        for (auto& bone:view.absolute) bone.m[14]-=retreat;
+#if BF2_LOCAL_RADIO
+        localbody::detached=false;
+        if (unified::requested() && gameLogic && gameLogic->isServer() &&
+            !m_isSwimming && !m_isSkyDiving && !m_ziplineId && !m_grapplingHookId)
+            localbody::connect(m_soldierTemplate,arms,m_animationSystem3P,getItem(m_activeItemIndex),eye);
+#endif
+        view.body.bind(geometry);
+        void* kit=m_kit ? object_detail::LayoutAccess::geometry(m_kit) : nullptr;
+        view.kit.bind(kit);
+        view.kitGeom=kit ? geometry_part::getSubgeom(kit) : -1;
+    }
+    view.ready=solved && view.body.mesh;
+    static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+    if (scripted) {
+        static unsigned samples=0;
+        if ((samples++%30)==0)
+            std::fprintf(stderr,"BF2_HYBRID pose=%d speed=%.2f gait=%u phase=%.3f ready=%d kit=%d feet=%.3f/%.3f retreat=%.3f\n",
+                m_pose,localbody::motion.speed,view.gait,view.phase,int(view.ready),view.kitGeom,
+                view.absolute[4].m[13],view.absolute[9].m[13],retreat);
+    }
+#endif
 }
 
 // Updates ragdoll presentation, animation, device deployment and movement cooldowns.
@@ -2111,6 +2355,49 @@ void Soldier::handleFrameUpdate(float deltaTime)
     }
 
     updateAnimationSystems(deltaTime);
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+    // [CHOSEN, not recovered] #19. ObjectDrawer calls handleVisualUpdate
+    // after both view matrices have been set. Publish this frame's motion
+    // here, before BF2Render reads the native camera.
+    if (m_characterMode==0 && !m_byte27F[1] && firstview::enabled()) {
+        auto& film=firstview::local();
+        auto* player=playerManager ? playerManager->getLocalHumanPlayer() : nullptr;
+        if (film.moving==this && player && player==getOccupingPlayer() &&
+            !m_ragDoll && !m_isManDown && !m_ladderId && !m_isSwimming && !m_isSkyDiving &&
+            player->hasFirstPersonView() && player->getVehicle()==static_cast<IObject*>(this) &&
+            !m_ownCameras.empty() && getSoldierCamera()) {
+            auto& in=film.in;
+            in.owner=static_cast<IObject*>(this);
+            in.camera=getSoldierCamera();
+            in.pose=unsigned(m_pose);
+            in.air=m_byte27D;
+            in.phase=-1;
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P
+            // The body advances its clock after sampling for the previous
+            // draw. Its stored phase is the next sample, not the last pose.
+            const auto& body=localbody::view;
+            if (body.ready && body.owner==this && body.pose==in.pose)
+                in.phase=body.phase;
+#endif
+            in.health=-1;
+            auto* armor=static_cast<IArmorGLComp*>(getArmorComponent());
+            const float maximum=armor ? armor->getMaxHitPoints() : 0;
+            if (maximum>0) {
+                const float health=armor->getHitPoints()/maximum;
+                if (health>=0 && health<=1) in.health=health;
+            }
+            IObject* item=getItem(m_activeItemIndex);
+            auto* weapon=item && !(item->getFlags()&1u) ?
+                static_cast<IWeaponObject*>(item->queryInterface(IID_IWeaponObject)) : nullptr;
+            in.item=weapon;
+            in.zoom=weapon && weapon->getZoom();
+            in.reload=weapon && weapon->isReloading();
+            film.fresh=true;
+        } else if (film.moving==this || film.in.owner==static_cast<IObject*>(this)) {
+            film={};
+        }
+    }
+#endif
 
     if (m_deployAnimationActive)
     {
@@ -2183,6 +2470,8 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
     bool sprintBlocked = false;
     if (isWalking() || getParent() || m_pose == 2 || m_pose == 1
         || (getOccupingPlayer() && getOccupingPlayer()->getBlurValue() > 0.0f))     // IPlayer +0x2B8
+        sprintBlocked = true;
+    if (!sprintBlocked && getOccupingPlayer() && !feel::mayRun(*getOccupingPlayer()))   // [CHOSEN, not recovered] docs/stun.md
         sprintBlocked = true;
 
     float sprintFactor;
@@ -2358,6 +2647,27 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
         // ELF 081AB679..081AB6A5 queries the view before the armor status.
         const bool firstPerson=getOccupingPlayer()->hasFirstPersonView();
         if (objectArmorComp(this)->getStatus()!=1) {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+            // [CHOSEN, not recovered] Ryan1490/OpenBF2#19. This is the human
+            // on-foot camera path, never getCollisionSkeleton, death or revive.
+            const int nextMode=firstPerson ? 0 : 1;
+            if (nextMode!=m_characterMode && !m_byte27F[1] && !m_ragDoll && !m_isManDown &&
+                !m_ladderId && getOccupingPlayer()->getVehicle()==static_cast<IObject*>(this) &&
+                anim::ViewPosture::requested()) {
+                auto* source=firstPerson ? m_animationSystem3P : m_animationSystem1P;
+                auto* target=firstPerson ? m_animationSystem1P : m_animationSystem3P;
+                anim::ViewPosture::select(source,target,m_pose,nextMode,false);
+                IObject* item=getItem(m_activeItemIndex);
+                if (item && !(item->getFlags() & 1u)) {
+                    auto* bundle=static_cast<IAnimatedBundle*>(item->queryInterface(IID_IAnimatedBundle));
+                    if (bundle) {
+                        bundle->setActiveAnimationSystem(nextMode);
+                        auto* held=static_cast<anim::IAnimationSystem*>(bundle->getActiveAnimationSystem());
+                        if (held!=target) anim::ViewPosture::select(source,held,m_pose,nextMode,true);
+                    }
+                }
+            }
+#endif
             setCharacterMode(firstPerson ? 0 : 1);
         } else if (!getOccupingPlayer()->getIsManDown()) {
             setCharacterMode(1);
@@ -3329,6 +3639,13 @@ void Soldier::setCharacterMode(int mode)
 {
     if (mode == m_characterMode)
         return;
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+    if (!m_byte27F[1] && firstview::enabled())
+        firstview::local().forget(static_cast<IObject*>(this));
+#endif
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+    if (localbody::view.owner==this) localbody::view.ready=false;
+#endif
     m_characterMode = mode;
     applyAnimationsOnSkeleton(0.0f, true);                   // [FRONTIER]
 }
@@ -3394,6 +3711,10 @@ void Soldier::startManDownEffect()
         camera->setViewMode(static_cast<CameraViewMode>(1), 0, false);        // +0x18
     g_bfSound->startManDown();                                                // +0x80
     eventManager->postEvent(ECGameLogic, 13, g_bfSound->getTinnitusSetup(), 0.0f);   // +0x74 > +0x14
+#if !DEDICATED
+    if (feel::ownDown(*getOccupingPlayer()))                                  // [CHOSEN, not recovered] docs/stun.md: the picture stays, the sound is of the mod
+        g_bfSound->stopTinnitus();
+#endif
 }
 
 // Stops the local occupant's man-down effect and refreshes client nametag tracking.
@@ -4360,14 +4681,20 @@ void Soldier::updateCameraTransformation()
     // aborts on pose > 3. Using it rather than indexing the template directly keeps that guard.
     const Vec3& target = getPoseCameraPosition(pose);      // SoldierTemplate +424 + 12 * pose
 
+    // [CHOSEN, not recovered] docs/bot-soldiers.md, "The pose": who leans past the edge of a wall sees and shoots from there.
+    IPlayer* const himself = getParent() || m_pose > 1 ? 0 : getOccupingPlayer();
+    const float lean = himself ? coverpose::leanOf(himself->getId()) : 0.0f;
+    const float aside = target.x + coverpose::kLeanEyes * lean, high = target.y - 0.05f * std::fabs(lean);
+    const float goes = lean != 0.0f && follow < 0.35f ? 0.35f : follow;
+
     // ease the camera towards this pose's eye position
 #if DEDICATED && !defined(_MSC_VER)
-    out.m[12]=soldier_animation_arithmetic::blend(bf2x87::wide(target.x),here.x,bf2x87::wide(follow));
-    out.m[13]=soldier_animation_arithmetic::blend(bf2x87::wide(target.y),here.y,bf2x87::wide(follow));
+    out.m[12]=soldier_animation_arithmetic::blend(bf2x87::wide(aside),here.x,bf2x87::wide(goes));
+    out.m[13]=soldier_animation_arithmetic::blend(bf2x87::wide(high),here.y,bf2x87::wide(follow));
     out.m[14]=soldier_animation_arithmetic::blend(bf2x87::wide(target.z),here.z,bf2x87::wide(follow));
 #else
-    out.m[12] = here.x + (target.x - here.x) * follow;
-    out.m[13] = here.y + (target.y - here.y) * follow;
+    out.m[12] = here.x + (aside - here.x) * goes;
+    out.m[13] = here.y + (high - here.y) * follow;
     out.m[14] = here.z + (target.z - here.z) * follow;
 #endif
 
@@ -4391,6 +4718,47 @@ bool turnsInPlaceOnce(Soldier* soldier)
 #endif
 }
 } // anonymous namespace
+#endif
+
+#if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#12. Called from authoritative
+// on-foot input only. Static scenery, Col2, no collision-skeleton callbacks.
+namespace {
+struct LineLodScope {
+    int saved;
+    LineLodScope() : saved(objectManager->getOverrideLineTestLod()) {
+        objectManager->setOverrideLineTestLod(2);
+    }
+    ~LineLodScope() { objectManager->setOverrideLineTestLod(saved); }
+};
+struct ProneScenery : ObjectFlagPredicator {
+    ProneScenery() : ObjectFlagPredicator(0x100u) {}
+    bool predicate(IObject* object) override {
+        return object->getTemplate()->getClassID()!=CID_SoldierTemplate &&
+               ObjectFlagPredicator::predicate(object);
+    }
+};
+prone::Result proneRoom(const Vec3& pos,float previous,float next,bool entering) {
+    if (!objectManager || !heightmapCluster) return {};
+    LineLodScope scope;
+    ProneScenery filter;
+    const float floorY=pos.y-1.f;
+    const auto ray=[&](prone::Point p,prone::Point d,prone::Hit& hit) {
+        const Vec3 from={pos.x+p.x,floorY+p.y,pos.z+p.z};
+        const Vec3 delta={d.x,d.y,d.z};
+        IObject* object=nullptr;
+        Vec3 point{},normal{};
+        int part=0;
+        if (!objectManager->intersectLine(object,point,normal,part,from,delta,&filter,
+                                          false,false,true,false,0)) return false;
+        hit={{point.x-pos.x,point.y-floorY,point.z-pos.z},{normal.x,normal.y,normal.z}};
+        return true;
+    };
+    // Include the spread of the prone boots when lying parallel to a wall.
+    // Keep approximately the same fore/aft reach as the original trial.
+    return prone::resolve({.53f,.83f,.40f},previous,next,entering,ray);
+}
+}
 #endif
 
 // Processes a copy of input for look, movement, stance and firing without modifying the caller's input.
@@ -4611,6 +4979,9 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     }
 
     float appliedYaw = yawDelta;
+#if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
+    const float savedFacing=m_facingDegrees, savedLook=m_lookLeftRightAngle;
+#endif
     const float lookLimit = g_lookAngleLimits[0];
 
     // Moving drives the body immediately and transfers an existing stationary side-look into the
@@ -4892,7 +5263,108 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         const bool crouchHeld = (mappedInput(filtered, io::PICrouch) != 0.0f) || proneReady;
         // ELF 081A9772..081A97AA and PEs 005AF488..005AF4B1 /
         // 00551C3C..00551C65 read the mapped prone axis again, without a deadzone.
+#if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
+        const float savedDownTimer=m_poseTimers[2];
+        const bool pressed=mappedInput(filtered,io::PILie)!=0 && !(m_poseInputLatch&2);
+#endif
         updateSoldierPose(mappedInput(filtered,io::PILie)!=0.0f,crouchHeld);
+#if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
+        if (player && playerManager && !player->getIsAIPlayer() &&
+            prone::enabled(gameLogic && gameLogic->isServer(),
+                player==playerManager->getLocalHumanPlayer() && player==getOccupingPlayer(),parented)) {
+            // [CHOSEN, not recovered] #12. Stage the owner's one-shot
+            // request without exposing a prone pose until there is room.
+            using Clock=std::chrono::steady_clock;
+            struct Pending {
+                Soldier* owner;
+                Clock::time_point last;
+                Vec3 expected;
+                float elapsed,distance;
+                int pose;
+            };
+            static thread_local Pending pending{};
+            const auto now=Clock::now();
+            const bool entering=m_pose!=SoldierPose_Prone;
+            const Vec3 position=getAbsolutePosition();
+            const bool valid=!m_isSwimming && !m_isSkyDiving && !m_ragDoll && dt>0 && dt<=.1f;
+            if (pending.owner) {
+                const bool resume=pending.owner==this && valid && entering && !pressed &&
+                    !wantsJump && !crouchHeld && pending.pose==m_pose &&
+                    now-pending.last<std::chrono::milliseconds(180) &&
+                    std::fabs(position.x-pending.expected.x)<.17f &&
+                    std::fabs(position.y-pending.expected.y)<.17f &&
+                    std::fabs(position.z-pending.expected.z)<.17f &&
+                    pending.elapsed<.55f && soldierCanGoProne();
+                if (resume) {
+                    m_requestedPose=SoldierPose_Prone;
+                    if (m_pose==0) m_poseTimers[2]=g_poseDownTimer;
+                } else {
+                    if (pressed) {
+                        m_requestedPose=m_pose;
+                        m_poseTimers[2]=savedDownTimer;
+                    }
+                    pending={};
+                }
+            }
+            if (m_requestedPose==SoldierPose_Prone && !m_isSwimming && !m_isSkyDiving && !m_ragDoll) {
+                auto proposed=proneRoom(position,savedFacing,m_facingDegrees,entering);
+                const float distance=std::sqrt(proposed.move.x*proposed.move.x+proposed.move.z*proposed.move.z);
+                bool staged=false;
+                if (entering && proposed.ok && distance>0) {
+                    if (!valid || distance+pending.distance>.851f || wantsJump) proposed={};
+                    else {
+                        const auto step=prone::advance(proposed.move,dt);
+                        staged=step.x!=proposed.move.x || step.z!=proposed.move.z;
+                        proposed.move=step;
+                    }
+                } else if (!entering && proposed.ok && valid && distance>1.8f*dt &&
+                           savedFacing!=m_facingDegrees) {
+                    // Reduce yaw and re-test the full new arc. Never truncate a
+                    // translation while allowing the original angle through.
+                    const float arc=std::remainder(m_facingDegrees-savedFacing,360.f);
+                    m_facingDegrees=savedFacing+arc*(1.8f*dt/distance);
+                    proposed=proneRoom(position,savedFacing,m_facingDegrees,false);
+                    if (proposed.ok) {
+                        rotation.y=(m_facingDegrees-savedFacing)/dt;
+                        node->setRotationalSpeed(rotation);
+                        updateCameraTransformation();
+                    }
+                }
+                const bool shift=proposed.ok && (proposed.move.x!=0 || proposed.move.z!=0);
+                if (shift) {
+                    Vec3 target=position;
+                    target.x+=proposed.move.x;
+                    target.z+=proposed.move.z;
+                    setAbsolutePosition(target);
+                    if (staged) {
+                        pending={this,now,target,pending.elapsed+dt,pending.distance+
+                            std::sqrt(proposed.move.x*proposed.move.x+proposed.move.z*proposed.move.z),m_pose};
+                        m_requestedPose=m_pose;
+                        m_poseTimers[2]=savedDownTimer;
+                    }
+                } else if (!proposed.ok && entering) {
+                    m_requestedPose=m_pose;
+                    m_poseTimers[2]=savedDownTimer;
+                } else if (!proposed.ok && m_facingDegrees!=savedFacing) {
+                    m_facingDegrees=savedFacing;
+                    m_lookLeftRightAngle=savedLook;
+                    m_float214=0;
+                    rotation.y=0;
+                    node->setRotationalSpeed(rotation);
+                    updateCameraTransformation();
+                }
+                if (!staged) pending={};
+                static unsigned events=0;
+                const unsigned bit=1u<<(unsigned(entering)*3+(shift?2:unsigned(proposed.ok)));
+                if (!(events&bit)) {
+                    events|=bit;
+                    std::fprintf(stderr,"BF2_PRONE host=1 entry=%d accepted=%d offset=%.3f/%.3f staged=%d\n",
+                        int(entering),int(proposed.ok),proposed.move.x,proposed.move.z,int(staged));
+                    std::fflush(stderr);
+                }
+                } else pending={};
+        }
+#endif
     }
 
     // Common to both on-foot and parented paths in ELF 0x81A97AF onward.

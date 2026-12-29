@@ -8,6 +8,7 @@
 	<link type="text/rcss" href="record.rcss"/>
 	<link type="text/template" href="card.rml"/>
 	<link type="text/template" href="record.rml"/>
+	<link type="text/template" href="mapmenu.rml"/>
 </head>
 <body class="page spawning squadding" data-model="menu">
 	<div id="spawnSky"></div>
@@ -53,6 +54,12 @@
 					<div class="squadLine"><div class="squadTold">{{one.told}}</div><div class="squadRail"><div class="squadLife" data-style-width="one.health"></div></div></div>
 				</div>
 			</div>
+			<div class="squadDuty" data-for="one : squadDuties">
+				<div class="grow squadGoTo" data-event-click="squadGoTo(it_index)"><div class="spawnCaption">{{one.from}}</div><div class="squadDutyName">{{one.name}}</div><div class="squadAbout">{{one.told}}</div></div>
+				<div class="button strong small" data-if="one.asks" data-event-click="squadAnswer(true)">{{ 'spawn.yes' | t }}</div>
+				<div class="button small" data-if="one.asks" data-event-click="squadAnswer(false)">{{ 'spawn.no' | t }}</div>
+			</div>
+			<div class="squadLead" data-if="squadMayTake"><div class="grow">{{ 'squad.botLeads' | t }}</div><div class="button strong small" data-event-click="squadTakeLead()">{{squadTakeTold}}</div></div>
 			<div class="squadActs">
 				<div class="button" data-if="squadLeads" data-event-click="squadView(true)"><div class="squadActIcon invite"></div><div>{{ 'squad.invite' | t }}</div></div>
 				<div class="button" data-event-click="squadEnter(-1)"><div class="squadActIcon leave"></div><div>{{ 'spawn.leaveSquad' | t }}</div></div>
@@ -65,7 +72,7 @@
 			<div class="squadList">
 				<div class="squadCard" data-for="one : squadAll" data-class-own="one.own" data-class-open="one.open" data-class-loose="one.id == 0">
 					<div class="squadCardHead" data-event-click="squadUnfold(one.id)">
-						<div class="squadNumber" data-if="one.id &gt; 0">{{one.number}}</div>
+						<div class="squadNumber" data-if="one.id &gt; 0" data-style-background-color="one.colour">{{one.number}}</div>
 						<div class="squadCardName">{{one.name}}</div>
 						<div class="squadLockIcon" data-if="one.id &gt; 0" data-class-shut="one.locked"></div>
 						<div class="squadFull">{{one.full}}</div>
@@ -82,7 +89,12 @@
 					</div>
 				</div>
 			</div>
-			<div class="button wide" id="squadCreate" data-if="squadless" data-class-off="!squadMayCreate" data-event-click="squadCreate()">{{ 'spawn.newSquad' | t }}</div>
+			<div id="squadMake" data-if="squadless">
+				<div class="button wide" id="squadCreate" data-if="!spawnNaming" data-class-off="!squadMayCreate" data-event-click="squadCreate()">{{ 'spawn.newSquad' | t }}</div>
+				<div class="button" id="squadNames" data-if="!spawnNaming &amp;&amp; squadMayCreate" data-event-click="spawnNames()">{{ 'spawn.nameIt' | t }}</div>
+				<input type="text" id="spawnNewName" maxlength="10" data-if="spawnNaming" data-value="spawnNewName" data-attr-placeholder="'spawn.nameHint' | t"/>
+				<div class="button strong" id="squadMakes" data-if="spawnNaming" data-event-click="spawnMakes()">{{ 'spawn.makeIt' | t }}</div>
+			</div>
 		</div>
 	</div>
 
@@ -94,12 +106,13 @@
 	</div>
 
 	<!-- through whose eyes he looks: the game draws it behind the page -->
+	<div class="camGlass" data-if="camBroken"></div>
 	<div id="squadLive" data-if="squadLive"><div class="squadDot"></div><div>{{squadManName}}</div><div class="camSound" data-class-muted="camMuted" data-event-mousescroll="camWheel()"><div class="camMute" data-event-click="camMute()"><div class="camSpeaker"></div><div class="camCross" data-if="camMuted"></div></div><div class="camRail" data-event-mousedown="camLoud()" data-event-drag="camLoud()"><div class="camGroove"><div class="camLoud" data-style-width="camVolume"></div></div></div></div></div>
 
 	<!-- whoever is chosen -->
-	<div id="squadOne" data-class-beside="squadLives" data-class-listed="squadLists">
+	<div id="squadOne" data-class-beside="squadLives" data-class-listed="squadLists" data-class-chief="squadColumn">
 		<div data-if="squadHasMan">
-			<div class="squadOneHead"><div class="squadManIcon" data-style-decorator="squadManIcon"></div><div class="squadOneName">{{squadManName}}</div></div>
+			<div class="squadOneHead"><div class="squadManIcon" data-style-decorator="squadManIcon"></div><div class="squadOneName grow">{{squadManName}}</div><div class="squadShut" data-if="squadLives" data-event-click="squadNobody()">×</div></div>
 			<div class="squadDeeds"><div class="button" data-for="one : squadDeeds" data-class-strong="one.strong" data-class-danger="one.danger" data-class-off="one.off" data-event-click="squadDeed(one.id)">{{one.name}}</div></div>
 			<div class="squadFacts">
 				<div class="squadFact" data-for="one : squadFacts" data-class-down="one.state == 0" data-class-hurt="one.state == 1">
@@ -109,33 +122,65 @@
 			</div>
 			<div id="squadSheet"><template src="record"></template></div>
 		</div>
-		<div class="squadHint" data-if="squadHint != ''">{{squadHint}}</div>
+		<div class="squadHint" data-if="squadHint != '' &amp;&amp; !chiefThere">{{squadHint}}</div>
+	</div>
+
+	<!-- of a leader: the order of his commander, what he can ask him for, and what has been said. docs/squads.md -->
+	<div id="squadChief" data-if="chiefThere">
+		<div data-if="chiefOrdered &amp;&amp; !chiefWhole">
+			<div class="spawnCaption">{{ 'squad.fromCommander' | t }}</div>
+			<div id="chiefOrder" data-class-asks="chiefAnswers">
+				<div class="chiefOrderName">{{chiefOrder}}</div><div class="chiefSoft">{{chiefOrderTold}}</div>
+				<div class="chiefRow"><div class="chiefPill strong" data-if="chiefAnswers" data-event-click="chiefDoes(1)">{{ 'spawn.yes' | t }}</div><div class="chiefPill" data-if="chiefAnswers" data-event-click="chiefDoes(0)">{{ 'spawn.no' | t }}</div><div class="chiefPill" data-event-click="chiefDoes(2)">{{ 'ask.show' | t }}</div></div>
+			</div>
+		</div>
+		<div id="chiefAsks" data-if="!chiefWhole">
+			<div class="chiefHead"><div class="spawnCaption grow">{{chiefOf}}</div><div class="chiefSoft">{{chiefName}}</div></div>
+			<div class="chiefAsk" data-for="one : chiefAsks" data-class-on="one.on" data-class-off="one.off" data-class-runs="one.tone == 1" data-class-waits="one.tone == 2" data-class-lost="one.tone == 3" data-event-click="chiefAsk(it_index)">
+				<div class="chiefIcon" data-style-decorator="one.icon"></div>
+				<div class="grow"><div class="chiefLine"><div class="chiefName">{{one.name}}</div><div class="chiefKey" data-if="one.key != ''">{{one.key}}</div><div class="grow"></div><div class="chiefRail" data-if="one.bar"><div class="chiefPart" data-style-width="one.part"></div></div></div><div class="chiefTold">{{one.told}}</div></div>
+			</div>
+		</div>
+		<div id="chiefSaid" data-if="chiefMore">
+			<div class="chiefHead"><div class="spawnCaption grow">{{ 'ask.said' | t }}</div><div class="chiefAll" data-event-click="chiefAll()"><span data-if="!chiefWhole">{{ 'ask.all' | t }}</span><span data-if="chiefWhole">{{ 'ask.fold' | t }}</span></div></div>
+			<div class="chiefLines">
+				<div class="chiefSay" data-for="one : chiefSaid" data-class-good="one.tone == 2" data-class-bad="one.tone == 3"><div class="chiefAt">{{one.at}}</div><div class="grow"><div class="chiefWho">{{one.who}}</div><div class="chiefText">{{one.text}}</div></div></div>
+			</div>
+		</div>
 	</div>
 
 	<!-- what is said -->
-	<div id="spawnChat">
-		<div class="spawnLine" data-for="one : spawnLines"><div class="spawnSaid" data-class-side="one.from == 1" data-class-enemy="one.from == 2" data-class-squad="one.from == 3">{{one.text}}</div></div>
+	<div id="spawnChat" data-class-over="squadLives || squadless" data-class-orders="squadMayOrder">
 		<div id="spawnSay" data-if="spawnTalks">
 			<div class="spawnTo" data-event-click="spawnTalk()">{{spawnTo}}</div><input type="text" id="spawnWords" maxlength="100" data-value="spawnWords"/>
 		</div>
 		<div class="spawnMate act" data-if="!spawnTalks" data-event-click="spawnTalk()"><span>{{spawnTalkKeys}}</span></div>
+		<div class="spawnLine" data-for="one : spawnLines"><div class="spawnSaid" data-class-side="one.from == 1" data-class-enemy="one.from == 2" data-class-squad="one.from == 3">{{one.text}}</div></div>
 	</div>
 
 	<!-- the map: in the middle while he is in the match, beside the picture while he waits -->
-	<div id="spawnSide" data-class-filled="cardFull" data-class-middle="squadLives || squadless">
+	<div id="spawnSide" data-class-filled="cardFull" data-class-armed="squadArms" data-class-orders="squadMayOrder" data-class-middle="squadLives || squadless" data-class-wide="!squadHasMan &amp;&amp; !squadColumn" data-class-chief="squadColumn">
 		<div id="spawnMap" data-class-filled="cardFull"><template src="card"></template></div>
 	</div>
 
+	<div id="squadZoom" data-class-wide="!squadHasMan &amp;&amp; !squadColumn" data-class-chief="squadColumn" data-if="(squadLives || squadless) &amp;&amp; !cardFull">
+		<div class="cardTool wide" data-class-chosen="cardChoosing" data-event-click="cardLook()">{{ 'card.look' | t }}</div>
+		<div class="cardTool" data-event-click="cardStep(0.6667)">−</div><div class="cardTool times" data-event-click="cardStep(0)">× {{cardTimes}}</div><div class="cardTool" data-event-click="cardStep(1.5)">+</div><div class="cardTool wide" data-event-click="cardFullScreen()">{{ 'card.full' | t }}</div>
+	</div>
+
+	<!-- what the leader tells his squad, or some of its bots -->
+	<div id="squadOrders" data-class-filled="cardFull" data-class-chief="squadColumn" data-if="squadMayOrder &amp;&amp; squadLives">
+		<div class="squadWhom"><div class="spawnCaption">{{ 'squad.to' | t }}</div><div class="menuWho" data-for="one : squadWhom" data-class-on="one.on" data-style-border-color="one.colour" data-event-click="squadTo(it_index)"><div class="menuDot" data-style-background-color="one.colour"></div><div>{{one.name}}</div></div></div>
+		<div class="squadOrderRow"><div class="squadDo" data-for="one : squadOrders" data-class-armed="one.on" data-class-off="one.off" data-event-click="squadOrder(it_index)"><div class="menuIcon" data-style-decorator="one.icon"></div><div>{{one.name}}</div></div></div>
+		<div class="squadOrderHint" data-class-armed="squadArms">{{squadOrderHint}}</div>
+	</div>
+
 	<!-- the orders, and the way out -->
-	<div id="squadFoot" data-class-filled="cardFull">
-		<div class="squadDuty" data-for="one : squadDuties">
-			<div class="grow"><div class="spawnCaption">{{one.from}}</div><div class="squadDutyName">{{one.name}}</div><div class="squadAbout">{{one.told}}</div></div>
-			<div class="button strong small" data-if="one.asks" data-event-click="squadAnswer(true)">{{ 'spawn.yes' | t }}</div>
-			<div class="button small" data-if="one.asks" data-event-click="squadAnswer(false)">{{ 'spawn.no' | t }}</div>
-		</div>
+	<div id="squadFoot" data-class-filled="cardFull" data-class-chief="squadColumn">
 		<div id="spawnGo" class="button strong wide" data-class-off="!spawnReady" data-class-asked="spawnAsked" data-style-decorator="spawnGoText" data-event-click="spawnGo()"></div>
 	</div>
 
+	<template src="mapmenu"></template>
 	<div id="message" data-if="message != ''">{{message}}</div>
 </body>
 </rml>

@@ -1,12 +1,15 @@
 // [CHOSEN, not recovered] See InputComfort.h. Client images only; the dedicated server compiles this file empty.
 
 #include "InputComfort.h"
+#include "GunTurn.h"
 #include "ViewField.h"
 #include "../../Menu/OwnSpawnPage.h"
 
 #if !DEDICATED
 
 #include "../../Core/Ids.h"
+#include "../../IO/Input/ControlMap.h"
+#include "../../IO/Input/ControlMapManager.h"
 #include "../../IO/Input/PlayerInput.h"
 #include "../Objects/ICameraObject.h"
 #include "../Objects/GenericFireArmTemplate.h"
@@ -19,11 +22,13 @@
 #include "../Objects/Weapons/ZoomComponents/ZoomComp.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace dice {
 namespace hfe {
 
 extern IGameLogic* gameLogic;
+namespace io { extern IBase* controlMapManager; }           // Core/Globals.cpp
 
 namespace input_comfort {
 
@@ -35,6 +40,7 @@ const int kPulseGap = 6;                    // ticks. FireButtonState takes two 
 const int kGivesUp = 24;                    // ticks, 0.8 seconds
 const int kLifts = 45;                      // ticks between two presses that ask for the camera that flies: a server far away has answered by then
 const int kPulses = 5;                      // a weapon that will not aim is not asked for ever
+const world::TemplateMessage kAims = static_cast<world::TemplateMessage>(7);        // a press, as GenericFireArm::internalHandleMessage has it
 
 struct State
 {
@@ -47,6 +53,9 @@ struct State
     int             gap, pulses;
     int             given;                  // ticks with the key held by somebody who lies there; -1: it was down when he fell
     int             lifts;                  // ticks since the dead asked for a camera that flies; -1: he has it
+    bool            closer, steps;          // the second magnification of the weapon he aims with, and the key that changes it
+    bool            flies;                  // the dead one, with the free camera, and what his hands do, softened
+    float           soft[4];
 };
 
 State& state()
@@ -67,11 +76,24 @@ void press(io::PlayerInput& input, io::PlayerInputMap key, bool down)
     input.inputs[key] = down ? 1.0f : 0.0f;
 }
 
+// The key itself. The game hears the one to jump once for each press, however long it is held (c_PIAction ... 10000 in every Controls.con).
+bool held(io::PlayerInputMap key)
+{
+    const io::IControlMapManager* const maps = static_cast<const io::IControlMapManager*>(io::controlMapManager);
+    static const char* const kMaps[] = { "InfantryPlayerInputControlMap", "defaultPlayerInputControlMap" };
+    for (const char* const name : kMaps)
+        if (const io::IControlMap* const map = maps ? maps->getControlMap(name) : 0)
+            if (static_cast<const io::ControlMap*>(map)->triggerHeld(key))
+                return true;
+    return false;
+}
+
 void forget(State& s)
 {
     s.weapon = 0;
     s.jump = s.aim = s.crouch = s.lie = s.sprint = false;
     s.crouched = s.sprinting = s.jumpReleased = false;
+    s.closer = s.steps = false;
     s.gap = s.pulses = 0;
 }
 
@@ -89,10 +111,10 @@ bool parachuteWouldOpen(const world::Soldier* soldier)
     return chute && chute->getClassID() == world::CID_ParachuteTemplate && launcher->isSelectable();
 }
 
-// A weapon with one magnification on the aiming key. With two of them each press has its own meaning and stays as it is.
+// A weapon that magnifies on the aiming key.
 bool aimsWhileHeld(const world::IWeaponZoomComp* zoom)
 {
-    return zoom && zoom->getInput() == io::PIAltFire && zoom->getZoomFactor(1) > 0.0f && zoom->getZoomFactor(2) < 0.0f;
+    return zoom && zoom->getInput() == io::PIAltFire && zoom->getZoomFactor(1) > 0.0f;
 }
 
 void crouch(State& s, const io::PlayerInput& input, bool lie, bool jump)
@@ -117,23 +139,36 @@ void sprint(State& s, const io::PlayerInput& input, bool lie)
     s.sprint = now;
 }
 
-// The game changes the aim at each press, on both sides of the network. A press is therefore sent when the key went down
-// and another when it came up, and again after a reload that took the aim away.
-void aim(State& s, const world::IWeaponZoomComp* zoom, io::PlayerInput& input, bool sampled)
+// The game changes the aim at each press, on both sides of the network: from his own view to each magnification in turn, and back. Presses are therefore sent
+// until the weapon is where the key says, also after a reload or the shot of a rifle with a bolt that took the aim away. A weapon that comes up, is loaded or
+// has its bolt worked hears no key at all (GenericFireArm::busy): the wish waits for it. In a game of this computer the weapon is asked itself, so that nothing
+// is seen of the magnification that it passes on the way.
+void aim(State& s, world::GenericFireArm* weapon, const world::IWeaponZoomComp* zoom, io::PlayerInput& input, bool sampled)
 {
+    const bool two = zoom->getZoomFactor(2) > 0.0f;
     if (sampled)
     {
-        const bool now = pressed(input, io::PIAltFire);
+        const bool now = pressed(input, io::PIAltFire), steps = pressed(input, io::PISprint) || pressed(input, io::PIAltSprint);
         if (now != s.aim)
             s.pulses = 0;
+        s.closer = now && two && (s.closer != (steps && !s.steps));
         s.aim = now;
+        s.steps = steps;
     }
     press(input, io::PIAltFire, false);
+    if (s.aim && two)
+    {
+        press(input, io::PISprint, false);
+        press(input, io::PIAltSprint, false);
+    }
     if (s.gap > 0)
         --s.gap;
-    const bool aiming = zoom->getCameraNr() != 0;
-    if (aiming == s.aim)
+    const int wanted = !s.aim ? 0 : s.closer ? 2 : 1;
+    if (zoom->getCameraNr() == wanted || weapon->busy(false))
         s.pulses = 0;
+    else if (gameLogic && gameLogic->isServer())
+        for (int i = 0; i < 3 && zoom->getCameraNr() != wanted; ++i)
+            weapon->toggleCamera(kAims);
     else if (s.gap == 0 && s.pulses < kPulses)
     {
         press(input, io::PIAltFire, true);
@@ -147,8 +182,8 @@ void lie(State& s, const io::PlayerInput& input, bool sampled)
 {
     if (!sampled)
         return;
-    const bool holds = pressed(input, io::PIAction);
-    s.given = !holds ? 0 : s.given < 0 ? -1 : s.given + 1;
+    const bool begins = pressed(input, io::PIAction), holds = begins || held(io::PIAction);        // a space that he types elsewhere begins nothing
+    s.given = !holds ? 0 : s.given < 0 ? -1 : s.given > 0 || begins ? s.given + 1 : 0;
     if (s.given == kGivesUp && gameLogic)
         gameLogic->suicide();
 }
@@ -171,16 +206,41 @@ void lift(State& s, world::IPlayer& local, io::PlayerInput& input)
 }
 
 // He is dead and flies about, FreeCamera::handlePlayerInputDefault.
-void fly(io::PlayerInput& input)
+void fly(State& s, io::PlayerInput& input, bool sampled)
 {
-    const viewfield::Flight now = viewfield::flight(viewfield::pace(), pressed(input, io::PISprint), pressed(input, io::PIAltSprint),
+    if (!s.flies)
+        viewfield::begins();
+    s.flies = true;
+    if (sampled)                            // the wheel, alone or with the button to aim held: docs/controls.md, "The free camera"
+    {
+        const int notches = (pressed(input, io::PINextItem) ? 1 : 0) - (pressed(input, io::PIPrevItem) ? 1 : 0);
+        const bool near = pressed(input, io::PIAltFire);
+        if (!near)
+            viewfield::roll(notches);
+        viewfield::closer(near, notches);
+    }
+    const viewfield::Flight now = viewfield::flight(viewfield::flown(), pressed(input, io::PISprint), pressed(input, io::PIAltSprint),
                                                     pressed(input, io::PILie) || pressed(input, io::PICrouch));
     input.inputs[io::PIYaw] *= now.part;
     input.inputs[io::PIThrottle] *= now.part;
     if (now.fast)
         press(input, io::PIAltSprint, true);
-    input.inputs[io::PIMouseLookX] *= viewfield::look();
-    input.inputs[io::PIMouseLookY] *= viewfield::look();
+    const float turns = viewfield::look() * (std::max)(0.15f, viewfield::zoomed());     // the picture runs past as fast, however near it is
+    input.inputs[io::PIMouseLookX] *= turns;
+    input.inputs[io::PIMouseLookY] *= turns;
+    // It sets off and comes to rest within half a second, and turns likewise.
+    const io::PlayerInputMap axes[4] = { io::PIYaw, io::PIThrottle, io::PIMouseLookX, io::PIMouseLookY };
+    for (int i = 0; i < 4; ++i)
+    {
+        const bool there = ((input.mappingFlags >> static_cast<unsigned int>(axes[i])) & 1ULL) != 0;
+        const float wanted = there ? input.inputs[axes[i]] : 0.0f;
+        s.soft[i] = viewfield::glides() ? s.soft[i] + (wanted - s.soft[i]) * (i < 2 ? 0.09f : 0.13f) : wanted;
+        if (viewfield::glides() && (there || std::fabs(s.soft[i]) > 0.001f))
+        {
+            input.setInputIsMapped(axes[i], true);
+            input.inputs[axes[i]] = s.soft[i];
+        }
+    }
 }
 
 } // anonymous namespace
@@ -198,6 +258,7 @@ float givesUp() { return (std::max)(0.0f, (std::min)(1.0f, state().given / stati
 void apply(world::IPlayer* local, io::PlayerInput& input, bool sampled)
 {
     State& s = state();
+    gunturn::apply(local, input);           // docs/hud-extended.md, "A key that turns the gun"
     if (local && local->getIsAlive() && local->getIsManDown())
         lie(s, input, sampled);
     else
@@ -211,8 +272,10 @@ void apply(world::IPlayer* local, io::PlayerInput& input, bool sampled)
     if (local && !local->getIsAlive())
     {
         lift(s, *local, input);
-        fly(input);
+        fly(s, input, sampled);
     }
+    else
+        s.flies = false;
     if (!onFoot)
         return;
     const world::Soldier* const soldier = static_cast<const world::Soldier*>(body);
@@ -246,7 +309,7 @@ void apply(world::IPlayer* local, io::PlayerInput& input, bool sampled)
         s.weapon = held;
         s.pulses = 0;
     }
-    const world::GenericFireArm* const weapon = fireArm(held);
+    world::GenericFireArm* const weapon = fireArm(held);
     const world::IWeaponZoomComp* const zoom = weapon ? weapon->zoomComponent() : 0;
     if (!zoom)
         return;
@@ -256,7 +319,7 @@ void apply(world::IPlayer* local, io::PlayerInput& input, bool sampled)
         input.inputs[io::PIMouseLookY] *= s.wanted.aimSpeed;
     }
     if (s.wanted.holdToAim && aimsWhileHeld(zoom))
-        aim(s, zoom, input, sampled);
+        aim(s, weapon, zoom, input, sampled);
 }
 
 } // namespace input_comfort

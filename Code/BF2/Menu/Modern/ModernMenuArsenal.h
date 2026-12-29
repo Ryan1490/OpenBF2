@@ -16,10 +16,16 @@ namespace modernmenu {
 const char* factName(dice::hfe::arsenal::Fact fact);
 std::string modesTold(const std::function<std::string(const std::string&)>& text, const dice::hfe::arsenal::Facts& facts);
 std::string factTold(const std::function<std::string(const std::string&)>& text, dice::hfe::arsenal::Fact fact, const dice::hfe::arsenal::Facts& facts);
+// What the number is called for such a thing: a grenade has no speed of a bullet.
+std::string factCalled(const std::function<std::string(const std::string&)>& text, dice::hfe::arsenal::Fact fact, const dice::hfe::arsenal::Facts& facts);
+std::string fitCalled(const std::function<std::string(const std::string&)>& text, const SpawnFit& fit);
+std::string wornTold(const std::function<std::string(const std::string&)>& text, const std::vector<SpawnFit>& fits);         // "ACOG, Desert": what is on the weapon
 
 struct ShownArm                             // a place of his kit, or a weapon that could be there
 {
     Rml::String name, kind, icon = "none", key, why;
+    Rml::String worn;                       // what is on it
+    std::vector<Rml::String> badges;        // and in pictures
     bool        chosen = false, held = false, off = false;       // held: he has it now
 };
 
@@ -76,6 +82,7 @@ private:
     void fillStats();
     void fillLabels();
     void view();
+    void tour(double now);
     std::string value(dice::hfe::arsenal::Fact fact, const dice::hfe::arsenal::Facts& facts) const;
     std::string number(double value, int places) const;
     std::string fitName(const SpawnFit& fit) const;
@@ -102,6 +109,9 @@ private:
     ArsenalSheet         m_sheet, m_base, m_overSheet;
     std::string          m_said;            // what the numbers on the page are of
     double               m_next = 0.0;
+    double               m_tourAt = 0.0;    // OPENBF2_ARSENAL_TOUR: when the next one is shown, and which that is
+    std::vector<std::string> m_tourLeft;    // "<weapon>" or "<weapon> <accessory>"
+    std::string          m_tourOf;          // the place whose weapons those are
     SpawnView            m_view;
     float                m_fromX = 0.0f, m_fromY = 0.0f;
 

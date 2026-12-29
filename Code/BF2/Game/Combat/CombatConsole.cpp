@@ -26,6 +26,7 @@ BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("combat.tryHit", float, true, 0.0f, hitHim, kTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("combat.tryTake", float, true, 0.0f, hitMe, kTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("combat.tryBurst", int, true, 0, tryBurst, kTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("combat.tryMissile", float, true, 0.0f, tryMissile, kTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& consoleObjects()

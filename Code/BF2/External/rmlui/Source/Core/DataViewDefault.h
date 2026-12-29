@@ -18,6 +18,7 @@ public:
 	bool Initialize(DataModel& model, Element* element, const String& expression, const String& modifier) override;
 
 	StringList GetVariableNameList() const override;
+	int GetArrayElement(const String& variable_name) const override;
 
 protected:
 	const String& GetModifier() const;
@@ -103,6 +104,7 @@ public:
 
 	bool Update(DataModel& model) override;
 	StringList GetVariableNameList() const override;
+	int GetArrayElement(const String& variable_name) const override;
 
 protected:
 	void Release() override;
@@ -129,6 +131,7 @@ public:
 	bool Update(DataModel& model) override;
 
 	StringList GetVariableNameList() const override;
+	int GetArrayElement(const String& variable_name) const override;
 
 protected:
 	void Release() override;

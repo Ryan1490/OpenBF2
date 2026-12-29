@@ -33,7 +33,7 @@ requests of the command line (`+joinServer`, `+hostServer`, `+playNow`) after th
   waited for; leaving the match opens it, since the engine answers a menu's requests in a menu only.
   Nothing of the soldier is here: his kit, his place and the end of his life are on the page of the spawn, as in the original game.
 - **Spawn**, unless the player prefers that of the mod: classes, a kit to put together, squads and the map card in place of the spawn screen of the mod
-  ([kits](kits.md)). The game is seen behind it. Escape closes it for who is alive, as its key and its cross do; for who waits to come in Escape
+  ([kits](kits.md)). The game is seen behind it. Its key and its cross close it for who is alive; Escape
   opens the pause.
 - **Squad**, the second tab of that page: who is in it and how they are, its orders, who leads it, the squads that he can join ([squads](squads.md)).
   During the match a small list of the squad stays at the side of the screen.
@@ -89,6 +89,11 @@ first entry; the page of a load that has ended leaves it where it is.
 
 A script of keys (`BF2_INPUT_SCRIPT`) proves nothing of this: it goes past the devices, and the game takes itself for the window in front
 meanwhile. It takes the real mouse and a second window.
+
+## Another mod
+
+*Change the mod* on the main menu lists what lies in `mods/`, with the title, the text and the version of its `mod.desc`, as the original menu does it under *Community*. The game closes and
+comes back with the chosen one and the same profile (`requestActivateMod`). It is not offered in a match, nor where there is one mod alone. A mod without our pages has its own menu.
 
 ## The options
 
@@ -149,6 +154,13 @@ again nor makes its letters anew.
   pointer: 5 to 15 ms on the page of the commander, several times a second. `External/rmlui` has it otherwise (`OpenBF2:` in the comments): an element out of the flow (`position: absolute`) with a width and a
   height of its own is laid out by itself; one in which nothing has changed is left as it is; a class or a pseudo class has only those looked up again that a selector with its name can concern. So give a panel a
   place and a size. `Ui::layoutDiffers` compares that with a page that is laid out from scratch: `check` in `Tests/ModernMenu/page_picture.cpp`, after every step.
+- **What a row of a list has, the page has as often as there are rows.** A full match has some 160 soldiers and vehicles on the map, and with 37 bindings each that made 6000: 0.2 s for every page that closed,
+  for RmlUi walked through all of them once for each (`External/rmlui`, `DataView.cpp`, has it otherwise now), and as many small expressions to read for every page that opened. So what a row says about itself with
+  classes is one binding, `data-attr-class="one.classes"`, and the program writes the names (`ShownPerson::dress`); a page of a mod that has a `data-class-` for each works as before.
+- **A page that opens has everything at once; so it gets little.** Its marks come with the pictures after it, 16 with each (`Card::begins`, `m_most`), and its sheets, 5 to 9 for a page, are merged the first time
+  only. One page after another with a full map: 87 ms before, 15 now, without the game (`crowd=80,live,alive,spawn,click=5:5,squad,click=5:5` of `page_picture`).
+- **Of a long list, say which row has changed**: `m_model.DirtyElement("cardPeople", 12)`, not `DirtyVariable`, which has every binding of every row worked out again, 10 ms for a full map, 20 times a second.
+  And let everybody keep his row (`Card::inPlace`): who goes away leaves it to the next one who comes, else all rows behind his would change.
 - **What moves on a map** is drawn by parts of a pixel, with a `transform` that `Card::stand` sets: soldiers, vehicles, circles, and the ground under them. Where they are is asked for with every picture
   (`Game::whereNow`), and only what is written about them five times a second. Such a mark is not seen until it has got its first place. Soldiers and vehicles are turned to where they look or go, as on the map of the
   game; an enemy soldier is not, for that one does not tell it either. `images/man.png` and `images/nose.png` are ours, and a mod can have its own.

@@ -36,6 +36,7 @@
 #include "../../../Sound/BfSound.h"
 #include "../../../Sound/SoundObjectTemplate.h"
 #include "../../../Geom/GeometryTemplateManager.h"
+#include "../../Kits/WeaponVariants.h"          // [CHOSEN, not recovered] soundOf
 #endif
 
 #include <cfloat>
@@ -926,7 +927,8 @@ void* SimpleObjectTemplate::createSoundFromTemplate(const std::string& name, IOb
     if (isDedicated() || !g_bfSound)
         return 0;
 
-    SoundObjectTemplate* const objectTemplate = static_cast<SoundObjectTemplate*>(
+    SoundObjectTemplate* const made = kits::soundOf(this, name);        // [CHOSEN, not recovered] docs/accessories.md: a weapon that was made with accessories
+    SoundObjectTemplate* const objectTemplate = made ? made : static_cast<SoundObjectTemplate*>(
         objectTemplateManager->getTemplate(makeSoundTemplateName(name), 9986001u));
     if (!objectTemplate)
         return 0;

@@ -1,0 +1,695 @@
+rem ---------------------------------------------------------------------------------------------
+rem OpenBF2: a whole HUD on glass, for a mod to take, to change, or to learn from.
+rem OpenBF2 : un HUD entier sur verre, à prendre, à changer ou à étudier.
+rem
+rem It comes with the folder OpenBF2, in Menu_server.zip: copy that folder into your mod and add one line at the end of its HUD/HudSetup/HudSetupMain.con:
+rem Il est livré dans le dossier OpenBF2, dans Menu_server.zip : copiez ce dossier dans votre mod et ajoutez une ligne à la fin de son HUD/HudSetup/HudSetupMain.con :
+rem     run "OpenBF2/HudGlass.con"
+rem
+rem Your own HUD stays there; the ammunition, the health, the list of weapons, the frame of the map and the messages of Battlefield 2 stand back. To hide another part while this one is on, two lines for each, behind that line:
+rem Votre HUD reste en place ; les munitions, la vie, la liste d'armes, le cadre de la carte et les messages de Battlefield 2 s'effacent. Pour en cacher un autre tant que celui-ci est là, deux lignes chacun, après cette ligne :
+rem     hudBuilder.setActiveObject IngameHud MyAmmo
+rem     hudBuilder.setNodeShowIf "!GlOn"
+rem The key "Next page of the interface" (Options, Interface) goes from the one to the other.
+rem La touche « Page suivante de l'interface » (Options, Interface) passe de l'un à l'autre.
+rem
+rem No picture is needed: all of it is drawn. The words follow the language of the player.
+rem Aucune image n'est nécessaire : tout est dessiné. Les mots suivent la langue du joueur.
+rem Everything there is / tout ce qui existe : docs/hud-extended.md
+rem ---------------------------------------------------------------------------------------------
+
+var v_hud = 0
+hudBuilder.hasVariable HudExtended -> v_hud
+if v_hud == 1
+
+rem ---- when / quand ----
+hudBuilder.setHudPages 2
+hudBuilder.createVariable GlOn bool
+hudBuilder.setVariableFrom GlOn "HudPage != 2"
+hudBuilder.createVariable GlHere bool
+hudBuilder.setVariableFrom GlHere "GlOn && PlayerAlive && !ScoreboardShow && MapMinSize"
+hudBuilder.createVariable GlFoot bool
+hudBuilder.setVariableFrom GlFoot "GlHere && !InVehicle"
+hudBuilder.createVariable GlFr bool
+hudBuilder.setVariableFrom GlFr "Language == 'french'"
+
+rem ---- what this one replaces stands back, by the names of Battlefield 2 / ce qu'il remplace s'efface, avec les noms de Battlefield 2 ----
+hudBuilder.setActiveObject BottomRightAnimateHud BottomRightPrimaryAmmo
+hudBuilder.setNodeShowIf "!GlOn || InVehicle"
+hudBuilder.setActiveObject BottomLeftStaticHud BottomLeftPrimaryHealth
+hudBuilder.setNodeShowIf "!GlOn"
+hudBuilder.setActiveObject BottomLeftAnimateHud BottomLeftBar
+hudBuilder.setNodeShowIf "!GlOn"
+hudBuilder.setActiveObject IngameHud ItemSelectionHud
+hudBuilder.setNodeShowIf "!GlOn"
+hudBuilder.setActiveObject IngameHud MinSizeAlpha
+hudBuilder.setNodeShowIf "!GlOn"
+hudBuilder.setActiveObject IngameHud MinSizeMap
+hudBuilder.setNodeShowIf "!GlOn"
+hudBuilder.setActiveObject IngameHud TicketInfo
+hudBuilder.setNodeShowIf "!GlOn || !MapMinSize"
+hudBuilder.setActiveObject IngameChat ChatList
+hudBuilder.setNodeShowIf "!GlOn"
+rem the box that explains the game to a new player: below the flags / la boîte qui explique le jeu à un nouveau : sous les drapeaux
+hudBuilder.setActiveObject IngameHud IngameHelpBg
+hudBuilder.setNodeValue OffsetY "GlOn ? (FlagSide >= 0 ? 46 : 30) : 0"
+hudBuilder.setNodeEase OffsetY 0.25
+hudBuilder.setActiveObject IngameHud IngameHelp
+hudBuilder.setNodeValue OffsetY "GlOn ? (FlagSide >= 0 ? 46 : 30) : 0"
+hudBuilder.setNodeEase OffsetY 0.25
+rem a mod that has none of one of these gets a line about it in OpenBF2.log: take its two lines out / absent du mod : OpenBF2.log le dit, enlevez ses deux lignes
+
+rem ---- what is worked out / ce qui est calculé ----
+hudBuilder.createVariable GlAmmo float
+hudBuilder.setVariableFrom GlAmmo "WeaponMagazine > 0 && WeaponRounds >= 0 ? clamp(WeaponRounds / WeaponMagazine, 0, 1) : 0"
+hudBuilder.createVariable GlAmmoLow bool
+hudBuilder.setVariableFrom GlAmmoLow "WeaponRounds >= 0 && WeaponMagazine > 1 && GlAmmo < 0.25"
+hudBuilder.createVariable GlWeak bool
+hudBuilder.setVariableFrom GlWeak "PlayerHealth < 0.3"
+hudBuilder.createVariable GlShare float
+hudBuilder.setVariableFrom GlShare "FriendlyTickets + EnemyTickets > 0 ? FriendlyTickets / (FriendlyTickets + EnemyTickets) : 0.5"
+rem the flag that he stands at: that of the others comes down first, then his own goes up / le drapeau où il est : celui des autres descend d'abord, le sien monte ensuite
+hudBuilder.createVariable GlLosing bool
+hudBuilder.setVariableFrom GlLosing "FlagSide != 1 && TimePreCPIsNeutral > 0"
+hudBuilder.createVariable GlTaken float
+hudBuilder.setVariableFrom GlTaken "FlagSide == 1 ? 1 : GlLosing ? TimePreCPIsNeutral : TimePreCPIsTaken"
+
+rem ---- colours: change these, and all of it changes / les couleurs : changez-les, tout suit ----
+hudBuilder.createColor GlWhite 0.94 0.97 1
+hudBuilder.createColor GlQuiet 0.94 0.97 1 0.26
+hudBuilder.createColor GlFriend 0.38 0.80 1
+hudBuilder.createColor GlEnemy 1 0.42 0.34
+hudBuilder.createColor GlMate 0.48 0.93 0.45
+hudBuilder.createColor GlWarn 1 0.74 0.28
+hudBuilder.createColor GlLost 0.92 0.30 0.22
+hudBuilder.createColor GlSheet 0.03 0.06 0.09 0.38
+rem at night dim and warm; through goggles, where all is green and bright, pale / la nuit, doux et chaud ; dans les lunettes, où tout est vert et clair, pâle
+hudBuilder.addPalette GlNight "SkyLight < 0.22 && VisionMode != 1" 1.5
+hudBuilder.setColor GlWhite 0.80 0.62 0.42
+hudBuilder.setColor GlQuiet 0.80 0.62 0.42 0.22
+hudBuilder.setColor GlFriend 0.36 0.62 0.60
+hudBuilder.addPalette GlGoggles "VisionMode == 1" 0.4
+hudBuilder.setColor GlWhite 0.96 1 0.92
+hudBuilder.setColor GlQuiet 0.96 1 0.92 0.3
+hudBuilder.setColor GlFriend 0.80 0.97 1
+hudBuilder.setColor GlMate 0.96 1 0.66
+hudBuilder.setColor GlEnemy 1 0.70 0.58
+
+rem ---- glass, light, what a hit does / verre, lumière, effet d'un coup ----
+rem Only what is in GlHud goes along with his head and trembles with a hit. What aims, what stands in the world, the map and the HUD of your mod stay where they are.
+rem Seul ce qui est dans GlHud suit la tête et tremble sous un coup. Ce qui vise, ce qui est posé dans le monde, la carte et le HUD de votre mod restent en place.
+hudBuilder.createLayerNode IngameHud GlHud
+hudBuilder.setNodeFeel 1
+hudBuilder.setHudEffect curve "GlOn ? 0.22 : 0"
+hudBuilder.setHudEffect glow "GlOn ? 0.35 : 0"
+hudBuilder.setHudEffect fringe "GlOn ? 0.3 : 0"
+hudBuilder.setHudEffect shadow "GlOn ? 0.8 : 0"
+hudBuilder.setHudEffect sway "GlOn ? 3 : 0"
+hudBuilder.setHitEffect Any Side "GlOn" 0.9
+hudBuilder.setHitEffect Bullet Kick "GlOn ? 0.8 : 0" 0.3
+hudBuilder.setHitEffect Bullet Edge "GlOn ? 0.7 : 0" 0.7
+hudBuilder.setHitEffect Explosion Shake "GlOn" 0.9
+hudBuilder.setHitEffect Explosion Blur "GlOn ? 0.7 : 0" 1.4
+hudBuilder.setHitEffect Head Crack "GlOn" 5
+
+rem ---- movements / les mouvements ----
+hudBuilder.createAnimation GlRise 0.4
+hudBuilder.addAnimationKey OffsetY 0 16
+hudBuilder.addAnimationKey OffsetY 0.4 0 out
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.3 1
+hudBuilder.createAnimation GlDrop 0.4
+hudBuilder.addAnimationKey OffsetY 0 -16
+hudBuilder.addAnimationKey OffsetY 0.4 0 out
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.3 1
+hudBuilder.createAnimation GlGone 0.2
+hudBuilder.addAnimationKey Alpha 0 1
+hudBuilder.addAnimationKey Alpha 0.2 0
+hudBuilder.createAnimation GlSlide 0.3
+hudBuilder.addAnimationKey OffsetX 0 -24
+hudBuilder.addAnimationKey OffsetX 0.3 0 out
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.25 1
+hudBuilder.createAnimation GlTick 0.12
+hudBuilder.addAnimationKey Scale 0 1.07
+hudBuilder.addAnimationKey Scale 0.12 1 out
+hudBuilder.createAnimation GlPulse 0.8 loop
+hudBuilder.addAnimationKey Alpha 0 1
+hudBuilder.addAnimationKey Alpha 0.4 0.45 inOut
+hudBuilder.addAnimationKey Alpha 0.8 1 inOut
+hudBuilder.createAnimation GlHit 0.3
+hudBuilder.addAnimationKey Scale 0 1.5
+hudBuilder.addAnimationKey Scale 0.3 1 out
+hudBuilder.addAnimationKey Alpha 0 1
+hudBuilder.addAnimationKey Alpha 0.18 1
+hudBuilder.addAnimationKey Alpha 0.3 0
+
+rem ---- above: the compass, and the flag that he stands at / en haut : la boussole, et le drapeau où il se trouve ----
+hudBuilder.createTransformNode GlHud GlCompass 0 14 330 17
+hudBuilder.setNodeAnchor center top
+hudBuilder.setNodeShowIf "GlFoot && MapMinSize"
+hudBuilder.setNodeInAnimation GlDrop
+hudBuilder.setNodeOutAnimation GlGone
+hudBuilder.setNodeGlass 0.8 0.35 8 0.2
+hudBuilder.createTapeNode GlCompass GlCompassTape 8 1 314 15
+hudBuilder.setTapeNodeValue "deg(PlayerAngle)" 110 15 360
+hudBuilder.setTapeNodeStrokes 2 1
+hudBuilder.setTapeNodeNames "N 15 30 NE 60 75 E 105 120 SE 150 165 S 195 210 SW 240 255 W 285 300 NW 330 345"
+hudBuilder.setTapeNodeFont fonts/RobotoCondensed-SemiBold.ttf 10
+hudBuilder.setNodeTint GlWhite
+hudBuilder.setNodeShowIf "!GlFr"
+rem the same with the French names / la même avec les noms français
+hudBuilder.createTapeNode GlCompass GlCompassTapeFr 8 1 314 15
+hudBuilder.setTapeNodeValue "deg(PlayerAngle)" 110 15 360
+hudBuilder.setTapeNodeStrokes 2 1
+hudBuilder.setTapeNodeNames "N 15 30 NE 60 75 E 105 120 SE 150 165 S 195 210 SO 240 255 O 285 300 NO 330 345"
+hudBuilder.setTapeNodeFont fonts/RobotoCondensed-SemiBold.ttf 10
+hudBuilder.setNodeTint GlWhite
+hudBuilder.setNodeShowIf "GlFr"
+hudBuilder.createPanelNode GlCompass GlCompassMark 164 18 2 4 0
+hudBuilder.setNodeTint GlFriend
+
+hudBuilder.createTransformNode GlHud GlTake 0 42 190 22
+hudBuilder.setNodeAnchor center top
+hudBuilder.setNodeShowIf "GlFoot && FlagSide >= 0 && MapMinSize"
+hudBuilder.setNodeInAnimation GlDrop
+hudBuilder.setNodeOutAnimation GlGone
+hudBuilder.setNodeGlass 0.9 0.4 3 0.2
+hudBuilder.createRingNode GlTake GlTakeRing 13 11 6 2
+hudBuilder.setRingNodeValue "GlTaken"
+hudBuilder.setRingNodeBack GlQuiet
+hudBuilder.setNodeEase Value 0.2
+hudBuilder.setNodeValue Color "GlLosing ? GlEnemy : GlFriend"
+hudBuilder.createTextNode GlTake GlTakeText 26 4 110 16
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 2
+hudBuilder.setTextNodeText "{FlagSide == 1 ? (GlFr ? 'DRAPEAU TENU  ' : 'FLAG HELD  ') : GlLosing ? (GlFr ? 'NEUTRALISATION  ' : 'NEUTRALISING  ') : (GlFr ? 'PRISE DE  ' : 'TAKING  ')}{FlagLetter}"
+hudBuilder.setNodeTint GlWhite
+hudBuilder.createTextNode GlTake GlTakeMen 110 5 72 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:10 1
+hudBuilder.setTextNodeText "{FlagMen} {GlFr ? 'des nôtres' : 'of ours'}"
+hudBuilder.setNodeShowIf "FlagMen > 1"
+hudBuilder.setNodeColor 0.94 0.97 1 0.7
+hudBuilder.createPanelNode GlTake GlTakeLine 0 20.6 190 1.4 0
+hudBuilder.setNodeValue Width "190 * GlTaken"
+hudBuilder.setNodeEase Width 0.2
+hudBuilder.setNodeValue Color "GlLosing ? GlEnemy : GlFriend"
+
+rem ---- left below, over the map: the tickets, and the flags with their letters / en bas à gauche, au-dessus de la carte : les tickets, et les drapeaux avec leur lettre ----
+hudBuilder.createTransformNode GlHud GlTickets 26 165 136 17
+hudBuilder.setNodeAnchor left bottom
+hudBuilder.setNodeShowIf "GlHere && MapMinSize"
+hudBuilder.setNodeInAnimation GlRise
+hudBuilder.setNodeOutAnimation GlGone
+hudBuilder.createTextNode GlTickets GlTicketsUs 1 0 36 17
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:15 2
+hudBuilder.setTextNodeText "{FriendlyTickets}"
+hudBuilder.setTextNodeRoll 0.4
+hudBuilder.setNodeTint GlFriend
+hudBuilder.createTextNode GlTickets GlTicketsThem 99 0 36 17
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:15 1
+hudBuilder.setTextNodeText "{EnemyTickets}"
+hudBuilder.setTextNodeRoll 0.4
+hudBuilder.setNodeTint GlEnemy
+hudBuilder.createPanelNode GlTickets GlShareUs 39 8 58 2 0
+hudBuilder.setNodeValue Width "57 * GlShare"
+hudBuilder.setNodeEase Width 0.6 out
+hudBuilder.setNodeTint GlFriend
+hudBuilder.createPanelNode GlTickets GlShareThem 39 8 58 2 0
+hudBuilder.setNodeValue X "40 + 57 * GlShare"
+hudBuilder.setNodeEase X 0.6 out
+hudBuilder.setNodeValue Width "57 * (1 - GlShare)"
+hudBuilder.setNodeEase Width 0.6 out
+hudBuilder.setNodeTint GlEnemy
+
+hudBuilder.beginModel GlFlagDot Width=17 Height=17
+hudBuilder.createPanelNode $Name ${Name}Fill 3 3 11 11 0
+hudBuilder.setNodeRotation 45
+hudBuilder.setNodeValue Color "${Item}Side == 1 ? GlFriend : ${Item}Side == 2 ? GlEnemy : GlWhite"
+hudBuilder.setNodeEase Color 0.4
+hudBuilder.setNodeValue Alpha "0.3"
+hudBuilder.createFrameNode $Name ${Name}Edge 3 3 11 11 11 1
+hudBuilder.setNodeRotation 45
+hudBuilder.setNodeValue Color "${Item}Side == 1 ? GlFriend : ${Item}Side == 2 ? GlEnemy : GlWhite"
+hudBuilder.setNodeEase Color 0.4
+hudBuilder.createTextNode $Name ${Name}Letter 0 2.5 17 12
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:9 0
+hudBuilder.setTextNodeText "{${Item}Letter}"
+hudBuilder.setNodeTint GlWhite
+hudBuilder.createRingNode $Name ${Name}Ring 8.5 8.5 9.6 1.3
+hudBuilder.setRingNodeValue "GlTaken"
+hudBuilder.setNodeShowIf "${Item}Here"
+hudBuilder.setNodeValue Color "GlLosing ? GlEnemy : GlFriend"
+hudBuilder.endModel
+hudBuilder.createRepeatNode GlHud GlFlagRow GlFlagDot Flags 12
+hudBuilder.setNodeAnchor left bottom
+hudBuilder.setNodeLayout row 3
+hudBuilder.setNodeValue X "26"
+hudBuilder.setNodeValue Y "185"
+hudBuilder.setNodeShowIf "GlHere && MapMinSize"
+
+rem ---- left above: who has killed whom, what the game says, the chat / en haut à gauche : qui a tué qui, ce que dit le jeu, la discussion ----
+rem The list of Battlefield 2 (HudElementsChat.con) with sharp letters / la liste de Battlefield 2 en lettres nettes
+hudBuilder.createListNode GlHud GlMessages 16 12 460 560 13 0
+hudBuilder.setListNodeData 3
+hudBuilder.setListNodeOutline 1
+hudBuilder.setListNodeFont fonts/RobotoCondensed-SemiBold.ttf:11 0
+hudBuilder.setListNodeFont fonts/RobotoCondensed-SemiBold.ttf:11 1
+hudBuilder.setNodeShowVariable ChatListShow
+hudBuilder.setNodeInTime 0.2
+hudBuilder.setNodeOutTime 0.5
+hudBuilder.addNodeAlphaShowEffect
+hudBuilder.setNodeShowIf "GlOn && !CommanderShow"
+hudBuilder.setNodeAnchor left top
+
+rem ---- right above: who has killed whom, the last one first / en haut à droite : qui a tué qui, le dernier d'abord ----
+rem The weapon is its own picture as a white shape: a sheet of colour, cut out by it / l'arme est sa propre image, en silhouette : un aplat découpé par elle
+hudBuilder.setKillTexts "!GlOn"
+hudBuilder.beginModel GlKillRow Width=258 Height=17
+hudBuilder.createTextNode $Name ${Name}Who 0 0 98 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 1
+hudBuilder.setTextNodeText "{${Item}Who}"
+hudBuilder.setNodeValue Color "${Item}Mine ? GlWhite : ${Item}WhoFriend ? GlFriend : GlEnemy"
+hudBuilder.createPanelNode $Name ${Name}Weapon 106 1 44 13 0
+hudBuilder.setNodeMask "{${Item}Vehicle ? '' : ${Item}Icon}"
+hudBuilder.setNodeTint GlWhite
+rem a mod that has no picture for it: its name / un mod sans image pour elle : son nom
+hudBuilder.createTextNode $Name ${Name}Name 98 1 60 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 0
+hudBuilder.setTextNodeText "{${Item}Weapon == '' && ${Item}Who == '' ? (GlFr ? 'est mort' : 'died') : ${Item}Weapon}"
+hudBuilder.setNodeShowIf "${Item}Icon == ''"
+hudBuilder.setNodeTint GlWhite
+hudBuilder.createPanelNode $Name ${Name}Vehicle 121 1 14 13 0
+hudBuilder.setNodeMask "{${Item}Vehicle ? ${Item}Icon : ''}"
+hudBuilder.setNodeTint GlWhite
+hudBuilder.createTextNode $Name ${Name}Whom 158 0 98 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 2
+hudBuilder.setTextNodeText "{${Item}Whom}"
+hudBuilder.setNodeValue Color "${Item}Me ? GlWhite : ${Item}WhomFriend ? GlFriend : GlEnemy"
+rem the row itself, with all that is in it / la ligne elle-même, avec tout ce qu'elle contient
+hudBuilder.setActiveObject GlHud $Name
+hudBuilder.setNodeGlass 0.7 0.6 2 0
+hudBuilder.setNodeValue Alpha "clamp((7 - ${Item}Age) * 2, 0, 1)"
+hudBuilder.setNodeShowIf "${Item}Age < 7"
+hudBuilder.endModel
+hudBuilder.createRepeatNode GlHud GlKills GlKillRow Kills 5
+hudBuilder.setNodeAnchor right top
+hudBuilder.setNodeValue X "26"
+hudBuilder.setNodeValue Y "20"
+hudBuilder.setNodeShowIf "GlOn && !ScoreboardShow && !CommanderShow && MapMinSize"
+
+rem ---- left below: the map, a square on the glass / en bas à gauche : la carte, un carré sur le verre ----
+hudBuilder.createTransformNode IngameHud GlMap 26 26 136 136
+hudBuilder.setNodeAnchor left bottom
+hudBuilder.setNodeShowIf "GlOn && MapMinSize && MapShow && !ScoreboardShow"
+hudBuilder.setNodeGlass 1 0.5 0 0
+hudBuilder.createFrameNode GlMap GlMapCorners 0 0 136 136 16 1.6
+hudBuilder.setNodeTint GlWhite
+hudBuilder.setMapNodePlace GlMap "GlOn"
+
+rem ---- beside it: health and the squad / à côté : la vie et l'escouade ----
+rem They make room when the game asks him something down there / ils font de la place quand le jeu lui pose une question en bas
+hudBuilder.createVariable GlRoom int
+hudBuilder.setVariableFrom GlRoom "GlOn && QuestionShow ? 46 : 0"
+hudBuilder.createTransformNode GlHud GlHealth 174 26 168 40
+hudBuilder.setNodeAnchor left bottom
+hudBuilder.setNodeValue Y "26 + GlRoom"
+hudBuilder.setNodeEase Y 0.25
+hudBuilder.setNodeShowIf "GlHere"
+hudBuilder.setNodeInAnimation GlRise
+hudBuilder.setNodeOutAnimation GlGone
+hudBuilder.setNodeGlass 1 0.45 3 0.22
+hudBuilder.createTextNode GlHealth GlHealthNumber 10 2 70 32
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:26 2
+hudBuilder.setTextNodeText "+ {ceil(PlayerHealth * 100):%d}"
+hudBuilder.setTextNodeRoll 0.25
+hudBuilder.setNodeValue Color "GlWeak ? GlLost : GlWhite"
+hudBuilder.setNodeEase Color 0.3
+hudBuilder.playAnimationIf GlPulse "GlWeak"
+hudBuilder.createTextNode GlHealth GlStance 78 12 80 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:11 1
+hudBuilder.setTextNodeText "{InVehicle ? '' : PlayerStance == 2 ? (GlFr ? 'COUCHÉ' : 'LYING') : PlayerStance == 1 ? (GlFr ? 'ACCROUPI' : 'CROUCHING') : PlayerSprinting ? (GlFr ? 'COURSE' : 'RUNNING') : (GlFr ? 'DEBOUT' : 'STANDING')}"
+hudBuilder.setNodeColor 0.94 0.97 1 0.6
+hudBuilder.createPanelNode GlHealth GlHealthTrack 10 33 148 2 0
+hudBuilder.setNodeTint GlQuiet
+hudBuilder.createPanelNode GlHealth GlHealthLost 10 33 148 2 0
+hudBuilder.setNodeValue Width "148 * PlayerHealth"
+hudBuilder.setNodeEase Width 1.1 in
+hudBuilder.setNodeTint GlLost
+hudBuilder.createPanelNode GlHealth GlHealthLine 10 33 148 2 0
+hudBuilder.setNodeValue Width "148 * PlayerHealth"
+hudBuilder.setNodeEase Width 0.12
+hudBuilder.setNodeValue Color "GlWeak ? GlLost : GlWhite"
+
+hudBuilder.beginModel GlMateRow Width=168 Height=17
+hudBuilder.createPanelNode $Name ${Name}Edge 0 1 2 14 0
+hudBuilder.setNodeValue Color "${Item}Down ? GlEnemy : GlMate"
+hudBuilder.createTextNode $Name ${Name}Name 9 0 82 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 2
+hudBuilder.setTextNodeText "{${Item}Name}"
+hudBuilder.setNodeValue Color "${Item}Down ? GlEnemy : GlWhite"
+hudBuilder.createPanelNode $Name ${Name}Track 92 7 34 2 0
+hudBuilder.setNodeTint GlQuiet
+hudBuilder.createPanelNode $Name ${Name}Life 92 7 34 2 0
+hudBuilder.setNodeValue Width "34 * ${Item}Health"
+hudBuilder.setNodeEase Width 0.3
+hudBuilder.setNodeTint GlMate
+hudBuilder.createTextNode $Name ${Name}Far 120 0 48 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:10 1
+hudBuilder.setTextNodeText "{${Item}Distance:%d} m"
+hudBuilder.setNodeShowIf "${Item}Alive && !${Item}Down"
+hudBuilder.setNodeColor 0.94 0.97 1 0.85
+hudBuilder.createTextNode $Name ${Name}State 120 0 48 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:10 1
+hudBuilder.setTextNodeText "{${Item}Down ? (GlFr ? 'à terre' : 'down') : GlFr ? 'mort' : 'dead'}"
+hudBuilder.setNodeShowIf "${Item}Down || !${Item}Alive"
+hudBuilder.setNodeColor 0.94 0.97 1 0.85
+hudBuilder.setActiveObject GlHud $Name
+hudBuilder.setNodeValue Alpha "${Item}Alive || ${Item}Down ? 1 : 0.5"
+hudBuilder.endModel
+hudBuilder.createRepeatNode GlHud GlSquad GlMateRow Squad
+hudBuilder.setNodeAnchor left bottom
+hudBuilder.setNodeValue X "174"
+hudBuilder.setNodeValue Y "74 + GlRoom"
+hudBuilder.setNodeEase Y 0.25
+hudBuilder.setNodeShowIf "GlHere"
+hudBuilder.setNodeInAnimation GlSlide
+hudBuilder.setNodeStagger 0.06
+
+rem ---- right below: the weapon / en bas à droite : l'arme ----
+hudBuilder.createTransformNode GlHud GlWeapon 26 26 168 62
+hudBuilder.setNodeAnchor right bottom
+hudBuilder.setNodeValue Y "26 + GlRoom"
+hudBuilder.setNodeEase Y 0.25
+hudBuilder.setNodeShowIf "GlFoot && WeaponRounds >= 0"
+hudBuilder.setNodeInAnimation GlRise
+hudBuilder.setNodeOutAnimation GlGone
+hudBuilder.setNodeGlass 1 0.45 3 0.22
+hudBuilder.createTextNode GlWeapon GlWeaponName 12 7 80 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 2
+hudBuilder.setTextNodeText "{PrimaryWeaponNameString}"
+hudBuilder.setTextNodeDecode 0.25
+hudBuilder.setNodeTint GlWhite
+hudBuilder.createTextNode GlWeapon GlWeaponMode 12 21 80 12
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:10 2
+hudBuilder.setTextNodeText "{WeaponReloading ? (GlFr ? 'RECHARGE' : 'RELOADING') : WeaponFireRate == 2 ? 'AUTO' : WeaponFireRate == 1 ? (GlFr ? 'RAFALE' : 'BURST') : (GlFr ? 'COUP PAR COUP' : 'SINGLE')}"
+hudBuilder.setNodeColor 0.94 0.97 1 0.6
+hudBuilder.createPanelNode GlWeapon GlWeaponStock 12 38 44 8 0
+hudBuilder.setNodeValue Width "min(10, WeaponMagazines) * 5"
+hudBuilder.setNodePieces 10 2
+hudBuilder.setNodeShowIf "WeaponMagazines > 0"
+hudBuilder.setNodeTint GlQuiet
+hudBuilder.createTextNode GlWeapon GlWeaponRounds 62 2 64 46
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:40 1
+hudBuilder.setTextNodeText "{WeaponRounds}"
+hudBuilder.setNodePivot 1 0.6
+hudBuilder.playAnimationOn GlTick Fired
+hudBuilder.setNodeValue Color "GlAmmoLow ? GlLost : GlWhite"
+hudBuilder.setNodeEase Color 0.15
+hudBuilder.createTextNode GlWeapon GlWeaponMore 130 24 34 18
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:15 2
+hudBuilder.setTextNodeText "/{WeaponMagazines}"
+hudBuilder.setNodeColor 0.94 0.97 1 0.65
+hudBuilder.createPanelNode GlWeapon GlWeaponTrack 12 54 144 3 0
+hudBuilder.setNodePieces 30 1.2
+hudBuilder.setNodeTint GlQuiet
+hudBuilder.createPanelNode GlWeapon GlWeaponLine 12 54 144 3 0
+hudBuilder.setNodeValue Width "144 * (WeaponReloading ? WeaponReloadPart : GlAmmo)"
+hudBuilder.setNodeEase Width 0.08
+hudBuilder.setNodeValue Color "WeaponReloading ? GlFriend : GlAmmoLow ? GlLost : GlWhite"
+
+rem ---- all of his weapons, for a moment when he takes another one / toutes ses armes, un instant, quand il en change ----
+hudBuilder.beginModel GlWeaponRow Width=260 Height=15
+hudBuilder.createTextNode $Name ${Name}Text 0 0 248 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 1
+hudBuilder.setTextNodeText "{${Item}Name}   {${Item}Key}"
+hudBuilder.setNodeValue Color "${Item}Held ? GlFriend : GlWhite"
+hudBuilder.setNodeValue Alpha "${Item}Held ? 1 : 0.75"
+rem what has no name is nothing that he chooses, a parachute for example / ce qui n'a pas de nom ne se choisit pas, un parachute par exemple
+hudBuilder.setActiveObject GlHud $Name
+hudBuilder.setNodeShowIf "${Item}Name != ''"
+hudBuilder.endModel
+hudBuilder.createRepeatNode GlHud GlWeapons GlWeaponRow Weapons
+hudBuilder.setNodeAnchor right bottom
+rem in a vehicle beside the list of its seats / à bord, à côté de la liste des sièges
+hudBuilder.setNodeValue X "InVehicle ? 172 : 26"
+hudBuilder.setNodeValue Y "(InVehicle ? 62 : 96) + GlRoom"
+hudBuilder.setNodeEase Y 0.25
+hudBuilder.setNodeShowIf "GlHere && since(WeaponChanged) < 2.5"
+hudBuilder.setNodeInAnimation GlRise
+hudBuilder.setNodeOutAnimation GlGone
+
+rem ---- the middle: a hit, reloading, one warning at a time / au milieu : la touche, la recharge, une alerte à la fois ----
+hudBuilder.createTransformNode IngameHud GlHitMark 0 0 40 40
+hudBuilder.setNodeAnchor center middle
+hudBuilder.setNodeShowIf "GlOn && since(Hit) < 0.3"
+hudBuilder.playAnimationOn GlHit Hit
+hudBuilder.createLineNode GlHitMark GlHitA 6 6 13 13 1.8
+hudBuilder.setNodeTint GlEnemy
+hudBuilder.createLineNode GlHitMark GlHitB 34 6 27 13 1.8
+hudBuilder.setNodeTint GlEnemy
+hudBuilder.createLineNode GlHitMark GlHitC 34 34 27 27 1.8
+hudBuilder.setNodeTint GlEnemy
+hudBuilder.createLineNode GlHitMark GlHitD 6 34 13 27 1.8
+hudBuilder.setNodeTint GlEnemy
+hudBuilder.createRingNode IngameHud GlReload 0 0 24 2
+hudBuilder.setNodeAnchor center middle
+hudBuilder.setNodeShowIf "GlFoot && WeaponReloading"
+hudBuilder.setRingNodeValue "WeaponReloadPart"
+hudBuilder.setRingNodeBack GlQuiet
+hudBuilder.setNodeTint GlWhite
+
+hudBuilder.addAlert GlAlertMissile "MissileComing" 90 "MISSILE" GlLost
+hudBuilder.addAlert GlAlertLock "since(LockWarning) < 1.5" 80 "VERROUILLAGE" GlWarn
+hudBuilder.addAlert GlAlertJam "JamLevel > 40" 40 "BROUILLAGE" GlWarn
+hudBuilder.addAlert GlAlertEmpty "GlFoot && WeaponRounds == 0 && WeaponMagazine > 1 && !WeaponReloading" 20 "RECHARGER" GlWarn
+hudBuilder.createTransformNode GlHud GlAlert 0 110 220 26
+hudBuilder.setNodeAnchor center middle
+hudBuilder.setNodeShowIf "GlOn && PlayerAlive && AlertShow"
+hudBuilder.setNodeGlass 0.9 0.45 3 0.3
+hudBuilder.createTextNode GlAlert GlAlertText 0 3 220 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:16 0
+hudBuilder.setTextNodeText "{GlFr ? AlertText : AlertGravity == 80 ? 'LOCKED ON' : AlertGravity == 40 ? 'JAMMED' : 'RELOAD'}"
+hudBuilder.setNodeShowIf "AlertGravity < 90"
+hudBuilder.setNodeValue Color "blink(0.7) ? AlertColor : GlWhite"
+hudBuilder.createTextNode GlAlert GlAlertMissileText 0 3 220 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:16 0
+hudBuilder.setTextNodeText "MISSILE   {MissileDistance:%d} m"
+hudBuilder.setNodeShowIf "AlertGravity == 90"
+hudBuilder.setNodeValue Color "blink(0.7 - 0.55 * MissileNear) ? AlertColor : GlWhite"
+
+rem ---- he has killed one of them / il en a abattu un ----
+hudBuilder.createTransformNode GlHud GlKill 0 78 240 88
+hudBuilder.setNodeAnchor center middle
+hudBuilder.setNodeLayout column 0
+hudBuilder.setNodeShowIf "GlHere && (since(KillMade) < 2.4 || since(Scored) < 2.4)"
+hudBuilder.setNodeInAnimation GlRise
+hudBuilder.setNodeOutAnimation GlGone
+hudBuilder.createTextNode GlKill GlPoints 0 0 240 28
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:26 0
+hudBuilder.setTextNodeText "+{ScoreGain}"
+hudBuilder.setTextNodeRoll 0.25
+hudBuilder.setNodeShowIf "since(Scored) < 2.4"
+hudBuilder.playAnimationOn GlTick Scored
+hudBuilder.setNodeTint GlWhite
+hudBuilder.createTextNode GlKill GlKillWord 0 0 240 18
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:16 0
+hudBuilder.setTextNodeText "{GlFr ? 'ENNEMI ABATTU' : 'ENEMY DOWN'}"
+hudBuilder.setNodeShowIf "since(KillMade) < 2.4"
+hudBuilder.setNodeTint GlWhite
+hudBuilder.createTextNode GlKill GlKillWhom 0 0 240 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 0
+hudBuilder.setTextNodeText "{KillName}"
+hudBuilder.setNodeShowIf "since(KillMade) < 2.4"
+hudBuilder.setNodeTint GlEnemy
+hudBuilder.createTextNode GlKill GlKillHead 0 0 240 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 0
+hudBuilder.setTextNodeText "{GlFr ? 'TIR À LA TÊTE' : 'HEADSHOT'}"
+hudBuilder.setNodeShowIf "KillHead && since(KillMade) < 2.4"
+hudBuilder.setNodeTint GlWarn
+hudBuilder.createTextNode GlKill GlKillCount 0 0 240 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:11 0
+hudBuilder.setTextNodeText "{GlFr ? 'sans mourir : ' : 'without dying: '}{KillsMade:%d}"
+hudBuilder.setNodeShowIf "KillsMade > 1 && since(KillMade) < 2.4"
+hudBuilder.setNodeTint GlWhite
+
+rem ---- in the world: the flags. Those of the game stand back / dans le monde : les drapeaux. Ceux du jeu s'effacent ----
+hudBuilder.setNametagShowIf flags "!GlOn"
+hudBuilder.beginModel GlSign Width=30 Height=44
+hudBuilder.createPanelNode $Name ${Name}Fill 8 8 14 14 0
+hudBuilder.setNodeRotation 45
+hudBuilder.setNodeValue Color "${Item}Side == 1 ? GlFriend : ${Item}Side == 2 ? GlEnemy : GlWhite"
+hudBuilder.setNodeEase Color 0.4
+hudBuilder.setNodeValue Alpha "0.3"
+hudBuilder.createFrameNode $Name ${Name}Edge 8 8 14 14 14 1.2
+hudBuilder.setNodeRotation 45
+hudBuilder.setNodeValue Color "${Item}Side == 1 ? GlFriend : ${Item}Side == 2 ? GlEnemy : GlWhite"
+hudBuilder.setNodeEase Color 0.4
+hudBuilder.createTextNode $Name ${Name}Letter 0 7.5 30 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 0
+hudBuilder.setTextNodeText "{${Item}Letter}"
+hudBuilder.setNodeTint GlWhite
+hudBuilder.createRingNode $Name ${Name}Ring 15 15 13 1.6
+hudBuilder.setRingNodeValue "GlTaken"
+hudBuilder.setRingNodeBack GlQuiet
+hudBuilder.setNodeShowIf "${Item}Here"
+hudBuilder.setNodeValue Color "GlLosing ? GlEnemy : GlFriend"
+hudBuilder.createTextNode $Name ${Name}Far -20 30 70 13
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:10 0
+hudBuilder.setTextNodeText "{${Item}Distance:%d} m"
+hudBuilder.setNodeTint GlWhite
+hudBuilder.setActiveObject IngameHud $Name
+hudBuilder.setNodeAnchorTo ${Item} 0
+hudBuilder.setNodeValue Alpha "clamp(1.2 - ${Item}Distance / 1000, 0.35, 1) * (WeaponZoomed ? 0.4 : 1)"
+hudBuilder.endModel
+hudBuilder.createRepeatNode IngameHud GlSigns GlSign Flags 16
+hudBuilder.setNodeLayout none
+hudBuilder.setNodeShowIf "GlOn && WorldSignsShow && PlayerAlive && MapMinSize && !ScoreboardShow"
+
+rem ---- the vehicle that he can take, and the key for it / le véhicule qu'il peut prendre, et la touche pour cela ----
+hudBuilder.createTransformNode IngameHud GlRide 0 0 100 60
+hudBuilder.setNodeAnchorTo Ride 0
+hudBuilder.setNodeValue Width "RideWidth"
+hudBuilder.setNodeValue Height "RideHeight"
+rem so near that it fills the screen: the line below says enough / si près qu'il remplit l'écran : la ligne du dessous suffit
+hudBuilder.setNodeShowIf "GlFoot && RideShow && RideWidth < 420 && MapMinSize && !WeaponZoomed"
+hudBuilder.setNodeInTime 0.2
+hudBuilder.setNodeOutTime 0.25
+hudBuilder.addNodeAlphaShowEffect
+hudBuilder.createFrameNode GlRide GlRideCorners 0 0 100 60 12 1.4
+hudBuilder.setNodeValue Width "RideWidth"
+hudBuilder.setNodeValue Height "RideHeight"
+hudBuilder.setNodeTint GlFriend
+hudBuilder.createTextNode GlRide GlRideName 2 -17 120 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 2
+hudBuilder.setTextNodeText "{RideName}"
+hudBuilder.setNodeTint GlFriend
+hudBuilder.createTextNode GlRide GlRideFree 0 -16 90 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:10 1
+hudBuilder.setTextNodeText "{RideFree} {GlFr ? (RideFree > 1 ? 'places libres' : 'place libre') : (RideFree > 1 ? 'free seats' : 'free seat')}"
+hudBuilder.setNodeValue X "max(60, RideWidth - 92)"
+hudBuilder.setNodeTint GlWhite
+
+hudBuilder.createTransformNode GlHud GlInvite 0 186 220 20
+hudBuilder.setNodeAnchor center middle
+hudBuilder.setNodeShowIf "GlFoot && RideReady && MapMinSize"
+hudBuilder.setNodeInAnimation GlRise
+hudBuilder.setNodeOutAnimation GlGone
+hudBuilder.setNodeGlass 0.9 0.4 3 0.2
+hudBuilder.createTextNode GlInvite GlInviteKey 4 3 48 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 1
+hudBuilder.setTextNodeText "#PIUse#"
+hudBuilder.setNodeTint GlWarn
+hudBuilder.createTextNode GlInvite GlInviteWords 62 3.5 154 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 2
+hudBuilder.setTextNodeText "{GlFr ? 'Monter dans : ' : 'Get into: '}{RideName}"
+hudBuilder.setNodeTint GlWhite
+
+rem ---- in the world: marks of the squad, contacts of the radar, the missile / dans le monde : repères, contacts du radar, missile ----
+hudBuilder.beginModel GlMark Item=Mark1 Width=24 Height=24
+hudBuilder.createPanelNode $Name ${Name}Fill 6 6 12 12 1
+hudBuilder.setNodeRotation 45
+hudBuilder.setNodeTint GlSheet
+hudBuilder.createFrameNode $Name ${Name}Frame 5 5 14 14 14 1.6
+hudBuilder.setNodeRotation 45
+hudBuilder.setNodeValue Color "${Item}Kind == 1 ? GlEnemy : GlWarn"
+hudBuilder.createTextNode $Name ${Name}Far -30 27 84 13
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:11 0
+hudBuilder.setTextNodeText "{${Item}Distance:%d} m"
+hudBuilder.setNodeTint GlWhite
+hudBuilder.createTextNode $Name ${Name}Who -40 -14 104 13
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:10 0
+hudBuilder.setTextNodeText "{${Item}Name}"
+hudBuilder.setNodeColor 0.94 0.97 1 0.75
+hudBuilder.setNodeValue Alpha "clamp(3 - ${Item}Age, 0, 1)"
+hudBuilder.endModel
+hudBuilder.createModelNode IngameHud GlMark1 GlMark Item=Mark1
+hudBuilder.setNodeAnchorTo Mark1 1
+hudBuilder.setNodeShowIf "GlOn && MapMinSize && Mark1Show"
+hudBuilder.createModelNode IngameHud GlMark2 GlMark Item=Mark2
+hudBuilder.setNodeAnchorTo Mark2 1
+hudBuilder.setNodeShowIf "GlOn && MapMinSize && Mark2Show"
+hudBuilder.createModelNode IngameHud GlMark3 GlMark Item=Mark3
+hudBuilder.setNodeAnchorTo Mark3 1
+hudBuilder.setNodeShowIf "GlOn && MapMinSize && Mark3Show"
+
+hudBuilder.beginModel GlContact Item=Contact1 Width=34 Height=26
+hudBuilder.createFrameNode $Name ${Name}Frame 0 0 34 26 7 1.6
+hudBuilder.setNodeTint GlEnemy
+hudBuilder.createTextNode $Name ${Name}Far -20 -14 74 13
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:11 0
+hudBuilder.setTextNodeText "{${Item}Distance:%d} m"
+hudBuilder.setNodeTint GlEnemy
+hudBuilder.setNodeValue Alpha "clamp(1.3 - ${Item}Age / 4, 0.15, 1)"
+hudBuilder.endModel
+hudBuilder.createModelNode IngameHud GlContact1 GlContact Item=Contact1
+hudBuilder.setNodeAnchorTo Contact1 1
+hudBuilder.setNodeShowIf "GlOn && MapMinSize && InVehicle && Contact1Show"
+hudBuilder.createModelNode IngameHud GlContact2 GlContact Item=Contact2
+hudBuilder.setNodeAnchorTo Contact2 1
+hudBuilder.setNodeShowIf "GlOn && MapMinSize && InVehicle && Contact2Show"
+hudBuilder.createModelNode IngameHud GlContact3 GlContact Item=Contact3
+hudBuilder.setNodeAnchorTo Contact3 1
+hudBuilder.setNodeShowIf "GlOn && MapMinSize && InVehicle && Contact3Show"
+
+hudBuilder.createRingNode IngameHud GlMissileSide 0 0 130 7
+hudBuilder.setNodeAnchor center middle
+hudBuilder.setNodeShowIf "GlOn && MissileComing"
+hudBuilder.setRingNodeArc -22 22
+hudBuilder.setRingNodeValue "1"
+hudBuilder.setNodeValue Rotation "MissileBearing"
+hudBuilder.setNodeValue Alpha "0.35 + 0.65 * blink(0.7 - 0.55 * MissileNear)"
+hudBuilder.setNodeTint GlLost
+rem A sound of your mod, faster as it comes closer: hudBuilder.setNodeSoundWhen S_MyWarning "MissileComing" 0.6
+rem Un son de votre mod, plus rapide à mesure qu'il approche.
+
+rem ---- how he sees: all ways of his weapon or his seat, and a wheel while he holds the key / les visions de son arme ou de son siège, et une roue ----
+hudBuilder.beginModel GlWay Width=78 Height=17
+hudBuilder.createPanelNode $Name ${Name}Back 0 0 78 17 2
+hudBuilder.setNodeTint GlSheet
+hudBuilder.createPanelNode $Name ${Name}Line 0 16 78 1.4 0
+hudBuilder.setNodeTint GlFriend
+hudBuilder.setNodeShowIf "${Item}On"
+hudBuilder.createTextNode $Name ${Name}Text 0 2 78 13
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:10 0
+hudBuilder.setTextNodeText "{${Item}Kind == 0 ? (GlFr ? 'JOUR' : 'DAY') : ${Item}Kind == 1 ? (GlFr ? 'NUIT' : 'NIGHT') : ${Item}Kind == 4 ? 'FUSION' : ${Item}Kind == 3 ? (GlFr ? 'CHAUD NOIR' : 'BLACK HOT') : (GlFr ? 'THERMIQUE' : 'THERMAL')}  {${Item}Key}"
+hudBuilder.setNodeValue Color "${Item}Pointed ? GlWarn : ${Item}On ? GlFriend : GlWhite"
+hudBuilder.setNodeValue Alpha "${Item}On || ${Item}Pointed ? 1 : 0.65"
+hudBuilder.endModel
+hudBuilder.createRepeatNode GlHud GlWays GlWay Visions
+hudBuilder.setNodeLayout row 3
+hudBuilder.setNodeAnchor center bottom
+hudBuilder.setNodeValue Y "30 + GlRoom"
+hudBuilder.setNodeEase Y 0.25
+hudBuilder.setNodeShowIf "GlHere && VisionShow && !VisionWheel && (InVehicle || since(VisionChanged) < 4 || VisionMode > 0)"
+hudBuilder.setNodeInAnimation GlRise
+hudBuilder.setNodeOutAnimation GlGone
+hudBuilder.createRepeatNode GlHud GlWheel GlWay Visions
+hudBuilder.setNodeLayout ring 96
+hudBuilder.setNodeAnchor center middle
+hudBuilder.setNodeShowIf "GlOn && VisionWheel"
+hudBuilder.createTextNode GlHud GlBattery 0 52 240 14
+hudBuilder.setNodeAnchor center bottom
+hudBuilder.setNodeValue Y "52 + GlRoom"
+hudBuilder.setNodeEase Y 0.25
+hudBuilder.setNodeShowIf "GlHere && VisionMode > 0"
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:11 0
+hudBuilder.setTextNodeText "{GlFr ? 'BATTERIE' : 'BATTERY'} {VisionBattery:%d} %"
+hudBuilder.setNodeValue Color "VisionBattery < 20 ? GlWarn : GlWhite"
+
+rem ---- in a vehicle: who sits where, and the camera at its back where it has one (Cameras.con) / à bord : qui est où, et la caméra arrière s'il y en a une ----
+hudBuilder.beginModel GlSeat Width=130 Height=15
+hudBuilder.createTextNode $Name ${Name}Text 0 0 130 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:11 2
+hudBuilder.setTextNodeText "$Index   {${Item}Taken ? ${Item}Name : (GlFr ? 'libre' : 'free')}"
+hudBuilder.setNodeValue Color "${Item}Mine ? GlFriend : ${Item}Taken ? GlMate : GlWhite"
+hudBuilder.setNodeValue Alpha "${Item}Taken ? 1 : 0.6"
+hudBuilder.endModel
+hudBuilder.createRepeatNode GlHud GlSeats GlSeat Seats
+hudBuilder.setNodeAnchor right bottom
+hudBuilder.setNodeValue X "26"
+hudBuilder.setNodeValue Y "62"
+hudBuilder.setNodeShowIf "GlHere && InVehicle && VehicleSeats > 1"
+hudBuilder.setNodeInAnimation GlRise
+
+endIf

@@ -5,7 +5,10 @@
 #armDusk { position: absolute; top: 0; right: 0; bottom: 0; width: 760dp; decorator: horizontal-gradient( $veil/00 $veil/e0 ); }
 .arsenal .spawnCaption { white-space: nowrap; color: $text; font-effect: glow( 0dp 3dp $veil/ff ); }
 
-#armLeft { position: absolute; left: 56dp; top: 92dp; bottom: 48dp; width: 306dp; display: flex; flex-direction: column; }
+#armClasses { position: absolute; left: 56dp; right: 560dp; top: 88dp; display: flex; flex-wrap: wrap; gap: 8dp; }
+#armClasses .spawnClass { padding: 7dp 15dp 8dp 13dp; font-size: 15dp; line-height: 21dp; }
+.armWorn { font-size: 12dp; font-weight: normal; color: $accentLight; }
+#armLeft { position: absolute; left: 56dp; top: 144dp; bottom: 48dp; width: 306dp; display: flex; flex-direction: column; }
 #armLeft .spawnCaption { flex: 0 0 auto; margin: 0 0 8dp 2dp; overflow: hidden; }
 #armPlaces { flex: 0 0 auto; margin-bottom: 14dp; }
 .armPlace, .arm { display: flex; align-items: center; height: 52dp; margin-bottom: 6dp; box-sizing: border-box; border-radius: 10dp; border: 1dp $tint/22; background-color: $panel/d8; cursor: pointer; transition: background-color border-color 0.12s; }
@@ -18,11 +21,13 @@
 .armKind { font-size: 12dp; line-height: 16dp; white-space: nowrap; color: $soft; }
 .armOf { font-size: 15dp; line-height: 20dp; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: $strong; }
 .arm.held .armKind { color: $good; }
+.armPlace { position: relative; }
+.armBadges { position: absolute; right: 8dp; bottom: 2dp; display: flex; gap: 3dp; }
 .armIcon { flex: 0 0 auto; width: 104dp; height: 40dp; margin: 0 10dp 0 6dp; }
 .arm .armIcon { width: 134dp; height: 48dp; }
 #arms { flex: 1 1 0; overflow-y: auto; }
 
-#armMiddle { position: absolute; left: 398dp; right: 560dp; top: 88dp; bottom: 48dp; display: flex; flex-direction: column; }
+#armMiddle { position: absolute; left: 398dp; right: 560dp; top: 138dp; bottom: 48dp; display: flex; flex-direction: column; }
 #armHead { flex: 0 0 auto; display: flex; align-items: center; height: 62dp; }
 #armName { font-size: 31dp; line-height: 38dp; font-weight: bold; white-space: nowrap; color: $strong; font-effect: glow( 0dp 3dp $veil/c0 ); }
 #armAbout { height: 21dp; font-size: 15dp; line-height: 20dp; color: $text; font-effect: glow( 0dp 3dp $veil/c0 ); }
@@ -81,6 +86,8 @@
 #armTake { font-size: 18dp; text-align: center; }
 
 @media (max-aspect-ratio: 17/10) {
+	#armClasses { left: 36dp; right: 456dp; gap: 6dp; }
+	#armClasses .spawnClass { padding: 7dp 11dp 8dp 10dp; font-size: 14dp; }
 	#armLeft { left: 36dp; width: 270dp; }
 	#armMiddle { left: 330dp; right: 456dp; }
 	#armRight { right: 36dp; width: 400dp; }
@@ -90,6 +97,9 @@
 	.armAfter { width: 88dp; }
 }
 @media (max-aspect-ratio: 3/2) {
+	#armClasses { left: 26dp; right: 372dp; }
+	#armClasses .armClassName { display: none; }
+	#armClasses .chosen .armClassName { display: block; }
 	#armLeft { left: 26dp; width: 232dp; }
 	#armMiddle { left: 276dp; right: 372dp; }
 	#armRight { right: 26dp; width: 330dp; }
@@ -106,6 +116,7 @@
 	.armLabel { width: 150dp; }
 }
 @media (min-aspect-ratio: 2/1) {
+	#armClasses { right: 640dp; }
 	#armLeft { width: 340dp; }
 	#armMiddle { left: 440dp; right: 640dp; }
 	#armRight { width: 540dp; }

@@ -36,6 +36,11 @@ struct Frame
     float              zero, metres;        // depth in metres = metres / (value - zero)
 };
 
+// As the scene stands now. False for the screen of a camera, a map, and wherever the depth cannot be read.
+bool readNow(Frame& frame);
+// The same without the depth, which every renderer has.
+bool viewNow(Frame& frame);
+
 // An effect of the engine's own whose passes cover the picture.
 class Screen
 {
@@ -44,9 +49,11 @@ public:
     bool ready();                           // loads it
     void release();
     ID3DXEffect* raw() const;
+    Effect* effect() const { return m_effect; }
     void give(const char* semantic, const void* value) const;
     void give4(const char* semantic, float x, float y, float z, float w) const;
     void pass(const char* technique) const;
+    void pass(const char* technique, const float (*corners)[3], unsigned int triangles) const;     // a list of them, instead of the picture
 
 private:
     const char* const m_file;

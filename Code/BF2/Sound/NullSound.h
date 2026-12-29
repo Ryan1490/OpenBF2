@@ -372,6 +372,8 @@ public:
     virtual ISoundTemplate* getTemplate() const = 0;                         // +0x70
     // [CHOSEN, not recovered] Sounds timed on an approach: one play, from that many seconds into the file.
     virtual void  playFrom(float seconds) = 0;
+    // [CHOSEN, not recovered] docs/hud-extended.md: a sound without a place is heard from that side, -1 left to 1 right. The pan of the retail template does nothing.
+    virtual void  setSide(float side) = 0;
 };
 
 // The 4-byte null sound: a vptr and nothing else. addRef/release return a constant 1 (there is no
@@ -388,6 +390,7 @@ public:
     virtual unsigned int getSoundFlags() const { return 0; }
     virtual void  play() {}
     virtual void  playFrom(float) {}
+    virtual void  setSide(float) {}
     virtual void  play(int) {}
     virtual void  playAt(const Vec3&) {}
     virtual void  playAt(const Vec3&, int) {}
