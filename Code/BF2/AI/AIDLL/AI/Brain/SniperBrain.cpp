@@ -402,7 +402,9 @@ bool choosesPick(BotMain* bot, Information* own, Mind& mind, double time)
 {
     const Vec3 at = standsAt(own);
     FootNavigator feet(own);
-    // One a time: the way there, and who sees him on it.
+    // The way to each of them, all asked for at once; who sees him on it, one a time.
+    const bool late = time - mind.picksAt > 4.0;
+    bool waits = false, counted = false;
     for (std::size_t i = 0; i < mind.picks.size(); ++i)
     {
         Pick& pick = mind.picks[i];
@@ -410,15 +412,18 @@ bool choosesPick(BotMain* bot, Information* own, Mind& mind, double time)
             continue;
         std::vector<Vec3> way;
         bool failed = false;
-        if (!feet.route(kNestWay + static_cast<int>(bot->getBotId()), mind.picksFrom, pick.nest.at, way, failed) && !failed && time - mind.picksAt < 1.5)
+        if (counted || (!feet.route(kNestWay + static_cast<int>(bot->getBotId() + 512u * (i + 1)), mind.picksFrom, pick.nest.at, way, failed) && !failed && !late))
         {
-            mind.next = time + 0.1;
-            return false;
+            waits = true;
+            continue;
         }
-        pick.open = way.empty() ? 20.0f : openMetres(bot, way);
+        pick.open = failed ? 1000.0f : way.empty() ? 30.0f : openMetres(bot, way);
+        counted = !way.empty();
+    }
+    if (waits)
+    {
         mind.next = time + 0.1;
-        if (i + 1 < mind.picks.size())
-            return false;
+        return false;
     }
     std::size_t best = 0;
     for (std::size_t i = 1; i < mind.picks.size(); ++i)

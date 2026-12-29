@@ -33,11 +33,14 @@ tends to nobody. From a roof under fire he slides down a line, when he has one (
 A leader who is a player: "move there" makes him take the best place within 45 m of it; "follow me" brings him down.
 
 
-**The way there.** Of 57 nests that were taken in two matches of bf2 (Great Wall and Karkand with 64) 19 were reached; 28 times he was killed before. Three rules, and it is 22 of 44:
+**The way there.** One nest in three that he took he reached; most of the others he was killed on the way to. Now it is one in two:
 
-- on his way he does not stop to aim through his scope at somebody who can shoot back: only at one more than 70 m off, while nobody fires at him (`aimsOnTheWay`). This is the one that counts;
+- on his way he does not stop in the open to aim through his scope at somebody who can shoot back: only at one more than 70 m off, while nobody fires at him (`aimsOnTheWay`), or behind something that hides him;
 - no nest within 35 m of an enemy his side knows of, 22 m for one that is more than 6 m up;
-- of his four best ones and the three nearest he asks for the way, one after the other, and counts the metres of it in sight of the four nearest that his side has seen in the last 30 seconds (`routeWorth`). By itself this changed nothing.
+- of his four best ones and the three nearest he asks for the way, all at once, and counts the metres of it in sight of the four nearest that his side has seen in the last 30 seconds (`routeWorth`). By itself this changed nothing.
+
+bf2_edit, Great Wall and Karkand with 64, six matches of 300 s each: 52 nests of 153 before, 49 of 105 since, 0.38 and 0.41 killed a minute. AIX, Great Wall with 16, two matches each: 22 of 61 and 42 killed, 26 of 57 and 35 killed. Without
+the shots from cover he reached as many and killed half as many there.
 
 `BotBrain.log`: `takes a nest at ..., 60 m to go, 12 of them in their sight`.
 
