@@ -494,6 +494,19 @@ body.loading { background-color: $ground; }
 .cardChoice.head, .cardChoice.head:hover { height: 26dp; margin-top: 4dp; font-size: 11dp; letter-spacing: 1dp; color: $soft; background-color: transparent; cursor: arrow; }
 .cardChoice.three, .cardChoice.three:hover { background-color: transparent; cursor: arrow; }
 .cardLevels { display: flex; gap: 5dp; padding: 3dp 6dp 7dp 6dp; }
+/* a class or a kind of vehicle to look for */
+.cardSeeks { padding: 2dp 6dp 6dp 6dp; margin-bottom: 4dp; border-bottom: 1dp $tint/22; }
+.cardSeeksTold { height: 22dp; line-height: 22dp; padding-left: 4dp; font-size: 11dp; font-weight: bold; letter-spacing: 1dp; color: $soft; }
+.cardRoles { display: flex; flex-wrap: wrap; gap: 4dp; margin-bottom: 4dp; }
+.cardRole { display: flex; align-items: center; width: 42dp; height: 26dp; padding: 0 3dp; border: 1dp transparent; border-radius: 7dp; font-size: 12dp; color: $text; background-color: $tint/14; cursor: pointer; transition: background-color 0.1s; }
+.cardRole:hover { background-color: $accent/60; }
+.cardRole.none { opacity: 0.45; }
+.cardRole.on { opacity: 1; border-color: #ffffff; color: $onAccent; background-color: $accent; }
+.cardRoleIcon { flex: 0 0 auto; width: 19dp; height: 19dp; margin-right: 4dp; image-color: #ffffff; }
+.cardOnly { position: absolute; left: 0; right: 0; top: 8dp; z-index: 6; display: flex; justify-content: center; pointer-events: none; }
+.cardOnlyTold { display: flex; height: 26dp; line-height: 25dp; padding: 0 12dp; border-radius: 13dp; font-size: 13dp; font-weight: bold; color: $onAccent; background-color: $accent; cursor: pointer; pointer-events: auto; }
+.cardOnlyTold:hover { background-color: $accentLight; }
+.cardOnlyNone { margin-left: 8dp; }
 .cardLevel { flex: 1 1 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; height: 27dp; line-height: 25dp; text-align: center; font-size: 13dp; color: $text; border-radius: 7dp; background-color: $tint/14; cursor: pointer; transition: background-color 0.1s; }
 .cardLevel:hover { background-color: $accent/60; color: $strong; }
 .cardLevel.chosen { background-color: $accent; color: $onAccent; font-weight: bold; }

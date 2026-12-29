@@ -40,7 +40,6 @@ bool operator==(const ShownWheres& a, const ShownWheres& b)
 bool operator==(const ShownMate& a, const ShownMate& b) { return a.name == b.name && a.icon == b.icon && a.alive == b.alive && a.leader == b.leader; }
 bool operator==(const ShownSquad& a, const ShownSquad& b) { return a.name == b.name && a.members == b.members && a.open == b.open; }
 
-bool operator==(const ShownSaid& a, const ShownSaid& b) { return a.text == b.text && a.from == b.from; }
 
 template <class T> bool sameAs(const std::vector<T>& a, const std::vector<T>& b)
 {
@@ -210,6 +209,19 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     model.Bind("spawnCommander", &m_commander);
     model.Bind("spawnLines", &m_lines);
     model.Bind("spawnTalks", &m_talks);
+    model.Bind("spawnNaming", &m_names);
+    model.Bind("spawnNewName", &m_newName);
+    model.BindEventCallback("spawnNames", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        if (!m_names && (!m_now.mayJoin || !m_now.mayCreate))
+            return;
+        m_game.say("press");
+        put(m_talks, false, "spawnTalks");
+        put(m_newName, Rml::String(), "spawnNewName");
+        put(m_names, !m_names, "spawnNaming");
+        if (m_names)
+            m_typesIn("spawnNewName");
+    });
+    model.BindEventCallback("spawnMakes", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { makes(); });
     model.Bind("spawnWords", &m_words);
     model.Bind("spawnTo", &m_toText);
     model.Bind("spawnTalkKeys", &m_talkKeys);
@@ -281,7 +293,11 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         if (place < 0 || place >= static_cast<int>(m_now.places.size()) || !m_now.places[place].open)
             return;
         m_game.say("press");
-        m_game.spawnAt(m_now.places[place].group);
+        // One of the list is shown close by, and with a second press all of the map again. A press on the map itself moves nothing: the next one is meant for what lies there.
+        const SpawnPlace& chosen = m_now.places[place];
+        m_near = m_near == chosen.group || contents().number("spawn.zoomMetres") <= 0.0 ? 0 : chosen.group;
+        m_card.comesTo(m_near, chosen.x, chosen.z, contents().number("spawn.zoomMetres"));
+        m_game.spawnAt(chosen.group);
     });
     model.BindEventCallback("spawnJoin", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         const int row = told.empty() ? -1 : told[0].Get<int>();         // -1: a new one, -2: out of his own
@@ -384,8 +400,11 @@ void Spawn::opened()
     m_keys[2] = m_game.keyOf("saySquad");
     open(-1);
     put(m_talks, false, "spawnTalks");
+    put(m_names, false, "spawnNaming");
     m_over = -1;
     look();
+    if (m_near)
+        m_card.comesTo(m_near = 0, 0.0, 0.0, 0.0);
 }
 
 void Spawn::view()
@@ -429,8 +448,20 @@ void Spawn::talk(int to)
     m_typesIn("spawnWords");
 }
 
+bool Spawn::makes()
+{
+    if (!m_names)
+        return false;
+    put(m_names, false, "spawnNaming");
+    m_game.say("press");
+    m_game.squadNamed(m_newName);
+    return true;
+}
+
 bool Spawn::sends()
 {
+    if (makes())
+        return true;
     if (!m_talks)
         return false;
     if (m_words.find_first_not_of(' ') != Rml::String::npos)
@@ -442,6 +473,11 @@ bool Spawn::sends()
 
 bool Spawn::back()
 {
+    if (m_names)
+    {
+        put(m_names, false, "spawnNaming");
+        return true;
+    }
     if (m_talks)
     {
         put(m_talks, false, "spawnTalks");
@@ -533,17 +569,15 @@ void Spawn::refresh(bool here)
         m_card.people(seen);
         std::vector<CardRing> air = now.air;
         for (const SpawnPlace& place : now.places)
-            if (place.group == now.place)           // here he comes in: the ground on which that is, and not the flag alone
+            if (place.group == now.place)           // here he comes in: the ground on which that is, and not the flag alone; a vehicle has a mark of its own, which shines
             {
                 CardRing ring;
                 ring.x = place.x;
                 ring.z = place.z;
                 ring.metres = std::max(place.wide + 6.0, m_card.metresOf(24.0));
                 ring.tone = ring.key = "here";
-                air.push_back(ring);
-                if (m_wasAt != now.place && m_wasAt)
-                    m_card.turnsTo(place.x, place.z);
-                m_wasAt = now.place;
+                if (!place.vehicle)
+                    air.push_back(ring);
             }
         m_card.air(air);
     }
@@ -655,6 +689,8 @@ void Spawn::refresh(bool here)
     put(m_squadless, now.squadless, "spawnSquadless");
     put(m_mayJoin, (now.mayJoin && now.mayCreate) || !now.squadless, "spawnMayJoin");
     put(m_squadsFull, !now.mayCreate, "spawnSquadsFull");
+    if (m_names && (!now.squadless || !now.mayJoin || !now.mayCreate))          // somebody has taken him along, or the last one is gone
+        put(m_names, false, "spawnNaming");
     put(m_canCommand, now.canCommand, "spawnCanCommand");
     put(m_commands, now.commands, "spawnCommands");
     put(m_leads, now.leads, "spawnLeads");

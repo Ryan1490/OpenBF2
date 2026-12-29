@@ -28,6 +28,8 @@ Two views, and a button for each: *My squad* and *All squads*. Whoever has no sq
 - **What a leader does**: names the next leader, removes somebody (a second press confirms it), invites, locks and opens the squad with the padlock beside its name,
   and accepts or declines the order of the commander. While he lives he has a column at the right for all that is between him and his commander: *What he asks for*, below. Whoever he picks in the list
   takes the place of that column, and the cross gives it back; the map does not move for that.
+- **A squad of his own** takes one press, and has the next name of the game. *Name it* beside that opens a line for ten letters, as the original screen had (`CreateSquadNameBox`); Enter or *Create* makes it, Escape
+  puts the line away. Only plain letters are sent: every client of his side writes them with the letters of its own HUD (`spawning::squadNamed`).
 - **All squads**, one below the other as in the original game: number, name, padlock, how many are in it, the button to join, to ask or to leave, and below each the men that are in it once it
   is unfolded. Its men stand out on the map then. Whoever has no squad is at the end. A leader with room left has a button to invite beside each name.
 - **A bot who is invited comes at once**, also out of the squad of another bot, as `SquadManager::inviteToSquad` does it in retail. On a server of ours one who lies there or waits to come back

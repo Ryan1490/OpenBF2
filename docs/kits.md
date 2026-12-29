@@ -125,8 +125,10 @@ counts for the next one.
 - **The map** has his side on it, on foot and in vehicles, looked at five times a second, and tells about each of them that is pressed. A press on a flag
   chooses it, on the whole screen too: there the place he comes in at and the way in stand below the vehicles, so he need not go back to the page.
 - **Where he comes in** has a ring on the map: the ground of the place that he has chosen, as far as its points lie from its middle and 6 m more
-  (`SpawnPlace::wide`), and never drawn smaller than 24 dp to each side. It lies over the flag, which is seldom in the middle of it, and goes along with a leader
-  or a vehicle. When he chooses another place, a map that is closer by turns to it. `page_picture` complains about a chosen place without its ring.
+  (`SpawnPlace::wide`), and never drawn smaller than 24 dp to each side. It lies over the flag, which is seldom in the middle of it, and goes along with a leader.
+  A vehicle has a mark of its own, which shines instead. A place that is chosen in the list brings the map close to it, so that 600 m of the ground are seen
+  (`spawn.zoomMetres` of `contents.con`, 0: not at all), and along with a vehicle until the map is pulled; the same one pressed again shows all of the map. A press on the
+  map itself moves nothing, for the next one is meant for what lies there. `page_picture` complains about a chosen place without its ring.
 - **One weapon, two sights.** Many mods have a weapon once more with another sight, as something to unlock. When its name is that of the first and of an
   accessory that the mod has (`chsht_hawk`, `chsht_hawk_coyote`), the page shows one weapon and a choice of sights.
 

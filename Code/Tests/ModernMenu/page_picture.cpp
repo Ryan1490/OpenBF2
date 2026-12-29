@@ -1069,6 +1069,23 @@ public:
             now.people.push_back({ -260.0 + 37.0 * i, 30.0 + 60.0 * ((i * 7) % 5 - 2), "", modernmenu::CardPerson::Ally });
             now.people.back().id = "p" + std::to_string(i);
             now.people.back().squad = i % 5;
+            now.people.back().turns = true;
+            now.people.back().turn = 40.0 * i;
+            std::string data;                   // of the classes that the spawn has, below
+            static const char* const kClasses[] = { "Specops", "Sniper", "Heavy_Assault", "Light_Assault", "Engineer", "Medic", "ATAA" };
+            const std::string icon = std::string("Menu/HUD/Texture/Ingame/Kits/Icons/kit_") + kClasses[i % 7] + ".tga";
+            now.people.back().role = readFile(icon, data) ? "game:" + icon : icon;
+        }
+        for (int i = 0; i < 5; ++i)
+        {
+            modernmenu::CardPerson ride(-420.0 + 120.0 * i, 210.0 - 40.0 * (i % 3), std::string(), i < 4 ? modernmenu::CardPerson::Ride : modernmenu::CardPerson::Empty);
+            ride.id = "v" + std::to_string(i);
+            ride.icon = i % 2 ? "images/order_vehicle.png" : "images/order_ship.png";
+            ride.role = i % 2 ? "ride0" : "ride4";
+            ride.squad = i % 3;
+            ride.turns = true;
+            ride.turn = 60.0 * i;
+            now.people.push_back(ride);
         }
         for (int i = 0; i < 5; ++i)
         {
@@ -1837,6 +1854,9 @@ public:
             now.mates.back().leader = std::string(mate) == "Player 2";
         }
         now.lines = said;
+        for (const modernmenu::SpawnLine& line : said)
+            if (line.from != modernmenu::SpawnLine::Match)
+                now.written.push_back(line);
         now.question = question;
         now.wait = spawnWait;
         now.asked = spawnAsked;
@@ -2631,7 +2651,8 @@ int main(int argc, char** argv)
     Sleep(600);
     draw(40);
     // Ryan, 27 December 2026: whoever chooses where he comes in sees the ground of it. The ring was told to the map and dropped there, and nothing said so.
-    if (page == modernmenu::Page::Spawn && pagetexts::shown(".cardMap .chosen .cardRing, .cardMap .cardPlace.chosen .placeMark") && !pagetexts::shown(".cardMap .cardAir.here .airBody"))
+    // A vehicle has a mark of its own instead.
+    if (page == modernmenu::Page::Spawn && pagetexts::shown(".cardMap .chosen .cardRing, .cardMap .cardPlace.chosen.leader .placeMark") && !pagetexts::shown(".cardMap .cardAir.here .airBody"))
     {
         std::printf("page: the place that he has chosen is on the map, and not the ground on which he comes in there\n");
         ++game.complaints;

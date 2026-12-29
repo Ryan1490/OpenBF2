@@ -182,6 +182,10 @@
 .placeMark:hover { background-color: $accentLight; }
 .cardPlace.chosen .placeMark { left: -14dp; top: -14dp; width: 28dp; height: 28dp; border-width: 3dp; background-color: $accent; }
 .cardPlace.chosen .placeIcon { left: 3dp; top: 3dp; }
+/* a vehicle that he comes in at: its own mark shines, and no ring goes round it */
+.cardPlace.chosen { z-index: 4; }
+.cardPlace.chosen.carried .placeMark { left: -18dp; top: -18dp; width: 30dp; height: 30dp; animation: 1.1s sine-in-out infinite alternate hereBreathes; }
+.cardPlace.chosen.carried .placeIcon { left: 4dp; top: 4dp; width: 22dp; height: 22dp; }
 .cardPlace.off { opacity: 0.4; }
 .cardPlace.off .placeMark { background-color: #808080a0; cursor: arrow; }
 

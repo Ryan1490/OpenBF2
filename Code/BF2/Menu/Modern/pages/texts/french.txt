@@ -1656,6 +1656,7 @@ card.level2 | Tout
 card.note | Passez sur un drapeau, ou cliquez dessus : le reste vient de lui-même.
 chief.note | Passez sur un drapeau, ou cliquez sur lui ou sur une escouade : le reste vient de lui-même.
 card.atPlaces | DE PRÈS, AUTOUR DES DRAPEAUX
+card.seeks | CHERCHER SUR LA CARTE
 card.ground | FOND DE CARTE
 group.card | FICHE DE LA CARTE
 card.vehicles | Véhicules | Où sont les blindés, les avions et les hélicoptères.
@@ -2104,6 +2105,9 @@ fit.is.bipod | Bipied
 spawn.taken | Limite atteinte
 spawn.squads | ESCOUADES
 spawn.newSquad | + Créer une escouade
+spawn.nameIt | Nommer
+spawn.makeIt | Créer
+spawn.nameHint | Son nom, ou rien
 spawn.squadsFull | Neuf escouades : rejoignez-en une
 spawn.leaveSquad | Quitter l'escouade
 spawn.lock | Fermer l'escouade
