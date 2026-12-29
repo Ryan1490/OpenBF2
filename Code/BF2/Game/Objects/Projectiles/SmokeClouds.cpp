@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <future>
 #include <memory>
 #include <vector>
@@ -257,9 +258,12 @@ void tell(const Cloud& cloud)
             cells += volume.texels()[i] * kWayStep <= volume.reach() ? 1 : 0;
             sum = ((sum ^ static_cast<unsigned>(i)) * 16777619u ^ volume.texels()[i]) * 16777619u;
         }
-    char text[256];
+    char text[320];
     std::snprintf(text, sizeof(text), "Smoke at %.2f/%.2f/%.2f, wind %.1f/%.1f: %u cells, %.2f m of way, sum %08x; %u faces in %.1f ms, the rest beside the game in %.0f ms",
         cloud.at.x, cloud.at.y, cloud.at.z, room.making.windX, room.making.windZ, cells, volume.reach(), sum, static_cast<unsigned>(room.faces), room.walls, room.took);
+    const std::size_t length = std::strlen(text);
+    if (cloud.ahead > 0.0f && length + 48 < sizeof(text))
+        std::snprintf(text + length, sizeof(text) - length, "; out for %.1f s when the server told of it", cloud.ahead);
     modlog::note(text);
     room.told = true;
 }

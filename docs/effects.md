@@ -99,7 +99,7 @@ All of these are the same in every renderer.
 
 ### Tracers that shine
 
-With `tracer.color` a tracer is a line of light and no longer a mesh: white where it burns, in its own colour around that, with a halo. It looks right from every side: whoever fires sees it leave his
+With `tracer.color` a tracer is a line of light and no longer a mesh: white where it burns however thin it looks, in its own colour around that and towards its tail, with a halo. It looks right from every side: whoever fires sees it leave his
 muzzle and go out to his target, whoever stands before it sees a bright point come nearer. It flies all the way to where it strikes, even when that is nearer than one step of the simulation, and
 may glance off. With Direct3D 12 and `openbf2.lamps.many 1` it lights the ground and the walls that it flies past ([lamps](lamps.md)).
 
@@ -112,7 +112,7 @@ come first. `tracer.visibleFrom` and `tracer.burn` may stand on either.
 | `tracer.width <centimetres>` | 7 | How thick what burns is. Far away it is never thinner than a point of the picture |
 | `tracer.length <seconds>` | 0.02 | As long as the way that it flies in this time. One's own is longer for a moment, back to the muzzle |
 | `tracer.halo <times> [bright]` | 13 0.8 | Its halo: how many times as wide, how bright |
-| `tracer.glow <strength> [size]` | 1 1 | Its light spills over whatever is about it in the picture, as in an eye or a lens, as long as one sees where it comes from: how strongly, how far. 0: not at all. Direct3D 11 and 12 |
+| `tracer.glow <strength> [size]` | 1 1 | Its light spills over whatever is about it in the picture, as in an eye or a lens, as long as one sees where it comes from: how strongly, how far. It carries across a valley, and is stronger in the middle of the day. 0: not at all. Direct3D 11 and 12 |
 | `tracer.light <metres> [bright]` | 0 1 | How far, and how brightly, it lights what it flies past: well seen at night, hardly by day; Direct3D 12 |
 | `tracer.smoke <seconds> [covers] [metres]` | 0 0.4 0.35 | A thread of smoke behind it from the muzzle on, for shells: it hangs there so long, gets as wide as this and thins out |
 | `tracer.flicker <0 to 1>` | 0.15 | How unsteady it burns |
