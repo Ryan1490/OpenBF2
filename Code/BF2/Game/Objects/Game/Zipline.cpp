@@ -173,7 +173,8 @@ void Zipline::init()
 #endif
         soldierObject->setAbsolutePosition(
             getNewSoldierPosition(soldierPosition, soldierPosition));
-        _dword180 = static_cast<Soldier*>(soldierObject)->getZiplineId();
+        // The kind of his kit, as checkSpecialForcesTriggers compares it when he takes the line back (bf2_w32ded.exe 0x0057DCCB, ISoldier +0x58).
+        _dword180 = static_cast<Soldier*>(soldierObject)->getKitType();
     }
 
     const Vec3 endpoint = {
