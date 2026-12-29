@@ -27,8 +27,9 @@ bool nestReport(BotMain* bot, int task, ReportState state, const char* why);    
 int kitFor(Bot* bot, int kit);
 
 // Whether there is somebody for his scope now. `rests`: he has a place and is there.
-bool marksOne(BotMain* bot, Information* own, float pressure, bool rests);
-bool shunsHip(Bot* bot, float away);        // he does not fire that rifle from the hip at somebody so far off
+// On his way only somebody who is a danger to him, or close.
+bool marksOne(BotMain* bot, Information* own, float pressure, bool rests, bool threatened);
+int snipersRifle(Bot* bot);                 // his weapon for it, -1 when he is none: from the hip he fires it at arm's length only
 bool aimLook(Bot* bot, Vec3& direction);    // through the scope, at him
 bool scanLook(Bot* bot, Vec3& direction);   // from his nest, at the ways to what he watches
 int aimPosture(Bot* bot);                   // a Posture from which he has him in a clear line

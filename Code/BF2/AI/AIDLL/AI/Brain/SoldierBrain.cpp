@@ -98,7 +98,7 @@ struct Prey
     bool soldier = true;
     bool steady = false;                    // a machine gun or a scope: better lying down
     bool byHand = false;                    // a knife or a charge: the plan takes him there
-    bool precise = false;                   // for aimed shots from afar
+    bool precise = false;                   // a sniper's rifle: he aims it by himself
     bool charge = false;
     bool loaded = true, thrown = false;
     float force = 0.0f;                     // of the weapon against him
@@ -285,8 +285,7 @@ Prey preyOf(BotMain* bot, Information* own, BotBehaviour* fire)
     prey.charge = weapon->getWeaponType() == 4;
     prey.thrown = weapon->getIsThrown();
     prey.byHand = prey.charge || prey.reach < 10.0f;
-    prey.precise = weapon->getWeaponType() == 0 && !weapon->getIsThrown()
-                   && isPrecise(weapon->getUse().role == WRSniper, weapon->getMaxRange(), weapon->getMaxAmmoInMag());
+    prey.precise = index == snipersRifle(bot);
     prey.steady = weapon->getWeaponType() == 0 && !weapon->getIsThrown()
                   && (weapon->getMaxAmmoInMag() >= 60 || weapon->getMaxRange() >= 130.0f);
     return prey;
@@ -1337,9 +1336,9 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
     const bool reacted = mind.firstSaw >= 0.0
                          && (time - mind.firstSaw >= difficultyOf(bot->getSide()).reaction || pressure > 0.1f);
     // docs/bot-snipers.md: with his rifle he aims by himself; from the hip only at arm's length.
-    const bool snipes = reacted && time >= mind.startledUntil && !blind && !gassed && !swims(own) && marksOne(bot, own, pressure, mind.arrived || !mind.hasPlace);
+    const bool snipes = reacted && time >= mind.startledUntil && !blind && !gassed && !swims(own) && marksOne(bot, own, pressure, mind.arrived || !mind.hasPlace, exposed && pressure > 0.1f);
     const bool canFire = fire >= 0 && reacted && prey.handle != kNobody && !prey.charge && !blind
-                         && !(prey.precise && shunsHip(bot, prey.away))
+                         && !(prey.precise && prey.away > 12.0f)
                          && (!gassed || prey.away < t.Blind_gas)
                          && time - prey.seen < (fighting ? t.Fight_lostAfter : 1.2f)
                          && (prey.byHand || prey.away < prey.reach * 1.05f)
@@ -1415,7 +1414,7 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         choices.add(ActFire, LevelTask, stops ? 0.86f : 0.68f + 0.04f * person.drive,
                     stops ? "a few shots on the way" : "an enemy in sight", fire);
     // On his way he shoots at whoever is a danger to him; in his place at anybody he sees.
-    if (snipes && !fleeing && !hunted && !shelled && pressure < nerve + 0.25f && (!onWay || exposed || metresToMark(bot) < 90.0f))
+    if (snipes && !fleeing && !hunted && !shelled && pressure < nerve + 0.25f)
         choices.add(ActSnipe, LevelTask, onWay ? 0.87f : 0.93f, onWay ? "a shot on the way" : "one in his scope");
     if (board >= 0 && task.kind == TaskBoard)
         choices.add(ActBoard, LevelTask, 0.9f, "his seat", board);
@@ -2267,7 +2266,8 @@ float suitsNow(Bot* bot, WeaponInfo* weapon, float distance, bool inHand)
 {
     if (!active(bot) || !weapon || weapon->getIsThrown() || weapon->getWeaponType() != 0)
         return 1.0f;
-    return handy(distance, isPrecise(weapon->getUse().role == WRSniper, weapon->getMaxRange(), weapon->getMaxAmmoInMag()), inHand);
+    const int rifle = snipersRifle(bot);
+    return handy(distance, (rifle >= 0 && weaponOf(selfOf(bot), rifle) == weapon) || isPrecise(weapon->getUse().role == WRSniper, weapon->getMaxRange(), weapon->getMaxAmmoInMag()), inHand);
 }
 
 float reachOf(Bot* bot, WeaponInfo* weapon)

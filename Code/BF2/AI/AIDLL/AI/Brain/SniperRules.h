@@ -120,6 +120,12 @@ inline int snipersWanted(float perSide, int men)
     return perSide > 0.0f && men > 0 ? static_cast<int>(perSide * std::min(men, 32) / 32.0f + 0.5f) : 0;
 }
 
+// The rifle of one whom the mod calls a sniper. Those of the original game reach 125 m for a bot and say nothing else about themselves.
+inline bool isHisRifle(bool declared, bool scope, float reach, int magazine)
+{
+    return isPrecise(declared, reach, magazine) || (scope && reach >= 100.0f && magazine > 0 && magazine <= 15);
+}
+
 // ---- whom he shoots at first
 
 struct MarkFacts
@@ -136,7 +142,7 @@ inline float markWorth(const MarkFacts& in)
 {
     float worth = 0.4f + (in.shoots ? 0.35f : 0.0f) + (in.flag < 25.0f ? 0.1f : 0.0f);
     worth += in.sniper ? 0.4f : in.gunner ? 0.3f : in.launcher ? 0.22f : in.medic ? 0.15f : in.leader ? 0.1f : 0.0f;
-    return worth * (1.0f - 0.45f * curve(in.speed, 1.0f, 6.0f)) * (0.55f + 0.45f * curve(in.away, 260.0f, 80.0f)) * (in.same ? 1.45f : 1.0f);
+    return worth * (1.0f - 0.45f * curve(in.speed, 1.0f, 6.0f)) * (0.55f + 0.45f * curve(in.away, 260.0f, 80.0f)) * (in.same ? 2.2f : 1.0f);
 }
 
 } // namespace brain

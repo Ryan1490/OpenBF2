@@ -96,6 +96,10 @@ int main()
     runner.speed = 6.0f;
     CHECK(markWorth(runner) < markWorth(man));
 
+    // The rifles of the original game, of AIX, and what is none.
+    CHECK(isHisRifle(false, true, 125.0f, 5) && isHisRifle(false, true, 125.0f, 10) && isHisRifle(true, false, 60.0f, 30) && isHisRifle(false, false, 200.0f, 5));
+    CHECK(!isHisRifle(false, true, 80.0f, 30) && !isHisRifle(false, true, 125.0f, 100) && !isHisRifle(false, false, 125.0f, 10));
+
     std::printf("bot_sniper: %d checks\n", checks);
     return 0;
 }
