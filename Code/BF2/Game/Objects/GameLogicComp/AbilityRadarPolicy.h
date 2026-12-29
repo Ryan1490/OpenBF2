@@ -23,6 +23,8 @@ enum class Occlusion { None, Terrain, Static, Full, Optical };
 enum class Shape { Cylinder, Sphere, Cone, Sector };
 enum class RangeMode { Horizontal, Spherical, Automatic };
 enum class AltitudeMode { Ground, Relative, SeaLevel };
+// What a finding tells of the direction: nothing, where he goes, or where he looks, as the drone of the original game does.
+enum class Tells { None, Moving, Facing };
 
 inline Kind classify(int hud, int type, int category)
 {
@@ -88,6 +90,26 @@ struct Bound
         auto it = values.find(k);
         if (it == values.end()) it = values.find(Unknown);
         return it == values.end() ? fallback : it->second;
+    }
+};
+
+// Where somebody goes, by where he has been found: two findings have to be two metres apart, for places are told in quarters of one. Who stands keeps the last of it.
+struct Course
+{
+    float x = 0, z = 0, turn = 0;       // radians from north, clockwise
+    bool begun = false, known = false;
+    void found(float nowX, float nowZ)
+    {
+        const float right = nowX - x, ahead = nowZ - z;
+        if (begun && right*right + ahead*ahead < 4.f) return;
+        if (begun)
+        {
+            turn = std::atan2(right, ahead);
+            known = true;
+        }
+        x = nowX;
+        z = nowZ;
+        begun = true;
     }
 };
 
@@ -169,6 +191,7 @@ struct Policy
     std::string id;
     Filter include, exclude;
     Bound speed, low, high;
+    Bound direction;                        // Tells, by class
     std::vector<int> ids;
 
     bool configure(const std::string& key, const std::string& input)
@@ -192,7 +215,7 @@ struct Policy
             return true;
         }
         Bound* bound = key == "radarMinSpeed" ? &speed : key == "radarMinAltitude" ? &low :
-                       key == "radarMaxAltitude" ? &high : nullptr;
+                       key == "radarMaxAltitude" ? &high : key == "radarDirection" ? &direction : nullptr;
         Kind k = Unknown;
         if (in >> extra)
         {
@@ -243,6 +266,13 @@ struct Policy
         }
         if (key == "radarDetectProne") { detectProne = word == "1"; return detectProne || word == "0"; }
         if (key == "radarAITarget") { aiTarget = word == "1"; return aiTarget || word == "0"; }
+        if (bound == &direction)
+        {
+            Tells how = Tells::None;
+            if (!selectOption(how, word, "none moving facing")) return false;
+            direction.values[k] = static_cast<int>(how);
+            return true;
+        }
         char* end = nullptr;
         const double value = std::strtod(word.c_str(), &end);
         if (*end || !std::isfinite(value)) return false;
@@ -277,6 +307,9 @@ struct Policy
         const bool defaults = !include.mask && include.names.empty();
         return !exclude.matches(k, name) && (defaults ? k != StationaryWeapon : include.matches(k, name));
     }
+
+    // `usual`: where the mod says nothing
+    Tells tells(Kind k, Tells usual) const { return static_cast<Tells>(static_cast<int>(direction.get(k, static_cast<int>(usual)))); }
 
     bool motion(Kind k, bool prone, double velocity, double altitude) const
     {

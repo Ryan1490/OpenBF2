@@ -26,7 +26,11 @@ struct Mark
     // Derived only from consecutive authorized samples of this channel.
     Point velocity = {};
     bool movingSample = false;
-    float heading = noHeading; // where he looks, radians: what a mission follows
+    float heading = noHeading; // radians from north, clockwise: radarDirection
+    bool facing = false;       // that is where he looks, and not where he goes
+    bool echo = false;         // an antenna has him, and not only a mission
+    bool mission = false;      // on the server alone: one has him, and he is told of more often
+    int tells() const { return heading == noHeading ? 0 : facing ? 2 : 1; }
 };
 struct Display
 {
@@ -64,12 +68,19 @@ struct Display
         }
         return best;
     }
+    // The later one says where he is. Where he looks counts more than where he goes, and that more than nothing, whoever has measured him last.
     static void merge(std::vector<Mark>& out, const Mark& mark)
     {
         for (Mark& old : out)
             if (old.key == mark.key)
             {
-                if (old.measured < mark.measured) old = mark;
+                const Mark was = old;
+                const bool later = was.measured < mark.measured;
+                const Mark& points = mark.tells() > was.tells() || (mark.tells() == was.tells() && later) ? mark : was;
+                if (later) old = mark;
+                old.heading = points.heading;
+                old.facing = points.facing;
+                old.echo = was.echo || mark.echo;
                 return;
             }
         out.push_back(mark);

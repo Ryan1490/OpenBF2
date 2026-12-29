@@ -214,6 +214,7 @@ RADAR_OPTION(radarDamagedRangeFactor)
 RADAR_OPTION(radarDamagedSweepFactor)
 RADAR_OPTION(radarMinSpeed)
 RADAR_OPTION(radarDetectProne)
+RADAR_OPTION(radarDirection)
 RADAR_OPTION(radarMinAltitude)
 RADAR_OPTION(radarMaxAltitude)
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#20.

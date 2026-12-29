@@ -381,6 +381,7 @@ private:
     std::vector<ShownRing>        m_rings;
     bool                          m_placing = false;
     double                        m_loadedAt = -10.0;
+    bool                          m_fresh = false;      // nothing has moved on it since it was loaded
     std::set<std::string>         m_hidden;                             // the holes that were there when the page was loaded
     bool                          m_snowAtOnce = false;
     bool                          m_jammed = false, m_snows = false;     // m_snows: it is still to be seen, while it fades away
