@@ -34,7 +34,7 @@ namespace brain {
     X(Dive, range, 24, 0, 100)              /* metres from a burst */                                                \
     X(Dive, smallestBlast, 4, 0, 50)        /* metres of blast radius: less does not make one dive */                \
     X(Dive, longest, 2.8f, 0, 20)           /* seconds flat after a burst close by */                                \
-    X(Dive, barrage, 25, 0, 200)            /* metres of blast radius from which it is artillery: he runs from under it; 0: he stays down */ \
+    X(Dive, barrage, 15, 0, 200)            /* metres of blast radius: two such shells at one place are artillery, he runs from under it; 0: he stays down */ \
     X(Dive, clear, 75, 20, 200)             /* metres from the middle of a salvo that he runs to */                  \
     X(Dive, total, 9, 0, 60)               /* seconds of diving in a row before he leaves the place */              \
     X(Sight, standing, 320, 10, 5000)       /* metres at which a soldier becomes hard to notice */                   \
@@ -143,6 +143,10 @@ namespace brain {
     X(Sniper, trap, 1, 0, 1)                /* 0: no claymore where one comes up to him */                           \
     X(Sniper, rope, 1, 0, 1)                /* 0: no hook thrown up to a nest, no line down from it */               \
     X(Sniper, scopeSees, 2.6f, 1, 6)        /* times as far he makes out a man through his scope */                  \
+    X(Room, posts, 1, 0, 1)                 /* 0: in a house he stands wherever he is, as before */                    \
+    X(Room, share, 0.5f, 0, 1)              /* of a squad that holds a place, or comes up to it, goes into the houses there */ \
+    X(Room, looks, 1, 0, 5)                 /* how often he looks out of a door or a window: 2 is twice as often */    \
+    X(Room, within, 9, 2, 25)               /* metres he goes for a door or a window of the room he is in */           \
     X(Close, within, 14, 0, 40)             /* metres: whoever shows himself nearer than that he shoots it out with; 0: as before */ \
     X(Gear, active, 1, 0, 1)                /* 0: no mines, no traps, no glasses, whatever he carries */             \
     X(Rope, active, 1, 0, 1)                /* 0: they leave ropes and lines alone */                                 \

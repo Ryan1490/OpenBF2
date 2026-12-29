@@ -377,12 +377,43 @@ post, he keeps at it for 1.2 s. Now 1.7 s, 2.5 s for one behind him, 3.0 s for o
 
 ### Under artillery
 
-A salvo falls for some twenty-five seconds about one place, a shell every four. Whoever threw himself down stayed down for as long as shells came: of 34 bots who were killed by a howitzer in four matches, 22 died of a later shell than the first.
+A salvo falls for ten to twenty-five seconds about one place. Whoever threw himself down stayed down for as long as shells came: of 34 bots who were killed by a howitzer in four matches of AIX, 22 died of a later shell than the first.
 
-From `Dive.barrage` metres of blast radius (25; 0: as before) shells that come down within 85 m and 12 s of each other are one `Barrage` (`BrainRules.h`). He is down for 0.8 s at the first one, then runs until he is `Dive.clear` metres (75)
-from the middle of it, and throws himself down again, for half a second, only for a shell within 14 m. Under a roof he stays.
+Shells of `Dive.barrage` metres of blast radius (15, a howitzer of BF2; 0: as before) that come down within 85 m and 12 s of each other are one `Barrage` (`BrainRules.h`): two make sure, or one of 25 metres and more (AIX: 40). While it
+lasts, nine seconds from the last shell:
 
-`BotBrain.log`: `artillery: out of here, 39 m from the middle of it`.
+- whoever is within `Dive.clear` metres (75) of its middle runs out of it as fast as he can, stunned by the blast or not, also if he has only just come into the game there. Nothing makes him lie down or duck again on the way: with that he did
+  not get anywhere. The first shell within 20 m knocks him down for half a second;
+- into a house, if one is nearer than the edge: a roof, and walls on five sides of eight. A lean-to is none;
+- whoever is outside does not go in: he waits if the next 45 metres of his way lead there. In a house he stays.
+
+Measured (scripts/banc/artillerie.py of the workshop, a salvo every 32 s on the biggest group, those within 40 m as the shells arrive): 28 of 46 killed by them before, 21 of 64 since (bf2, two matches each); with the shells of AIX 27 of 54 without the rule (`Dive.barrage 0`), 13 of 49 with it.
+
+`BotBrain.log`: `artillery: out of here, 39 m from the middle of it`, `artillery: out of it after 2.3 s, 14 m from where it caught him`, `artillery: his way leads into it, he waits`.
+
+### Inside a house
+
+Bots were in a house for 5% of the time (Karkand with 64), and half of that they stood in it with their backs to nothing. Two things (`RoomRules.h`, `RoomBrain`):
+
+**Going in.** The mesh within 48 m of what a squad is after is looked at once, every 3 m on three floors, a little every frame: a roof, and walls on five sides of eight, is a place in a house (`Squad.log`: `houses around 32/161: 51 places in them`).
+`Room.share` (0.5) of a squad that holds a place, or is on the last 70 m of its way there, go into one of them instead of behind a wall, no more than three to a room.
+
+**The door.** What a bot hides from has always been somebody he knows of, or the side his task has him look to. In a room that is the door. When he has come to his place and sees nobody he looks all round, 72 rays of 14 m at 1.3 m above the floor.
+Where the next ray goes further than the wall would, if it went on straight, an opening begins; 0.45 to 6 m of it are a door or a window. Of those within `Room.within` metres (9) he takes the one that is worth most: a door before a window, one that
+nobody of his side watches before any other, the one that steps are heard behind, the one his task looks to. He stands beside it, his back to the wall, and leans out as at any corner; without room beside it he watches it from where he is. After five
+seconds he looks again. `Room.posts 0`: all as before.
+
+The edges of an opening are found to a few centimetres by halving the angle, and his place is one where the wall hides him from whoever stands three metres outside: with the five degrees of the first look half of them stood in the door, and had
+nothing to lean out of. He looks out for a second or two, is behind the wall for about as long, and again: sooner and longer when he hears steps out there, seldom and briefly under fire (`glanceIn`, `glanceOut`, `Room.looks`: 2 is twice as often).
+2.5 looks a minute at first, 5.5 since in Karkand with 64 (two matches), 1.8 and 9.4 in Great Wall of AIX with 16 (one each).
+
+Karkand with 64, 240 s: 4 posts at first, 19 since. `BotBrain.log`: `room: goes into a house at ...`, `room: 3 openings, takes the door at -215.9/-67.9, stands beside it at -215.2/-67.2, 2.4 m from here, hears steps`. `BotStats.log`:
+`inside 1: 9.2% of the time in a house, 78% of it still: ...`. Checks: Code/Tests/bot_rooms.cpp.
+
+### An automatic gun that sees all round
+
+`autoControllerTemplate.fov` is a cone about where the gun points, as in BF2142. A gun that followed a boat 520 m away had a helicopter 69 m behind it for 25 s and never knew (`AutoController.log`, `bot 65 weighs ...`: not on its list).
+From 180 degrees on there is no cone: whatever is within `viewDistance` and in a clear line is seen. 179 and less are as they were.
 
 ### What a mod points out
 

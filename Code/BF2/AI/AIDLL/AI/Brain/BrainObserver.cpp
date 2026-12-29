@@ -52,6 +52,8 @@ struct Watched
     unsigned int soldier = kNobody;
     int side = 0;
     float openRun = 0.0f;                   // metres walked in an enemy's sight without a break
+    double housedAt = 0.0;
+    bool housed = false;
     std::map<std::string, float> runDoing;  // what he was at, in metres
     Vec3 runFrom = {0.0f, 0.0f, 0.0f};
     unsigned int bot = kNobody;
@@ -92,7 +94,8 @@ struct Totals
     double rests[2] = {0.0, 0.0}, stares[2] = {0.0, 0.0};      // still and upright, and with a wall before his eyes: nobody about, somebody
     int stops[2] = {0, 0}, longStops[2] = {0, 0};       // he pushes on, or waits, and does not get on: 2 s, 5 s
     double stopped[2] = {0.0, 0.0}, longestStop = 0.0;
-    std::map<std::string, double> doing, lostDoing, armourDoing, hands, orders, staring, behind;
+    std::map<std::string, double> doing, lostDoing, armourDoing, hands, orders, staring, behind, insideDoing;
+    double inside = 0.0, insideStill = 0.0; // seconds in a house, and still there
 };
 
 const int kSteps = 11;
@@ -222,6 +225,7 @@ void writePace(int side)
         share(s.stares[1], s.rests[1]), s.rests[0], share(s.stares[0], s.rests[0]));
     say(LogStats, "staring %d: %s", side, shares(s.staring, s.stares[0] + s.stares[1], 14).c_str());
     say(LogStats, "behind %d: %s", side, shares(s.behind, s.rests[1], 12).c_str());
+    say(LogStats, "inside %d: %.1f%% of the time in a house, %.0f%% of it still: %s", side, share(s.inside, s.seconds), share(s.insideStill, s.inside), shares(s.insideDoing, s.inside, 12).c_str());
     say(LogStats, "doing %d: %s", side, shares(s.doing, s.seconds, 14).c_str());
     say(LogStats, "lost %d: %s", side, shares(s.lostDoing, s.lost, 10).c_str());
     say(LogStats, "hands %d: %s", side, shares(s.hands, s.seconds, 12).c_str());
@@ -616,6 +620,17 @@ void observe(BotMain* bot, BotBehaviour* const* behaviours, int count)
     const std::string what = actionOf(bot, behaviours, count);
     s.doing[what] += passed;
     s.orders[orderOf(bot)] += passed;
+    if (now() >= one.housedAt)
+    {
+        one.housedAt = now() + 1.0;
+        one.housed = isShelter(at);
+    }
+    if (one.housed)
+    {
+        s.inside += passed;
+        s.insideStill += speed < 0.4f ? passed : 0.0;
+        s.insideDoing[what + ", " + orderOf(bot)] += passed;
+    }
     (speed < 0.4f ? s.still : speed < 2.6f ? s.slow : speed < 5.0f ? s.jog : s.sprint) += passed;
     if (speed >= 0.4f)
     {
