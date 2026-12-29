@@ -166,6 +166,13 @@ a mark has a number, and no name. Its sign is that of the class, not of the mode
 swim: on the maps of the pages the mark is all there for 0.8 seconds, grows faint in the next four, and is there at 30 per cent until the beam finds him again or the radar forgets him (`contacts::Show`,
 `Code/Tests/map_contacts.cpp`). A man on a ladder, a rope or a zipline, or below his parachute, counts as a man for every radar and drone (`onlyCarries`): he was a vehicle without a class before.
 
+**Each has the arrow of the map of the game**, on that map and on those of the pages, and a vehicle turns likewise. The sign is the same whoever has found him; what its point says is set radar by radar and drone by drone
+with `radarDirection` (`docs/ability-radar.md`). Of a drone it is where he looks, as in the original game. Of a radar, which knows no more than places, it is where he goes, from two findings two metres apart: who turns on
+the spot does not turn on the map, and who walks backwards points backwards. Who stands keeps the last one, and who has been found only once is a dot. It is the server that works this out. Of a man whom several have
+found the latest finding says where he is, and the best one which way he points (`addTo` on the server, `Display::merge` on the client). Before 29 December 2026 the latest was kept whole, and as soon as any radar had
+found the same man after the drone his direction was gone. A radar that has him keeps his mark lit between two turns of the beam of a drone. What a player's own vehicle finds has the picture that the mod gives it; that
+turns if the mod has written a `radarDirection` for that radar, and without a picture it is the sign of the game.
+
 A scan is told to the commander alone, and to a player who hosts the game without the network, which has no connection to him. Its line goes over the map from the west to the east (`Card::sweep`), and whom it has passed is
 seen for as long as the game says (`gameLogic.satelliteScanVisibleTime`).
 
@@ -178,7 +185,7 @@ As on the map of the original game (`Bf2MenuMapNode::updateUavTarget`, BF2.exe 0
   the beam comes round again. It never glides to where he is found next.
 - `Menu/SweepShow.h` does this, without the engine (`Code/Tests/map_contacts.cpp`). The server measures ten times a second, so beam and marks are both shown a little late: 0.12 seconds on the computer that runs the
   match, 0.35 on another one.
-- The block `RAD2` is version 3 for it: a mark has the direction in which he looks, and whom the beam has just found is sent anew ten times a second. A client of version 2 does not answer the offer and gets the enemies
+- The block `RAD2` is version 4 for it: a mark has a direction, whether that is where he looks, and whether a radar has him. Whom the beam has just found is sent anew ten times a second. A client of version 2 does not answer the offer and gets the enemies
   themselves, as from the original server; so does a new client from an old server.
 
 **A scan** leaves a dot where it has found somebody, and the dot stays there: nobody knows which way he looks. Retail keeps the number of the object and draws it where the client has it, which for whoever only

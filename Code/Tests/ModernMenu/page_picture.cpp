@@ -1070,7 +1070,12 @@ public:
             now.people.back().squad = i % 5;
         }
         for (int i = 0; i < 5; ++i)
-            now.people.push_back({ 150.0 + 23.0 * i, -100.0 + 31.0 * ((i * 3) % 4), "", modernmenu::CardPerson::Enemy });
+        {
+            modernmenu::CardPerson foe(150.0 + 23.0 * i, -100.0 + 31.0 * ((i * 3) % 4), "", modernmenu::CardPerson::Enemy);
+            foe.turns = i > 0;                  // a radar has found the first one only once
+            foe.turn = 70.0 * i;
+            now.people.push_back(foe);
+        }
         modernmenu::CardRing ring;
         ring.x = 40.0;
         ring.z = -70.0;
