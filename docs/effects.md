@@ -44,7 +44,7 @@ ObjectTemplate.fx.on hit e_dust_small 0.3 10
 | `fx.turbulence <m/s2> [metres]` | 0 | Eddies, how hard they pull and how large they are |
 | `fx.vortex <turns a second> [metres]` | 0 | They go round the upright axis of the source, slower outside of that radius |
 | `fx.hugGround <0 to 1>` | 0 | They stay low and run along the ground, up and down with it |
-| `fx.walls <metres>` | 0 | Walls and ceilings stop them, up to 14 m from their source, move away from one that they grow into, and are no larger than the room they are in: the smoke of a shell that bursts in a house fills the house and comes out of its windows. Not those of `fx.decor` on the graphics card. The room is worked out beside the game in some hundredths of a second and kept for the next effect there; in the open it costs nothing |
+| `fx.walls <metres>` | 0 | Walls and ceilings stop them, up to 14 m from their source, move away from one that they grow into, and are no larger than the room they are in: the smoke of a shell that bursts in a house fills the house and comes out of its windows. Clods and sparks bounce off them, also those of `fx.decor` on the graphics card, and so does what a `ParticleSystemEmitter` throws about when the effect that it carries has this line. The room is worked out beside the game in some hundredths of a second and kept for the next effect there; in the open it costs nothing |
 
 **How they look**
 

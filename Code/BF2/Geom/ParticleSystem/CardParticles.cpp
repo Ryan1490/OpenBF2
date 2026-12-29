@@ -256,7 +256,7 @@ void move(const dx9rend::scenedepth::Frame* frame, dx9rend::IRenderView* view, f
             run.born[1] = std::max(made, 1u);
             run.born[2] = ++g_state.runs;
             run.born[3] = one.kind.kept ? 1u : 0u;
-            run.level[0] = kind.bounces && lamps::leveltree::covers(one.source) ? lamps::leveltree::nodeCount() : 0u;
+            run.level[0] = kind.walled && lamps::leveltree::covers(one.source) ? lamps::leveltree::nodeCount() : 0u;
             run.level[1] = run.level[2] = run.level[3] = 0u;
             float way[3] = { 0.0f, 0.0f, 0.0f };
             for (unsigned int m = 0; m < made; ++m)
@@ -395,7 +395,7 @@ bool strikesWalls()
     if (!g_state.able || g_state.failed)
         return false;
     for (std::map<unsigned int, Effect>::const_iterator i = g_state.effects.begin(); i != g_state.effects.end(); ++i)
-        if (i->second.kind.bounces) return true;
+        if (i->second.kind.walled) return true;
     return false;
 }
 

@@ -177,7 +177,7 @@ void Fly(inout Particle p, float step)
 	p.place.xyz += (p.speed.xyz + more * 0.5) * step;
 	p.speed.xyz += more;
 	p.turn.x += p.turn.y * step;
-	[branch] if (Round.w > 0.5 && Stops(from, p.place.xyz - from, surface, faces))
+	[branch] if (Stops(from, p.place.xyz - from, surface, faces))
 	{
 		Strike(p, surface, faces);
 		return;
@@ -219,7 +219,7 @@ void main(uint3 id : SV_DispatchThreadID)
 		p = Bear(number - first);
 		// A shell bursts on a wall or a floor, and they are thrown about it: none begins on the other side.
 		float3 above = Source.xyz + Off.xyz, surface, faces;
-		if (Round.w > 0.5 && Stops(above, p.place.xyz - above, surface, faces))
+		if (Stops(above, p.place.xyz - above, surface, faces))
 		{
 			p.place.xyz = surface + faces * 0.02;
 			p.speed.xyz -= faces * min(1.6 * dot(p.speed.xyz, faces), 0.0);

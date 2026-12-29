@@ -397,6 +397,46 @@ static bool psmLookOf(const unsigned char* particle, float t, float& larger, flo
 
 // ---- fx.walls: none goes through a wall. One that grows into a wall moves away from it, and none is much larger than the place it is in: so they fill a room, and one that leaves by a window
 // is as large as the others soon after. `first`: from this one on, those that were born just now; they are never seen as large as they would be in the open.
+// How far it can go that way, 1: all of it. One look at what stands there, and not more than so many in one picture: beyond that nothing is in its way.
+static float psmFreeWay(void* self, const Vec3& from, const Vec3& way)
+{
+    static unsigned int s_picture = 0;
+    static int          s_left = 0;
+    if (s_picture != psmSightNow()) { s_picture = psmSightNow(); s_left = 240; }
+    if (s_left <= 0)
+        return 1.0f;
+    --s_left;
+    EffectRay ray = { self, from, way, 1.0f };
+    ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kEffectRayEvent, &ray, 0.0f);
+    return ray.free;
+}
+
+// The room is in the making, for some pictures. Smoke does not get far in that time; what is thrown would be through the ceiling.
+static void psmKeepSwiftIn(void* self, float dt, unsigned int first)
+{
+    const Vec3& source = psmInstanceA<Vec3>(self, 0xB4);
+    float** const list = psmInstanceA<float**>(self, 0x24);
+    const Vec3 above = { source.x, source.y + 0.4f, source.z };
+    for (unsigned int i = first; list[i]; ++i)
+    {
+        float* const at = list[i] + 18;
+        float* const speed = list[i] + 24;
+        if (speed[0] * speed[0] + speed[1] * speed[1] + speed[2] * speed[2] < 16.0f)
+            continue;
+        if (!(dt > 0.0f))                               // just born
+        {
+            const Vec3  out = { at[0] - above.x, at[1] - above.y, at[2] - above.z };
+            const float free = psmFreeWay(self, above, out);
+            if (free < 1.0f)
+                for (int axis = 0; axis < 3; ++axis) at[axis] = (&above.x)[axis] + (&out.x)[axis] * 0.9f * free;
+            continue;
+        }
+        const Vec3 way = { 1.1f * dt * speed[0], 1.1f * dt * speed[1], 1.1f * dt * speed[2] };
+        if (psmFreeWay(self, Vec3{ at[0], at[1], at[2] }, way) < 1.0f)
+            for (int axis = 0; axis < 3; ++axis) speed[axis] *= -0.2f;
+    }
+}
+
 static void psmKeepIn(const EffectLines& lines, void* self, float dt, unsigned int first = 0)
 {
     const Vec3& source = psmInstanceA<Vec3>(self, 0xB4);
@@ -408,7 +448,10 @@ static void psmKeepIn(const EffectLines& lines, void* self, float dt, unsigned i
     EffectRoomAsk ask = { { source.x, source.y, source.z }, lines.walls, 0, { 0.0f, 0.0f, 0.0f } };
     ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kEffectRoomEvent, &ask, 0.0f);
     if (!ask.texels)
+    {
+        psmKeepSwiftIn(self, dt, first);
         return;
+    }
     const world::smoke::Cells cells = { ask.texels, Vec3{ ask.low[0], ask.low[1], ask.low[2] }, 1.0f };
     const float* const look = &psmDescriptor0<float>(descriptor, 0x13C);
     const float whole = psmScaleOf(self), push = born ? 100.0f : 6.0f * dt;

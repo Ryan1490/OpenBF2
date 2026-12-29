@@ -22,7 +22,7 @@ struct Kind
     float wind;                         // how much of it
     float turbulence, eddy;
     float vortex, vortexRadius;
-    bool  bounces;
+    bool  bounces, walled;              // off the ground and whatever one sees; the walls of the level stop it
     float normal, along, rest;
     float life;                         // the longest that one flies, seconds
     float moreSize, moreLight, moreSpin;
