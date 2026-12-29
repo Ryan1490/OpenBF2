@@ -62,7 +62,7 @@ world::IPlayerControlObject* findParentControlObject(world::IObject* object)
 // BF2.exe 0x00758770
 bool BF2HudManager::filterGameInput(io::GameInput& input)
 {
-    if (m_field0bf || !m_field248 || !game) return true;
+    if (m_field0bf || !(m_field248 || ownSpawnPage().lets) || !game) return true;      // lets: [CHOSEN, not recovered] docs/kits.md
     auto pressed = [&input](int index) { return inputPressed(input, index); };
     if (pressed(19) && !io::mainConsole->getConsoleActive()
         && !isChatActive() && !isSquadRenameActive() && !isSquadCreateActive())

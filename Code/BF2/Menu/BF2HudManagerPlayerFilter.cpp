@@ -1,5 +1,6 @@
 // HUD player-input filtering. [INFERRED] Source split.
 #include "BF2HudManager.h"
+#include "OwnSpawnPage.h"
 #include "OwnWheel.h"
 #include "../Game/Vision/VisionEngine.h"
 #if !DEDICATED
@@ -51,7 +52,7 @@ world::IPlayerControlObject* playerControlAncestor(world::IObject* object)
 // BF2.exe 0x00752F50
 bool BF2HudManager::filterPlayerInput(io::PlayerInput& input)
 {
-    if (m_field0bf || !m_field248 || !game || gameLogic->getGameStatus() != 1)
+    if (m_field0bf || !(m_field248 || ownSpawnPage().lets) || !game || gameLogic->getGameStatus() != 1)       // lets: [CHOSEN, not recovered] docs/kits.md
         return true;
 
     if (ownWheel().takes && ownWheel().takes(input)) return true;               // [CHOSEN, not recovered] docs/orders.md
