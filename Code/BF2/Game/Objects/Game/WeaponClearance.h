@@ -124,6 +124,29 @@ struct History
     Offset previous{};
     unsigned stamp=0, prior=0;
     bool sampled=false;
+    float lastHeight=0.f, lead=0.f;
+    bool tracking=false;
+
+    // Sample the UNMODIFIED tip relative to its owner, once per tick.
+    // The filter lags a ramp by about 2/rate seconds. Look ahead by
+    // less than that, retaining a small allowance for the joint solve
+    // only while actively lifting. Never use this for projectile tests.
+    float feeler(unsigned now, float dt, float height, float forwardY, bool released)
+    {
+        const float drop=lastHeight-height;
+        const bool follow=tracking && sampled && now-stamp==1u && dt>0.f && dt<=.067f &&
+                          !released && forwardY<-.10f && std::fabs(drop)<.20f;
+        lastHeight=height;
+        tracking=!released;
+        if (!follow) {
+            lead=0.f;
+            return 0.f;
+        }
+        const float prediction=drop*.105f/dt;
+        lead=lead>.95f*dt ? lead-.95f*dt : 0.f;
+        if (prediction>lead && prediction>.008f) lead=prediction>.12f ? .12f : prediction;
+        return motion.target.lift>0.f && lead<.035f ? .035f : lead;
+    }
 
     bool expired(unsigned now) const
     {

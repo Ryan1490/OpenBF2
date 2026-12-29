@@ -72,6 +72,24 @@ int main()
     assert(!wc::mayFire({}, true, false));
     assert(!wc::mayFire({}, false, true));
     assert(wc::mayFire(held, false, false));
+    // At 30 Hz a descending muzzle crossed the Dalian sill before
+    // the critically damped arm could respond. Do not extrapolate
+    // teleports, stale samples, reloads or common body translation.
+    wc::History look;
+    assert(!look.feeler(1,1.f/30.f,.1f,-.2f,false));
+    look.advance(1,1.f/30.f,open);
+    const float lead=look.feeler(2,1.f/30.f,.07f,-.24f,false);
+    assert(lead>.085f && lead<=.12f);
+    look.advance(2,1.f/30.f,open);
+    assert(look.feeler(3,1.f/30.f,-.6f,-.5f,false)<=.12f);
+    look.advance(3,1.f/30.f,open);
+    assert(!look.feeler(4,1.f/30.f,-.65f,-.5f,true));
+    look.advance(4,1.f/30.f,open);
+    assert(!look.feeler(5,1.f/30.f,-.85f,-.5f,false));
+    look.advance(5,1.f/30.f,open);
+    assert(!look.feeler(9,1.f/30.f,-.95f,-.5f,false));
+    look.advance(9,1.f/30.f,open);
+    assert(!look.feeler(10,1.f/30.f,-1.f,.1f,false));
     // Dalian, aiming down past a sill. A steep angle can be brought
     // back along the barrel without snapping into a low-ready pose.
     wc::Motion low;
