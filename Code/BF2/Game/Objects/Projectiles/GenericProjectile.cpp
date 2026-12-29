@@ -1756,6 +1756,9 @@ GenericProjectile* GenericProjectile::tracer() const
 void GenericProjectile::initOnLaunch()
 {
     m_startPos = getAbsolutePosition();
+    // [CHOSEN, not recovered] Whose it is comes after activate(): without it a beacon was never taken for launched. Told twice it counts once.
+    if (!m_localPredict && !m_byte1FC && gameLogic->isServer() && radar::configured(this))
+        radar::signal(this, radar::Fired, getPlayer());
     if (gameLogic->isServer())                                    // [CHOSEN, not recovered] auto voices
         botAutoVoice::projectileLaunched(getPlayer(), static_cast<IObject*>(this), m_template ? m_template->getName().c_str() : 0,
                                          m_detonationComp ? m_detonationComp->getDetectionRadius() : 1.5f);

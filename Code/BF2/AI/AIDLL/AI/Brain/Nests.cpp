@@ -24,7 +24,7 @@ namespace {
 const float kStep = 8.0f;
 const float kRises[] = {0.4f, 3.5f, 6.5f, 10.0f, 14.0f, 19.0f};     // above the ground there: the first is a hill
 const int kLevelCount = sizeof(kRises) / sizeof(kRises[0]);
-const std::size_t kKept = 36, kByRope = 20, kMost = 700;            // of those one walks to, and of those that want a hook
+const std::size_t kKept = 36, kByRope = 20, kMost = 1500;            // of those one walks to, and of those that want a hook
 
 struct Mark { Vec3 at; float weight; };
 
@@ -32,7 +32,7 @@ struct Around
 {
     Vec3 middle, ground;
     std::vector<Mark> marks;                // what one wants to see from there: the place, and the ways to it
-    int step = 0, side = 0;
+    int step = 0, side = 0, stride = 1;
     std::vector<Nest> up;                   // where one can stand
     std::size_t looked = 0;
     std::vector<Nest> best;
@@ -101,7 +101,7 @@ bool look(const Around& one, Nest& nest)
     return true;
 }
 
-void add(Around& one, const Vec3& at, bool walks, float high)
+void add(Around& one, const Vec3& at, bool walks, float high, bool lair = false)
 {
     for (std::size_t i = 0; i < one.up.size(); ++i)
         if (flat(one.up[i].at, at) < 2.5f && std::fabs(one.up[i].at.y - at.y) < 1.5f)
@@ -112,6 +112,7 @@ void add(Around& one, const Vec3& at, bool walks, float high)
     nest.at = at;
     nest.walks = walks;
     nest.facts.high = high;
+    nest.facts.lair = lair;
     nest.facts.away = flat(at, one.ground);
     one.up.push_back(nest);
 }
@@ -131,6 +132,7 @@ void lookForNests(Information* own, const Vec3& middle)
     one.middle = one.ground = middle;
     one.done = !MeshNavigator().settle(standsAt(own), one.ground);
     one.side = 2 * static_cast<int>(tuning().Sniper_furthest / kStep) + 1;
+    one.stride = strideOf(one.side * one.side);
     if (!one.done)
         setMarks(one);
     places.push_back(one);
@@ -244,7 +246,7 @@ void searchNests(Information* own)
     const float furthest = std::max(std::min(tuning().Sniper_furthest, sight), nearest + 20.0f);
     for (int asked = 0; asked < 45 && one.step < all; ++one.step)
     {
-        const int cell = one.step / kLevelCount, level = one.step % kLevelCount;
+        const int cell = scattered(one.step / kLevelCount, one.stride, one.side * one.side), level = one.step % kLevelCount;
         const float x = (cell % one.side - one.side / 2) * kStep, z = (cell / one.side - one.side / 2) * kStep, metres = std::sqrt(x * x + z * z);
         if (metres > furthest || metres < nearest)
             continue;
@@ -256,6 +258,9 @@ void searchNests(Information* own)
         if (!MeshNavigator::floorAt(one.ground, on, 3.5f, 1.8f, 1.8f, walks) || isWet(on, 0.2f))
             continue;
         const float high = on.y - terrain()->getTerrainAltitude(on.x, on.z);
+        // Flat ground does behind a wall, some way off, where there is nothing better. Every other cell of it.
+        if (level == 0 && walks && on.y - one.ground.y < 4.0f && on.y - one.ground.y > -3.0f && metres >= std::min(55.0f, 0.5f * furthest) && cell % 2 == 0)
+            add(one, on, true, 0.0f, true);
         // A hill has to be one; and whatever it is, he looks down from it.
         if (on.y - one.ground.y < (level == 0 ? 4.0f : 2.0f) || (level > 0 && high < 2.2f))
             continue;
@@ -273,7 +278,7 @@ void searchNests(Information* own)
     }
     if (one.step < all)
         return;
-    for (int tried = 0; tried < 2 && one.looked < one.up.size(); ++tried)
+    for (int tried = 0; tried < 3 && one.looked < one.up.size(); ++tried)
     {
         Nest nest = one.up[one.looked++];
         if ((!nest.walks && !hasLedge(nest.at)) || !look(one, nest))

@@ -59,6 +59,7 @@ float reachOf(Bot* bot, WeaponInfo* weapon);
 int roundsFor(Bot* bot, const WeaponInfo* weapon, float away, int rounds);
 // Whether another plan of ours may run instead (he travels or watches), and that one does.
 bool isIdle(BotMain* bot);
+bool mayThrow(BotMain* bot);                 // busy, but a grenade would be of use: on his way, behind his cover, at a group he sees
 bool isWorking(Bot* bot);                   // at an installation: the hands are the tool's (WorkBrain.h)
 // Charges of his own side are about to go off there, as he has just been told: he keeps out of their reach for the next four seconds. False: the
 // brain does not lead him.

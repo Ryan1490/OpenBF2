@@ -3112,7 +3112,7 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   sticky projectile is C4, anything else is a gun. So bots place mines like C4, throw grenades whenever a hidden target
   is worth it, fire smoke as a weapon or not at all, and only spawn kit 1 behaves like a sniper.
 - **Change** `weaponTemplate.weaponType` names the use: `Default`, `Healing`, `Repair`, `Ammo`, `Revive`, `C4`, `Smoke`,
-  `AntiTank`, `Grenade`, `Sniper`. It wins over the guess. An unknown name is ignored and logged. The settings, with
+  `AntiTank`, `Grenade`, `GrenadeLauncher`, `Sniper`. It wins over the guess. An unknown name is ignored and logged. The settings, with
   their defaults:
   - `grenade.delay` 25 s per bot, `squadDelay` 10, `targetDelay` 15 (within 15 m, the whole side), `onlyHidden` 1,
     `minEnemies` 1, `friendlyRadius` 10 m (7 in retail), `keep` 0 grenades. Bots agree who throws.

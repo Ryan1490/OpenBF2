@@ -28,7 +28,8 @@ int main()
         use.role = ours[i];
         assert(use.engineType(4) > 4);
     }
-    const WeaponRole guns[] = {WRFlash, WRTearGas, WRSupport, WRGrenade};
+    assert(weaponRoleFromName("grenadelauncher") == WRLauncher && weaponRoleFromName("Grenade") != WRLauncher);
+    const WeaponRole guns[] = {WRFlash, WRTearGas, WRSupport, WRGrenade, WRLauncher};
     for (int i = 0; i < 4; ++i)
     {
         use.role = guns[i];

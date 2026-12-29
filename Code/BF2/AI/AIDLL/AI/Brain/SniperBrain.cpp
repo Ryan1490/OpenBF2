@@ -14,6 +14,7 @@
 #include "GearRules.h"
 #include "Lookouts.h"
 #include "Nests.h"
+#include "Objectives.h"
 #include "RopeBrain.h"
 #include "SoldierBrain.h"
 #include "SquadBrain.h"
@@ -47,6 +48,7 @@ namespace brain {
 
 namespace {
 
+const int kLeastSquad = 3;                  // two go on without him: with four, a side of twelve in squads of three had none
 const int kNestTask = -700000;              // the numbers of his tasks, none of a squad
 const int kNestWay = 0x00500000;            // and of his ways
 
@@ -64,8 +66,10 @@ struct Mind
     double since = 0.0, thereAt = 0.0, next = 0.0, slot = -1000.0;
     float way = 0.0f;                       // metres to it as he set out
     int shots = 0;                          // from this one
-    double hadGoal = -1000.0;
-    double strays = -1.0;                   // since when his squad is after something else
+    bool elsewhere = false;                 // his squad is after something else
+    double lookSince = -1.0;                // since when he looks for one
+    double hot = 0.0, hotAt = -1000.0, hotAsked = 0.0;      // under fire there: seconds, and when last
+    float sound = 1.0f;                     // his health as he came there
     bool left = false;                      // and the last one he had
     Vec3 last = {0.0f, 0.0f, 0.0f};
     int roped = 0;                          // hooks of his that had missed before it
@@ -177,8 +181,7 @@ bool hasSlot(BotMain* bot, Mind& mind, double time)
         return true;
     SquadCoordinator* const squad = squadOf(bot);
     const int side = bot->getSide(), men = menOf(side), wanted = snipersWanted(tuning().Sniper_perSide, men);
-    const int least = men < 12 ? 3 : 4;
-    if (!squad || squad->getNumberOfSquadMembers() < least)
+    if (!squad || squad->getNumberOfSquadMembers() < kLeastSquad)
         return false;
     int taken = 0;
     const int key = squadKey(bot);
@@ -222,6 +225,9 @@ void takeNest(BotMain* bot, Mind& mind, const Vec3& at, const Vec3& middle, bool
     mind.way = metresTo(standsAt(selfOf(bot)), at);
     mind.shots = 0;
     mind.scan = 0;
+    mind.lookSince = -1.0;
+    mind.hot = 0.0;
+    mind.hotAt = -1000.0;
     mind.task = Task();
     mind.task.id = kNestTask - ++lastTask;
     mind.task.kind = TaskHold;
@@ -233,11 +239,12 @@ void takeNest(BotMain* bot, Mind& mind, const Vec3& at, const Vec3& middle, bool
     mind.task.until = time + 1e6;
 }
 
-bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, const Vec3& middle, bool near, double time)
+bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, const Vec3& asked, bool near, double time)
 {
     const Vec3 at = standsAt(own);
     if (near)
     {
+        const Vec3& middle = asked;
         float score = 0.0f;
         const Lookout* const post = lookoutFor(bot, own, middle, score);
         if (!post || !keepLookout(bot, post->at, 4.0))
@@ -251,23 +258,73 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
         say(LogBot, "bot %u: sniper: his leader wants him at %.0f/%.0f: a nest at %.0f/%.0f, %.0f m up", bot->getBotId(), middle.x, middle.z, mind.nest.x, mind.nest.z, mind.high);
         return true;
     }
+    // Where his squad goes, and every flag within reach that is fought for.
+    if (mind.lookSince < 0.0)
+        mind.lookSince = time;
+    std::vector<Contact> known;
+    teamContacts(bot->getSide(), 40.0, known);
+    const std::vector<Objective>& all = objectives();
+    const int us = bot->getSide() == 2 ? 1 : 0;
+    std::vector<Vec3> grounds;
+    std::vector<float> worths;
+    for (std::size_t i = 0; i <= all.size(); ++i)
+    {
+        GroundFacts facts;
+        facts.order = i == 0;
+        if (facts.order ? !plan.hasObjective || plan.swim.longest > tuning().Cross_swims : all[i - 1].state != ObjectiveOpen && all[i - 1].state != ObjectiveArmed)
+            continue;
+        const Vec3 place = facts.order ? plan.objective : all[i - 1].place;
+        if (flat(at, place) > tuning().Sniper_furthest + 260.0f || (!facts.order && !grounds.empty() && flat(grounds[0], place) < 35.0f))
+            continue;
+        facts.ours = !facts.order && all[i - 1].ours[us];
+        for (std::size_t k = 0; k < known.size(); ++k)
+            facts.enemies += !known[k].fell && flat(known[k].place, place) < 60.0f ? 1 : 0;
+        grounds.push_back(place);
+        worths.push_back(groundWorth(facts));
+    }
     NestWish wish;
-    wish.middle = middle;
-    wish.squad.x = middle.x - plan.forward.x * 120.0f;
-    wish.squad.y = middle.y;
-    wish.squad.z = middle.z - plan.forward.z * 120.0f;
     wish.leaves = mind.left;
     wish.not_ = mind.last;
     const int hook = tuning().Sniper_rope > 0.0f && tuning().Rope_throws > 0.0f && tuning().Rope_active > 0.0f ? gearOf(own, WRGrapple) : -1;
     wish.highest = hook >= 0 ? weaponOf(own, hook)->getUse().grapple.highest : 0.0f;
     float score = 0.0f;
-    bool searched = false;
-    const Nest* const nest = nestOf(bot, own, wish, score, searched);
+    const Nest* nest = 0;
+    Vec3 middle = asked;
+    bool waits = false;
+    FootNavigator feet(own);
+    for (std::size_t i = 0; i < grounds.size(); ++i)
+    {
+        const Vec3& place = grounds[i];
+        const bool order = plan.hasObjective && flat(place, plan.objective) < 1.0f;
+        wish.middle = place;
+        wish.squad = at;                    // he looks for one on the side that he comes from
+        if (order)
+        {
+            wish.squad.x = place.x - plan.forward.x * 120.0f;
+            wish.squad.z = place.z - plan.forward.z * 120.0f;
+        }
+        float his = 0.0f;
+        bool searched = false;
+        const Nest* const one = nestOf(bot, own, wish, his, searched);
+        waits = waits || !searched;
+        his *= worths[i];
+        if (!one || his <= score || (one->walks && !feet.reaches(at, one->at)))
+            continue;
+        score = his;
+        nest = one;
+        middle = place;
+    }
+    // The search takes some seconds for each of them. A good one he takes at once.
+    if (waits && score < 0.45f && time - mind.lookSince < 15.0)
+    {
+        mind.next = time + 1.0;
+        return false;
+    }
     if (!nest || score < 0.09f)
     {
-        if (searched && sayDue(0x5A1E0000u | bot->getBotId(), 30.0))
-            say(LogBot, "bot %u: sniper: no nest for him around %.0f/%.0f (best %.2f)", bot->getBotId(), middle.x, middle.z, score);
-        mind.next = time + (searched ? 8.0 : 1.0);
+        if (sayDue(0x5A1E0000u | bot->getBotId(), 30.0))
+            say(LogBot, "bot %u: sniper: no nest for him at any of %d places (best %.2f)", bot->getBotId(), static_cast<int>(grounds.size()), score);
+        mind.next = time + (waits ? 1.0 : 6.0);
         return false;
     }
     if (!keepNest(bot, nest->at, 4.0))
@@ -349,6 +406,10 @@ bool nestGoesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& pla
             mind.there = true;
             mind.thereAt = time;
             mind.shots = 0;                 // those on his way have given away nothing
+            mind.hot = 0.0;
+            mind.hotAt = -1000.0;
+            mind.hotAsked = time;
+            mind.sound = own->getPhysical() ? own->getPhysical()->getHealth() : 1.0f;
             mind.seenAt = std::max(mind.seenAt, time);
             say(LogBot, "bot %u: sniper: in his nest at %.0f/%.0f/%.0f after %.0f s, %.0f m up, %d things to watch", bot->getBotId(), at.x, at.y, at.z, time - mind.since,
                 mind.high, mind.count);
@@ -385,16 +446,31 @@ bool nestGoesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& pla
     setsTrap(bot, own, mind, time);
     if (mind.near || hasGearJob(bot))
         return true;                        // where his leader wants him
-    const float pressure = pressureOn(bot);
-    if (mind.shots >= static_cast<int>(t.Sniper_shots) && mind.mark == kNobody)
+    if (pressureOn(bot) > 0.55f)
+    {
+        mind.hot += std::min(time - mind.hotAsked, 0.5);
+        mind.hotAt = time;
+    }
+    mind.hotAsked = time;
+    NestStay stay;
+    stay.shots = mind.shots;
+    stay.most = static_cast<int>(t.Sniper_shots);
+    stay.hot = mind.hot;
+    stay.sinceHot = time - mind.hotAt;
+    stay.lost = own->getPhysical() && mind.sound > 0.0f ? 1.0f - own->getPhysical()->getHealth() / mind.sound : 0.0f;
+    stay.quiet = time - std::max(mind.thereAt, mind.seenAt);
+    stay.patience = t.Sniper_stays;
+    stay.elsewhere = mind.elsewhere;
+    const NestEnd end = nestEnds(stay);
+    if (end == NestEnough && mind.mark == kNobody)
         leave(bot, mind, "enough shots from one place", time, 0.0);
-    else if (pressure > 0.55f && mind.shots > 0)
+    else if (end == NestFound)
     {
         spoilNest(mind.nest, bot->getSide(), 60.0);
         const bool slides = tuning().Sniper_rope > 0.0f && mind.high > 4.0f && leavesByLine(bot, plan.route.empty() ? mind.middle : plan.route.front());
         leave(bot, mind, slides ? "they have found him, off by a line" : "they have found him", time, slides ? 6.0 : 0.0);
     }
-    else if (time - std::max(mind.thereAt, mind.seenAt) > t.Sniper_stays)
+    else if (end == NestQuiet)
         leave(bot, mind, "nobody comes", time, 0.0);
     return mind.has;
 }
@@ -448,7 +524,7 @@ MarkFacts factsOf(BotMain* bot, Information* info, const Vec3& from, const Vec3&
     facts.away = flat(from, at);
     facts.speed = info->getMobile() ? acrossOf(from, at, info->getMobile()->getSpeed()) : 0.0f;
     facts.flag = mind.has ? flat(at, mind.middle) : 100.0f;
-    facts.same = info->getHandle() == mind.mark;
+    facts.same = info->getHandle() == mind.mark && keepsMark(time - mind.clearAt, time - mind.seenAt);
     const int kit = info->getKitType();     // his uniform and what he carries tell
     facts.sniper = kit == 1;
     facts.gunner = kit == 3;
@@ -543,16 +619,10 @@ bool sniperTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& ta
     }
     else if (led && !told)
         no = "with his leader";
-    else if (!plan.hasObjective && mind.has && time - mind.hadGoal < 15.0)
-        middle = mind.middle;
-    else if (!plan.hasObjective)
-        no = "his squad has nowhere to go";
+    else if (!plan.hasObjective && objectives().empty())
+        no = "nothing to watch";
     else if (!led && bot->getSquadMember() && bot->getSquadMember()->isSquadLeader())
         no = "he leads";
-    else if (plan.swim.longest > tuning().Cross_swims)
-        no = "water in between";
-    else if (plan.hasObjective && flat(standsAt(own), plan.objective) > tuning().Sniper_furthest + 260.0f)
-        no = "far off still";
     else if (!hasSlot(bot, mind, time))
         no = "enough of them";
     if (plan.hasObjective && !near && !mind.has)
@@ -566,33 +636,14 @@ bool sniperTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& ta
         return false;
     }
     mind.no = 0;
-    mind.hadGoal = plan.hasObjective ? time : mind.hadGoal;
     if (!byLeader)
         mind.slot = time;
-    if (mind.has && !near && !mind.near && flat(mind.middle, middle) > 35.0f)
-    {
-        const float away = flat(mind.nest, middle);
-        if (away > 35.0f && away < tuning().Sniper_furthest * 1.15f && clearLine(above(mind.nest, kEyes), above(middle, 1.5f)))
-        {
-            mind.middle = middle;           // he sees that one from there as well
-            mind.views[0] = middle;
-            mind.count = std::max(mind.count, 1);
-            mind.task.look = middle;
-        }
-        else
-        {
-            // Orders come and go, twice a minute in a fight, and he takes as long to be of use. He goes on to where he was going, and
-            // stays there as long as somebody shows himself, or for a while without anybody.
-            mind.strays = mind.strays < 0.0 ? time : mind.strays;
-            const double quiet = time - std::max(std::max(mind.thereAt, mind.seenAt), mind.strays);
-            if (away < 420.0f && (mind.there ? quiet < 30.0 : time - mind.strays < 60.0))
-                middle = mind.middle;
-        }
-    }
-    else
-        mind.strays = -1.0;
+    // Orders come and go, twice a minute in a fight, and he takes as long to be of use: he keeps the ground that he has chosen.
+    mind.elsewhere = mind.has && !mind.near && plan.hasObjective && flat(mind.middle, plan.objective) > 35.0f;
+    if (mind.has && !near && !mind.near)
+        middle = mind.middle;
     if (mind.has && (near != mind.near || flat(mind.middle, middle) > (near ? 6.0f : 35.0f)))
-        leave(bot, mind, near ? "his leader sends him elsewhere" : "his squad goes elsewhere", time, 0.0);
+        leave(bot, mind, near ? "his leader sends him elsewhere" : "his leader does not need him there any more", time, 0.0);
     if (mind.has && !nestGoesOn(bot, own, mind, plan, time) && time < mind.next)
         return false;
     if (!mind.has && (time < mind.next || !findNest(bot, own, mind, plan, middle, near, time)))
@@ -642,7 +693,7 @@ int kitFor(Bot* bot, int kit)
     SquadCoordinator* const squad = squadOf(bot);
     const int men = squad ? squad->getNumberOfSquadMembers() : 0;
     SquadMember* const member = bot->getSquadMember();
-    const bool may = men >= (menOf(side) < 12 ? 3 : 4) && !ofSquad && member && (!member->isSquadLeader() || ledByPlayer(bot));
+    const bool may = men >= kLeastSquad && !ofSquad && member && (!member->isSquadLeader() || ledByPlayer(bot));
     int chosen = kit;
     if (kit == kSniper && (have >= wanted || !may))
     {
@@ -671,11 +722,16 @@ bool marksOne(BotMain* bot, Information* own, float pressure, bool rests, bool t
     if (!isSniper(bot))
         return false;
     Mind& mind = freshMind(bot);
+    if (isAtRope(bot))
+    {
+        forgetMark(mind);                   // his hands are for the hook, or the crossbow
+        return false;
+    }
     const double time = now();
     const Vec3 at = standsAt(own), eyes = above(at, kEyes);
     WeaponInfo* const rifle = weaponOf(own, rifleOf(own));
     const float sight = static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->furthestSight(), close = tuning().Sniper_close;
-    const float reach = std::min(sight, rests ? rifle->getMaxRange() * 1.6f : threatened ? rifle->getMaxRange() : mind.has ? 45.0f : 85.0f);
+    const float reach = std::min(sight, rests ? rifle->getMaxRange() * 1.6f : threatened ? (mind.has ? 70.0f : rifle->getMaxRange()) : mind.has ? 45.0f : 85.0f);
     const SniperHand hand = handAt(difficultyOf(bot->getSide()).accuracy);
     if (mind.mark != kNobody)
     {
@@ -690,6 +746,7 @@ bool marksOne(BotMain* bot, Information* own, float pressure, bool rests, bool t
         }
         const char* const over = !him || isGone(him) ? "he is down" : time - mind.seenAt > 2.5 ? "out of sight" : mind.away < close ? "too close"
                                  : time - mind.clearAt > 2.2 ? "no clear line"
+                                 : him->getMobile() && !canFollow(him->isOfType(ITSoldier), 0.8f * acrossOf(eyes, him->getPosition(), him->getMobile()->getSpeed())) ? "too fast for him"
                                  : time - std::max(mind.aimsAt, mind.markAt) > 6.0 + aimsFor(hand, mind.away, mind.shotsAt) ? "does not get his sights on him" : 0;
         if (over)
         {
@@ -703,9 +760,9 @@ bool marksOne(BotMain* bot, Information* own, float pressure, bool rests, bool t
             forgetMark(mind);
         }
     }
-    if (pressure > 0.6f && !mind.there)
-        forgetMark(mind);
-    else if (time - mind.chosenAt > 0.35)
+    if (!mind.there && pressure > (mind.has ? 0.35f : 0.6f))
+        forgetMark(mind);                   // on his way he does not stand there and shoot it out
+    else if (time - mind.chosenAt > 0.35 && (mind.mark == kNobody || !keepsMark(time - mind.clearAt, time - mind.seenAt)))
     {
         mind.chosenAt = time;
         float best = 0.0f;
@@ -722,6 +779,8 @@ bool marksOne(BotMain* bot, Information* own, float pressure, bool rests, bool t
             const Vec3 his = info->isOfType(ITSoldier) ? standsAt(info) : info->getPosition();
             const float away = flat(his, at);
             if (away < close || away > reach)
+                continue;
+            if (!canFollow(info->isOfType(ITSoldier), info->getMobile() ? acrossOf(eyes, his, info->getMobile()->getSpeed()) : 0.0f))
                 continue;
             const float worth = markWorth(factsOf(bot, info, eyes, his, mind, time)) * (info->isOfType(ITSoldier) ? 1.0f : 0.6f);
             bool head = goesForHead(hand, away, 0.0f);
@@ -1008,7 +1067,7 @@ void worksScope(Bot* bot, bool snipes, bool watches)
     const SniperHand hand = handAt(difficultyOf(bot->getSide()).accuracy);
     const bool took = time - mind->aimsAt > aimsFor(hand, mind->away, mind->shotsAt);
     const bool steady = spread < std::max(mind->head ? 0.10f : 0.2f, mind->narrowest * 1.15f);
-    const bool ready = sees && mind->clear && took && steady && miss < 0.035f + 0.0003f * mind->away && (up || !isKey(zoom)) && rifle->isReadyToFire() && loaded > 0;
+    const bool ready = sees && mind->clear && took && steady && miss < pressesWithin(mind->head, mind->away) && (up || !isKey(zoom)) && rifle->isReadyToFire() && loaded > 0;
     if (ready && !mind->fire.down)
     {
         mind->missed = miss;

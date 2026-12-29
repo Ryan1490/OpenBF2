@@ -18,6 +18,7 @@ weaponTemplate.weaponType MineAT
 |---|---|
 | `MineAT`, `MineAP` | lays them on the way the enemy comes to a flag of his side: across a road, in a passage |
 | `C4` | on vehicles and on the commander's installations; one or two of them at a flag he leaves or keeps, set off when enemies stand there |
+| `GrenadeLauncher` | at soldiers behind cover, and at two or more who stand together in the open ([bot-brain.md](bot-brain.md), "What he throws") |
 | `Flash` | thrown like a grenade at soldiers behind cover, never where it would blind his own |
 | `TearGas` | the same, once every 25 seconds at the same place |
 | `Binoculars` | looks far while it is quiet, and reports whom he sees: the voice, and the mark on the map |

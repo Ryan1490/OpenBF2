@@ -108,6 +108,8 @@ are picked as shipped, and so is everything with a human aboard or for a squad t
   be somewhere else gets off.
 - **Boats**: whoever swims within 60 metres of a boat of his side that has room and is slow swims to it and gets in (`boatFor`), whether a player steers it, a bot, or nobody; before he looks for the shore.
   He looks once a second for as long as he swims, on his way to another place too (`toBoat`): with a place to go to he used to swim past.
+  A seat that he was promised in a boat far away he gives back for it (`takesNearer`), and nobody gives him another as long as he swims to this one.
+  Whom a boat has just put off does not get back in there (`justLanded`: a minute, 45 metres); anywhere else he does.
   A boat is what `water::isBoat` says, as in [retail-fixes.md](retail-fixes.md): many mods leave `ITNaval` out, since the shipped bots never go to such a vehicle by themselves.
 - **Who stays at the gun**: what has no gun at the wheel but one elsewhere stops where that gun has the flag in sight (`viewsGoal`), if there is such a place. Whoever sits
   at it covers the others (`guardOf`, `cover`); alone in it, with others of his side there already, the driver moves over to the gun. The ride keeps the goal of those it
@@ -222,7 +224,9 @@ The mesh knows neither vehicles nor wrecks, and leads through some of its own pi
   there, 3.2 with water up to the knee, 2 with water to the chest, and with his feet on a steep bank 0.5 (all measured): he
   swims clear of such a bank. He gets out only where he can walk all the way up from the first place that his feet touch
   (`getsOut`), and does not jump as long as he swims. A bank is ground out of the water (`isLand`): not the deck of a boat
-  that passes, nor the bridge above him. One that he gets to and still swims is none, and he looks for another.
+  that passes, nor the bridge above him. One that he gets to and still swims is none, and he looks for another. A ship that lies there is one where
+  the way of his squad leads up to it (`aboard`): over 70 m of water no ground says so. And a bound that finds no cover goes on along that way
+  (`goesOn`), through the water and up the ladder: they used to stay where they were, in the water or at the foot of it.
 - **Trapped**: not a single step is free, or for `Detour.trapped` seconds nothing has brought him a metre on, as behind a
   hedge at the foot of a bank that he slid down. He jumps and pushes every way in turn, keeps to one as long as it gets
   him on, and lies down after a whole round, for flat he may slide where he cannot get up again, or after two when he
@@ -330,6 +334,69 @@ meshes know no ladder and no roof: this takes a level with a mesh of its own (do
 seconds of that with nobody in sight, and one or two of them look for him (`goesLooking`, rule in `goesWell`): a place inside the zone that he does not
 see from where he stands and that none of his side has been to in the last 40 s, roofs and upper floors above him first. He looks there for 2.5 s, then
 at the next, for a minute, then a minute not. The others do not fire at a mere guess. `BotBrain.log`: `looks for him`, `has looked there`. `Hunt.search 0`: never.
+
+### What he throws
+
+Only a weapon whose AI template says what it is (`weaponTemplate.weaponType`): `Grenade`, `Flash`, `TearGas`, `Smoke`, `GrenadeLauncher`. Without
+that line, and for the bots of the original system, a throw is the retail one.
+
+Retail reckons the arc without the air and takes the higher of the two that get there (`Aimer::getStaticFiringDirection`): nearly straight up for
+whatever is close. It knows nothing of how long the thing lives, nor of what it does once it has touched the ground. So hand grenades went off
+twenty metres above everybody.
+
+- **The flight** (`Brain/ThrowRules.h`, `fly`) is the engine's own, tick by tick: speed, `gravityModifier`, drag by mass, `timeToLive`, the bounce
+  by the elasticity and friction of both materials, the roll, the slope, the rest. The engine tells the AI what a weapon fires
+  (`IWeapon::getFlight`) and what it meets on the way (`IAIObjectEnvironment::touches`: buildings, vehicles, ground, what is seen through too).
+- **The search** (`ThrowSearch`) wants it to go off within a third of its blast, 2.5 to 4 metres, of the place, with nothing in between. Of the arcs that
+  get there it takes the one that leaves about thirty degrees up, makes it shorter by as much as it goes on after it came down, then tries the next.
+  What would still be up in the air when its time is over, or would have to go up like a tower, is none. When no arc gets there: off a wall.
+  Two flights in a tick for one bot, six for all of them; most searches need two or three.
+- **How hard**: he holds the second button as long as it takes, as a player does (`timeToReachMaxStrengthSlow`), and lets go. A weapon without a second
+  button is always thrown as hard as it goes. He watches the bar as a player does (`getHeat`): it never comes out as meant to the tick, so he
+  aims by the strength it has while it leaves his hand.
+- Once his arm is back he goes through with it, whoever turns up: a throw broken off fell at the feet of his own (12 of 50 killed by grenades in an
+  hour of Karkand, none of 7 since).
+- He looks for the way **before** he takes the grenade out, and again from where his hand really is. He throws when his hand points there to 1.2
+  degrees. No way: he keeps his rifle, and asks again after five seconds. Friends are counted where it ends, too.
+- **`GrenadeLauncher`**: what it fires is not thrown (`isThrown` no longer counts), goes off where it hits and cannot be dosed. It goes to those who hide,
+  and to two or more in the open who stand close together, 20 metres away at least (one is enough with `grenade.onlyHidden 0`).
+- **Measured** (300 s matches of AIX, the flights as `BF2_TRACE_GRENADES` tells them): before, 18 of 64 hand grenades went off in the air without having touched
+  anything, up to 21 metres up. Now none of 20, and all 20 within 5 metres of the place, 1.7 in the middle.
+- `AutoController.log`, at every throw: `throw: bot 12 ushgr_m67, 0.70 of its speed, flat, for x/y/z, ends at x/y/z, up 1 m, 3 touches, 0.6 m beside, 2 flights`.
+
+### At arm's length
+
+Shipped, a bot shoots when his aim is good enough, and the turn of his body is a part of what is missing each frame: at somebody who moves four metres from him it never is. Measured (scripts/banc/clos.py of the
+workshop, Veteran, 420 s): a man who stands four metres beside him was hit after 5.6 s in the middle, one in four not within 8 s; one who runs round him in 6 cases of 11.
+
+Whoever shows himself within `Close.within` metres (14; 0: as shipped) he shoots it out with (`CloseBrain`, `CloseRules.h`). He turns as fast as his level lets him, 200 to 570 degrees a second, stays on a man who runs, and pulls as soon as
+the muzzle is on the width of a chest. A pistol instead of a sniper's rifle, or of a gun that is empty. It goes before cover, before "too much fire" and before his way: only a grenade, a tank and the water go before it. Out of sight behind a
+post, he keeps at it for 1.2 s. Now 1.7 s, 2.5 s for one behind him, 3.0 s for one who runs round him, 28 of 32 in all.
+
+`BotBrain.log`: `close: a man 4 m away, shoots it out`, `close: first round at him after 0.4 s`.
+
+### Under artillery
+
+A salvo falls for some twenty-five seconds about one place, a shell every four. Whoever threw himself down stayed down for as long as shells came: of 34 bots who were killed by a howitzer in four matches, 22 died of a later shell than the first.
+
+From `Dive.barrage` metres of blast radius (25; 0: as before) shells that come down within 85 m and 12 s of each other are one `Barrage` (`BrainRules.h`). He is down for 0.8 s at the first one, then runs until he is `Dive.clear` metres (75)
+from the middle of it, and throws himself down again, for half a second, only for a shell within 14 m. Under a roof he stays.
+
+`BotBrain.log`: `artillery: out of here, 39 m from the middle of it`.
+
+### What a mod points out
+
+`ObjectTemplate.armor.aiTarget`, after `createComponent Armor` of a projectile: a mine, a charge, a claymore, a beacon.
+
+- **1**: a soldier of the other side shoots at it with his rifle when he sees it lie there: before him, within `Object.within` metres, no smoke and nobody
+  of his own in the line, nobody to fight. After six bursts, or twelve seconds, that do nothing to it he leaves it alone for a minute.
+- **0**: they never do, whatever `radarAITarget` says.
+- **No line**: only a radar beacon with `ObjectTemplate.Ability.radarAITarget 1`.
+
+On anything else, a vehicle or a crate of the map, the line is left out and `OpenBF2.log` says so: vehicles have their `aiTemplate`. To hide one from the bots
+that way was tried and is worse than it sounds: what they do not sense they do not take cover from.
+
+`BotBrain.log`: `bot 12: fires at mine_at_projectile, 13 m away, 400 left of it`, `leaves ... alone`. A track on a map tells him nothing of where a beacon is.
 
 ### Armour
 

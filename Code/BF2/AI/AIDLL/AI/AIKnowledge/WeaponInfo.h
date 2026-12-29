@@ -52,6 +52,7 @@ public:
     float getBombingAltitude() const;   // [CHOSEN, not recovered] AIX
     float getStandoffRange() const;     // [CHOSEN, not recovered] AIX: weaponTemplate.standoffRange
     const WeaponUse& getUse() const;    // [CHOSEN, not recovered]
+    bool getFlight(ProjectileFlight& flight) const;     // [CHOSEN, not recovered]
     float getExplosionRadius();
     const int* getStrengths() const;
     int getStrength(int index) const;

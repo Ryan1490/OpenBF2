@@ -125,6 +125,32 @@ inline bool throwsDown(float away, float blastRadius, bool another)
     return another || away < (blastRadius > 8.0f ? blastRadius : 8.0f) * 1.2f;
 }
 
+// ---- artillery: a salvo falls for half a minute about one place. Whoever lies there until it is over is hit by the third shell, or the fifth.
+
+struct Barrage
+{
+    Vec3 middle = {0.0f, 0.0f, 0.0f};
+    double last = -1000.0;
+    int shells = 0;
+
+    bool takes(const Vec3& at, double time) const
+    {
+        const float x = at.x - middle.x, z = at.z - middle.z;
+        return shells > 0 && time - last < 12.0 && x * x + z * z < 85.0f * 85.0f;
+    }
+    void add(const Vec3& at, double time)
+    {
+        ++shells;
+        const float part = 1.0f / static_cast<float>(shells < 6 ? shells : 6);
+        middle.x += (at.x - middle.x) * part;
+        middle.y += (at.y - middle.y) * part;
+        middle.z += (at.z - middle.z) * part;
+        last = time;
+    }
+};
+// Seconds flat for a shell that far away: the first one surprises him; under the others he runs.
+inline float barrageFlat(float away, bool first) { return first ? 0.8f : away < 14.0f ? 0.5f : 0.0f; }
+
 // ---- postures
 
 enum Posture { Standing, Crouching, Prone };

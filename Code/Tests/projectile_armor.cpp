@@ -70,5 +70,14 @@ int main() {
     assert(!fuseModels.onProjectiles(&tpl));                                  // default: off
     fuseModels.models[&tpl]=true;
     assert(fuseModels.onProjectiles(&tpl) && !fuseModels.onProjectiles(0));
+    // armor.aiTarget: 0 never, 1 always, and without the line what the radar component of a beacon says.
+    {
+        Policy says;
+        assert(!wantedByBots(says, false) && wantedByBots(says, true));
+        says.aiTarget = 1;
+        assert(wantedByBots(says, false) && wantedByBots(says, true));
+        says.aiTarget = 0;
+        assert(!wantedByBots(says, false) && !wantedByBots(says, true));
+    }
     std::puts("Projectile armor OK: rest, flight, sources, friendly, in-flight test, setters, sphere, blast, fuse");
 }

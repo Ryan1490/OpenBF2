@@ -39,6 +39,8 @@ bool mateGoesTo(BotMain* bot, Contact& man);
 void dropHunt(unsigned int bot);            // he is dead, or no longer ours
 // Where somebody hides whom a grenade that goes from `least` to `most` metres with that blast would reach; false: nobody.
 bool grenadeAt(BotMain* bot, float least, float most, float blast, Vec3& at);
+// Men in the open that one shell reaches at once: at least `few` of them, from `least` to `most` metres away. For a launcher.
+bool groupAt(BotMain* bot, float least, float most, float blast, int few, Vec3& at);
 
 struct HuntStats { int sent = 0, met = 0, empty = 0, broken = 0, looked = 0, found = 0; };
 HuntStats& huntStats(int side);
