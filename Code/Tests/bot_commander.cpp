@@ -206,6 +206,9 @@ static void offers()
     CHECK(promises(true, "cooldown", 40.0f, 90.0f) && !promises(true, "cooldown", 91.0f, 90.0f));
     CHECK(!promises(false, "cooldown", 40.0f, 90.0f) && !promises(true, "destroyed", 40.0f, 90.0f));
     CHECK(!promises(true, "cooldown", 0.0f, 90.0f) && !promises(true, "cooldown", 40.0f, 0.0f));
+    // What goes up with the same trailer keeps it from him as well: the jammer took it while a leader waited for the drone.
+    CHECK(takesFrom(1, "uav", 1, "uav") && takesFrom(6, "uav", 1, "uav") && takesFrom(2, "", 2, ""));
+    CHECK(!takesFrom(0, "", 1, "uav") && !takesFrom(2, "", 3, "") && !takesFrom(6, "ship", 1, "uav"));
 }
 
 static void strikes()

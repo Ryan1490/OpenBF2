@@ -4,6 +4,7 @@
 
 #include <cstring>
 #include <cmath>
+#include <string>
 #include <vector>
 
 #include "BrainContracts.h"
@@ -235,6 +236,12 @@ inline Reply replyOf(const OfferFacts& in)
 
 // Seconds until he hears of the next one.
 inline double offerRest(Reply reply) { return reply == ReplyTaken ? 10.0 : reply == ReplyDeclined ? 45.0 : 60.0; }
+
+// Whether using one of them keeps another from whoever it is promised to: it is the same, or it goes up in the same group (ObjectTemplate.asset.group), of which one alone flies.
+inline bool takesFrom(int used, const std::string& usedGroup, int promised, const std::string& promisedGroup)
+{
+    return used == promised || (!usedGroup.empty() && usedGroup == promisedGroup);
+}
 
 // A player who leads a squad asks for something that is not ready: it is his as soon as it is, when that is soon.
 inline bool promises(bool player, const char* why, float left, float longest)
