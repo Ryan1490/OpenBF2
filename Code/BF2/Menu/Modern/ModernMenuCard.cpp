@@ -2206,7 +2206,7 @@ void Card::air(const std::vector<CardRing>& all, const std::vector<CardWay>& mor
     {
         if (ring.tone == "radar" && shows(Air))
             seen.push_back(ring);
-        if (ring.tone == "asked")                   // what his squad waits for: that he has done himself, whatever else the map shows
+        if (ring.tone == "asked" || ring.tone == "here")            // what his squad waits for, and where he comes in: that he has done himself, whatever else the map shows
             seen.push_back(ring);
         if (ring.tone == "foe")                     // nobody chooses whether the enemy jams him
         {

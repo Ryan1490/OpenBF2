@@ -12,5 +12,6 @@ std::vector<Place>       toPoint();     // everything that shows the hand under 
 // The things to click that another one lies over, off the map: at their middle, or near one of their ends. Nothing under a sheet that takes the whole window.
 std::vector<std::string> covered();
 bool                     placeOf(const std::string& words, int at[2]);   // of the thing that says that, accents left out
+bool                     shown(const std::string& path);    // something of that selector is there to be seen, its middle inside of what holds it
 
 }

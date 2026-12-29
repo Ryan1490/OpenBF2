@@ -1764,6 +1764,9 @@ public:
                 place.x = (flag.x - now.card->left - now.card->zoom / 2.0) * now.card->metres;
                 place.z = (now.card->top + now.card->zoom / 2.0 - flag.y) * now.card->metres;
                 place.open = group != 4;
+                place.wide = group % 2 ? 22.0 : 64.0;               // and not on the flag itself, as in most levels
+                place.x += group % 2 ? 58.0 : -84.0;
+                place.z -= group % 2 ? 46.0 : 70.0;
                 now.places.push_back(place);
             }
         for (const modernmenu::CardFlag& flag : now.card->flags)          // some of it, as a server of this computer would tell
@@ -2627,6 +2630,12 @@ int main(int argc, char** argv)
     }
     Sleep(600);
     draw(40);
+    // Ryan, 27 December 2026: whoever chooses where he comes in sees the ground of it. The ring was told to the map and dropped there, and nothing said so.
+    if (page == modernmenu::Page::Spawn && pagetexts::shown(".cardMap .chosen .cardRing, .cardMap .cardPlace.chosen .placeMark") && !pagetexts::shown(".cardMap .cardAir.here .airBody"))
+    {
+        std::printf("page: the place that he has chosen is on the map, and not the ground on which he comes in there\n");
+        ++game.complaints;
+    }
     const bool written = writeBitmap(device, argv[2], width, height);
     std::printf("%s, %.3f ms per frame, longest %.1f ms; preset %s%s%s%s\n", written && drawn ? "drawn" : "NOT DRAWN", spent / frames,
                 longest, game.preset().c_str(), game.opened ? ", opened" : "", game.closed ? ", closed" : "",

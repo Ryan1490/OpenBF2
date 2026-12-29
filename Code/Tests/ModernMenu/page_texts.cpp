@@ -318,6 +318,23 @@ bool placeOf(const std::string& words, int at[2])
     return found;
 }
 
+bool shown(const std::string& path)
+{
+    bool found = false;
+    everyPage([&](Rml::Element* page) {
+        Rml::ElementList all;
+        page->QuerySelectorAll(all, path);
+        for (Rml::Element* const one : all)
+        {
+            const Rml::Vector2f from = drawnAt(one, Rml::BoxArea::Border), size = one->GetBox().GetSize(Rml::BoxArea::Border);
+            const float x = from.x + size.x / 2.0f, y = from.y + size.y / 2.0f;
+            const Area in = areaOf(one);
+            found = found || (one->IsVisible(true) && size.x > 0.0f && size.y > 0.0f && x > in.x0 && x < in.x1 && y > in.y0 && y < in.y1);
+        }
+    });
+    return found;
+}
+
 std::vector<Place> toPoint()
 {
     std::vector<Place> places;
