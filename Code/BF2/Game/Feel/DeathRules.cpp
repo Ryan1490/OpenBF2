@@ -248,7 +248,7 @@ void LastView::turns(Turn by, float share)
     const float steep = m_goes.pitch / kDegree;
     const float yaw = dot(around, levelUp(m_goes.yaw, m_goes.pitch)) / (std::max)(0.5f, std::cos(steep));
     m_goes.roll += dot(around, ahead) - yaw * std::sin(steep);
-    m_goes.pitch = within(m_goes.pitch - dot(around, levelRight(m_goes.yaw)), -70.0f, 70.0f);
+    m_goes.pitch = within(m_goes.pitch - dot(around, levelRight(m_goes.yaw)), -50.0f, 70.0f);     // the ground alone says nothing
     m_goes.yaw = wrapped(m_goes.yaw + yaw);
 }
 
