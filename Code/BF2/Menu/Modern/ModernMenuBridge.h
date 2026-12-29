@@ -36,7 +36,6 @@ void* arrow(void* original);
 
 // docs/modern-menu.md. The original main menu, its loading screen and its end of a round are neither drawn nor run.
 bool replacesMenu();
-bool loadsLevel();          // the page of a level that is loaded has the screen
 bool loadingSettled();      // the loading page has read its pictures
 // A load does not come back to the loop that reads the messages of Windows. Those of the mouse, and the plain keys, are for its page:
 // they are read with its pictures. No other one is, as the game is in the middle of its work.
@@ -61,7 +60,6 @@ inline bool holdsInput() { return false; }
 inline bool leavesConsole() { return false; }
 inline bool holdsPointer() { return false; }
 inline bool replacesMenu() { return false; }
-inline bool loadsLevel() { return false; }
 inline bool loadingSettled() { return true; }
 inline void readLoadingInput() {}
 inline bool loadingInUse() { return false; }
