@@ -431,7 +431,9 @@ static void psmKeepSwiftIn(void* self, float dt, unsigned int first)
                 for (int axis = 0; axis < 3; ++axis) at[axis] = (&above.x)[axis] + (&out.x)[axis] * 0.9f * free;
             continue;
         }
-        const Vec3 way = { 1.1f * dt * speed[0], 1.1f * dt * speed[1], 1.1f * dt * speed[2] };
+        // They go on in steps of a hundredth of a second, one of which may be left from the picture before.
+        const float time = dt + 0.011f;
+        const Vec3  way = { time * speed[0], time * speed[1], time * speed[2] };
         if (psmFreeWay(self, Vec3{ at[0], at[1], at[2] }, way) < 1.0f)
             for (int axis = 0; axis < 3; ++axis) speed[axis] *= -0.2f;
     }
@@ -445,11 +447,11 @@ static void psmKeepIn(const EffectLines& lines, void* self, float dt, unsigned i
     if (!list[0] || psmDescriptor0<unsigned char>(descriptor, 0x21D))                   // it moves with its source
         return;
     const bool born = first > 0 || dt <= 0.0f;
-    EffectRoomAsk ask = { { source.x, source.y, source.z }, lines.walls, 0, { 0.0f, 0.0f, 0.0f } };
+    EffectRoomAsk ask = { { source.x, source.y, source.z }, lines.walls, 0, { 0.0f, 0.0f, 0.0f }, false };
     ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kEffectRoomEvent, &ask, 0.0f);
     if (!ask.texels)
     {
-        psmKeepSwiftIn(self, dt, first);
+        if (ask.making) psmKeepSwiftIn(self, dt, first);
         return;
     }
     const world::smoke::Cells cells = { ask.texels, Vec3{ ask.low[0], ask.low[1], ask.low[2] }, 1.0f };
@@ -465,17 +467,18 @@ static void psmKeepIn(const EffectLines& lines, void* self, float dt, unsigned i
             for (int half = 0; half < 4 && world::smoke::parted(cells, above, Vec3{ at[0], at[1], at[2] }); ++half)
                 for (int axis = 0; axis < 3; ++axis) at[axis] = half < 3 ? 0.5f * (at[axis] + (&above.x)[axis]) : (&above.x)[axis];
         const Vec3 here = { at[0], at[1], at[2] };
-        const Vec3 next = { at[0] + speed[0] * dt, at[1] + speed[1] * dt, at[2] + speed[2] * dt };
+        const float time = born ? dt : dt + 0.011f;     // one step may be left from the picture before
+        const Vec3 next = { at[0] + speed[0] * time, at[1] + speed[1] * time, at[2] + speed[2] * time };
         if (world::smoke::parted(cells, here, next))
         {
             // Along the wall it goes on.
             for (int axis = 0; axis < 3; ++axis)
             {
                 Vec3 one = here;
-                (&one.x)[axis] += speed[axis] * dt;
+                (&one.x)[axis] += speed[axis] * time;
                 if (world::smoke::parted(cells, here, one)) speed[axis] *= -0.15f;
             }
-            const Vec3 again = { at[0] + speed[0] * dt, at[1] + speed[1] * dt, at[2] + speed[2] * dt };
+            const Vec3 again = { at[0] + speed[0] * time, at[1] + speed[1] * time, at[2] + speed[2] * time };
             if (world::smoke::parted(cells, here, again)) speed[0] = speed[1] = speed[2] = 0.0f;
         }
         // As large as it is now, without the curves. Its scale takes away what is too much.
