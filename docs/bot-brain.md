@@ -108,6 +108,8 @@ are picked as shipped, and so is everything with a human aboard or for a squad t
   be somewhere else gets off.
 - **Boats**: whoever swims within 60 metres of a boat of his side that has room and is slow swims to it and gets in (`boatFor`), whether a player steers it, a bot, or nobody; before he looks for the shore.
   He looks once a second for as long as he swims, on his way to another place too (`toBoat`): with a place to go to he used to swim past.
+  A seat that he was promised in a boat far away he gives back for it (`takesNearer`), and nobody gives him another as long as he swims to this one.
+  Whom a boat has just put off does not get back in there (`justLanded`: a minute, 45 metres); anywhere else he does.
   A boat is what `water::isBoat` says, as in [retail-fixes.md](retail-fixes.md): many mods leave `ITNaval` out, since the shipped bots never go to such a vehicle by themselves.
 - **Who stays at the gun**: what has no gun at the wheel but one elsewhere stops where that gun has the flag in sight (`viewsGoal`), if there is such a place. Whoever sits
   at it covers the others (`guardOf`, `cover`); alone in it, with others of his side there already, the driver moves over to the gun. The ride keeps the goal of those it
@@ -365,7 +367,7 @@ twenty metres above everybody.
 `ObjectTemplate.armor.aiTarget`, after `createComponent Armor` of a projectile: a mine, a charge, a claymore, a beacon.
 
 - **1**: a soldier of the other side shoots at it with his rifle when he sees it lie there: before him, within `Object.within` metres, no smoke and nobody
-  of his own in the line, nobody to fight. After three bursts that do nothing to it he leaves it alone for a minute.
+  of his own in the line, nobody to fight. After six bursts, or twelve seconds, that do nothing to it he leaves it alone for a minute.
 - **0**: they never do, whatever `radarAITarget` says.
 - **No line**: only a radar beacon with `ObjectTemplate.Ability.radarAITarget 1`.
 

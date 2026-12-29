@@ -191,7 +191,8 @@ typedef std::pair<unsigned int, double> Wish;       // a seat, and until when
 std::map<unsigned int, Ride> rides;         // by object
 std::map<unsigned int, unsigned int> riders;        // by bot: the object of his ride
 std::map<unsigned int, Left> lefts;         // by bot: what he got out of last
-std::map<unsigned int, double> landed;      // by bot: when a boat has put him ashore
+struct Landing { double time; Vec3 at; };
+std::map<unsigned int, Landing> landed;     // by bot: when and where a boat has put him ashore
 std::vector<Vec3> berths;                   // where a boat has lain and waited for somebody: there comes another
 std::map<unsigned int, Wish> wishes;        // by bot: what else he has set out for
 std::map<unsigned int, double> calls;       // by bot: until when he is to wait for a seat in what has brought him
@@ -373,7 +374,7 @@ void muster(double time)
         man.key = isOnHisOwn(bot) ? 200000 + static_cast<int>(man.id) : squadKey(bot);
         man.at = own->getPosition();
         if (own->isOfType(ITSoldier))
-            man.foot = isFree(bot, own) && !keepsOff(bot, 0);
+            man.foot = isFree(bot, own) && !keepsOff(bot, 0) && !(swims(own) && wantedSeat(man.id) != kNobody);      // to the boat beside him
         else
         {
             man.seat = own->getHandle();
@@ -3016,8 +3017,8 @@ bool boatFor(BotMain* bot, unsigned int& seat, Vec3& at)
 {
     const int side = bot->getSide();
     const Vec3 his = standsAt(selfOf(bot));
-    const std::map<unsigned int, double>::const_iterator ashore = landed.find(bot->getBotId());
-    if (ashore != landed.end() && now() - ashore->second < 60.0)
+    const std::map<unsigned int, Landing>::const_iterator ashore = landed.find(bot->getBotId());
+    if (ashore != landed.end() && justLanded(now() - ashore->second.time, flat(ashore->second.at, his)))
         return false;                       // it has brought him here
     std::vector<unsigned int> handles;
     static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)->getAllInformation(handles, side, true, 0, 0);
@@ -3051,7 +3052,24 @@ bool boatFor(BotMain* bot, unsigned int& seat, Vec3& at)
             break;
         }
     }
+    // The seat he was promised is in a boat on the other shore: he does not swim past this one to it.
+    Ride* const ride = found ? rideOf(bot->getBotId()) : 0;
+    Seat* const his_ = ride ? seatOf(*ride, bot->getBotId()) : 0;
+    if (his_)
+    {
+        Information* const beside = infoOf(seat);
+        const unsigned int whole = !beside ? kNobody : beside->isPrimary() ? beside->getHandle() : beside->getPrimaryObject(side);
+        if (his_->taken || whole == ride->vehicle || !takesNearer(least, flat(ride->at, his)))
+            return false;                   // to his own
+        release(*ride, *his_, "takes the boat beside him in the water", now());
+    }
     return found;
+}
+
+unsigned int wantedSeat(unsigned int bot)
+{
+    const std::map<unsigned int, Wish>::const_iterator wish = wishes.find(bot);
+    return wish == wishes.end() || now() >= wish->second.second ? kNobody : wish->second.first;
 }
 
 bool seatBeside(BotMain* bot, Information* his, unsigned int& seat, Vec3& at)

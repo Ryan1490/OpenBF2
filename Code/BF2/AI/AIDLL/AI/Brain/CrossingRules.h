@@ -62,6 +62,12 @@ inline float sailGain(const SailFacts& in)
     return in.swum / swims + in.walked / walks - in.toBoat / walks - in.sailed / sails - in.after / walks - gets;
 }
 
+// Whether one who swims leaves the seat he was promised, that many metres away, for a boat beside him.
+inline bool takesNearer(float near_, float promised) { return promised > near_ * 2.0f + 25.0f; }
+
+// Whether a boat has only just put him off: so many seconds ago, that far from here.
+inline bool justLanded(double seconds, float metres) { return seconds < 60.0 && metres < 45.0f; }
+
 enum Ford { FordSwims, FordWaits, FordGivesUp };
 
 struct FordFacts

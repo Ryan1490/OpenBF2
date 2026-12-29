@@ -186,6 +186,8 @@ struct Mind
     unsigned int thing = 0, thingLeft = 0;  // what the mod pointed out: shot at last, and given up
     float thingHealth = 0.0f;
     int thingBursts = 0;
+    double thingSince = 0.0, thingAsked = -100.0;      // it lost something last, and he was at it last
+    float thingRadius = 0.0f;
     bool exact = false;                     // at a thing he sees, not at where somebody was: he does not spread it
     Vec3 fireAt = {0.0f, 0.0f, 0.0f}, fireOn = {0.0f, 0.0f, 0.0f};      // where he was, and where this burst goes
     bool covers = false, belt = false, single = false, pulls = false;
@@ -531,7 +533,7 @@ bool toBoat(BotMain* bot, Information* own, Mind& mind, const Task& task, double
     if (sayDue(0xB0A70000u | bot->getBotId(), 10.0))
         say(LogBot, "bot %u: swims to a boat of ours, %.0f m away", bot->getBotId(), flat(standsAt(own), there));
     if (!isPlaced(task))
-        return false;                       // on his own he goes there as to any vehicle
+        return true;                        // on his own he goes there as to any vehicle
     if (!mind.afterBoat || mind.placeTask != task.id || flat(mind.place.at, there) > 1.5f)
         goTo(mind, own, task.id, there, "to the boat", time);
     return true;
@@ -970,7 +972,7 @@ bool isFriendNear(Bot* bot, const Vec3& from, const Vec3& to, float metres)
 
 // Whether it is worth it now, and at whom.
 // A thing of theirs that the mod points out (armor.aiTarget 1, or a radar beacon with radarAITarget 1): he sees it before him, and nobody of his own is
-// near the line to it. What his rifle does nothing to he leaves alone after three bursts.
+// near the line to it. What his rifle does nothing to he leaves alone after a while.
 bool shootsThing(BotMain* bot, Information* own, Mind& mind, double time)
 {
     const float within = tuning().Object_within;
@@ -997,9 +999,13 @@ bool shootsThing(BotMain* bot, Information* own, Mind& mind, double time)
             continue;
         if (thing.id != mind.thing || thing.health < mind.thingHealth - 0.01f)
             mind.thingBursts = 0;
+        if (mind.thingBursts == 0 || time - mind.thingAsked > 4.0)
+            mind.thingSince = mind.thingBursts == 0 && thing.id == mind.thing && thing.health >= mind.thingHealth - 0.01f && time - mind.thingAsked <= 4.0 ? mind.thingSince : time;
+        mind.thingAsked = time;
+        mind.thingRadius = thing.radius;
         mind.thing = thing.id;
         mind.thingHealth = thing.health;
-        if (++mind.thingBursts > 3)
+        if (leavesThing(mind.thingBursts, time - mind.thingSince))
         {
             mind.thingLeft = thing.id;
             mind.thingLeftUntil = time + 60.0;
@@ -1360,6 +1366,10 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         // A seat was promised to him: nor does he for that.
         if (skill == SkillBoard && task.kind == TaskBoard && (!available(behaviours[i], bot) || behaviours[i]->targetOf(bot->getBotId()) != task.object))
             behaviours[i]->calculateUrgency(bot, true, 1.0f);
+        // Nor for the boat that he swims to.
+        if (skill == SkillBoard && mind.afterBoat && task.kind != TaskBoard && wantedSeat(bot->getBotId()) != kNobody
+            && (!available(behaviours[i], bot) || behaviours[i]->targetOf(bot->getBotId()) != wantedSeat(bot->getBotId())))
+            behaviours[i]->calculateUrgency(bot, true, 1.0f);
         if (!available(behaviours[i], bot))
             continue;
         const float urgency = behaviours[i]->getUrgency(bot);
@@ -1481,6 +1491,8 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         choices.add(ActSnipe, LevelTask, onWay ? 0.87f : 0.93f, onWay ? "a shot on the way" : "one in his scope");
     if (board >= 0 && task.kind == TaskBoard)
         choices.add(ActBoard, LevelTask, 0.9f, "his seat", board);
+    else if (board >= 0 && mind.afterBoat && behaviours[board]->targetOf(bot->getBotId()) == wantedSeat(bot->getBotId()))
+        choices.add(ActBoard, LevelTask, 0.9f, "the boat beside him", board);
     else if (board >= 0 && !task.nest)
         choices.add(ActBoard, LevelTask, boarding(bot, own, mind, behaviours[board], plan, pressure, time), "a vehicle", board);
     if (isPlaced(task))
@@ -2620,7 +2632,7 @@ void pullsTrigger(Bot* bot)
     const Mat4* const camera = static_cast<const Mat4*>(bot->getPlayer()->getCameraTransformation());
     const float x = mind->fireOn.x - camera->m[12], y = mind->fireOn.y - camera->m[13], z = mind->fireOn.z - camera->m[14];
     const float metres = std::max(std::sqrt(x * x + y * y + z * z), 0.1f);
-    const bool aims = (x * camera->m[8] + y * camera->m[9] + z * camera->m[10]) / metres > 0.9975f;        // four degrees
+    const bool aims = (x * camera->m[8] + y * camera->m[9] + z * camera->m[10]) / metres > (mind->exact ? onThing(mind->thingRadius, metres) : 0.9975f);        // four degrees
     const bool there = !mind->behind || flat(at, mind->stance.out) < 0.45f;
     const unsigned int id = bot->getBotId(), turn = static_cast<unsigned int>(mind->burstAt * 10.0);
     if (mind->pulls)
@@ -2646,7 +2658,13 @@ void pullsTrigger(Bot* bot)
     if (!aims || !there || time - mind->burstAt < pause || time > mind->suppressUntil || !gun->isReadyToFire() || loadedOf(gun) == 0
         || isFriendNear(bot, standsAt(own), mind->fireOn, 1.2f))
         return;
-    gun->setBotSkill(0.55f, mind->suppressFrom, 1.0f);
+    if (mind->exact)
+    {
+        ++mind->thingBursts;
+        gun->setBotSkill(1.0f, time - 100.0, 0.0f);         // it does not move: the rifle shoots as it does for a player
+    }
+    else
+        gun->setBotSkill(0.55f, mind->suppressFrom, 1.0f);
     input->setInput(fire, 1.0f);
     mind->pulls = true;
     mind->burstAt = time;

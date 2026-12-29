@@ -1313,6 +1313,12 @@ static void crossings()
     CHECK(sailGain(sail) < sailGain(SailFacts{600.0f, 150.0f, 80.0f, 650.0f, 60.0f}));
     CHECK(sailGain(SailFacts{25.0f, 60.0f, 120.0f, 200.0f, 60.0f}) < 0.0f);     // a creek is swum
 
+    // In the water: a boat beside him rather than the seat he has in one far away, but not for a few metres.
+    CHECK(takesNearer(25.0f, 368.0f) && takesNearer(3.0f, 60.0f));
+    CHECK(!takesNearer(25.0f, 40.0f) && !takesNearer(50.0f, 90.0f));
+    // A boat has put him off: he goes ashore, and not back in; elsewhere, or a minute later, any boat will do.
+    CHECK(justLanded(10.0, 20.0f) && !justLanded(10.0, 80.0f) && !justLanded(70.0, 5.0f));
+
     FordFacts ford;
     ford.longest = 40.0f;
     CHECK(fordBy(ford) == FordSwims);

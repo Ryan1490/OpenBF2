@@ -127,6 +127,16 @@ struct SuppressGun
     float range = 100.0f;
 };
 
+// A thing that lies there, which the mod points out: how well he is on it before he pulls, as the cosine. Within its size, no finer than a rifle is held.
+inline float onThing(float radius, float metres)
+{
+    const float size = std::min(std::max(radius, 0.08f), 0.5f) / std::max(metres, 1.0f);
+    return std::cos(std::min(std::max(size, 0.005f), 0.07f));
+}
+
+// When he leaves it alone: bursts he fired that did nothing to it, seconds since it last lost something.
+inline bool leavesThing(int bursts, double seconds) { return bursts >= 6 || seconds > 12.0; }
+
 // Seconds of fire he gives it, 0 = none.
 inline float suppressFor(const SuppressFacts& facts, const SuppressGun& gun, float shortest, float longest, float discipline)
 {
