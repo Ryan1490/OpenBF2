@@ -17,6 +17,8 @@
 #include "../HudQuestionManager.h"
 #include "../HudSquad.h"
 #include "../OwnSpawnPage.h"
+#include "../Ref2System.h"
+#include "../../External/BFMeme/Data.h"
 #include "../../Core/Ids.h"
 #include "../../Core/FrameClock.h"
 #include "../../Core/SlicedList.h"
@@ -1467,6 +1469,10 @@ void say(int to, const std::string& text)
 {
     if (!hudManager || !self() || text.empty())
         return;
+    // The page of a commander stands on the game's own screen for him. While that one is up, the game sends what is in its line, whatever it is given here.
+    if (hudManager->isCommanderShown())
+        if (meme::Data* const line = hudManager->getStringData(3))
+            line->setString(hudManager->getSystem(), text.c_str());
     if (to == modernmenu::SpawnLine::All)
         hudManager->sendSayAllText(text);
     else if (to == modernmenu::SpawnLine::Squad && self()->getSquadId())

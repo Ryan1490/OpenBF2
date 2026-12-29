@@ -536,8 +536,20 @@ void Spawn::fillItems()
     }
 }
 
+// Of what is said, a line that has no room as a whole is not there: half a line says nothing.
+void Spawn::trims()
+{
+    Rml::Element* const chat = m_find ? m_find("spawnChat") : nullptr;
+    const float top = chat ? chat->GetAbsoluteOffset(Rml::BoxArea::Border).y : 0.0f;
+    for (int i = 0; chat && i < chat->GetNumChildren(); ++i)
+        if (Rml::Element* const line = chat->GetChild(i))
+            if (line->IsClassSet("spawnLine"))
+                line->SetClass("out", line->GetAbsoluteOffset(Rml::BoxArea::Border).y < top - 1.0f);
+}
+
 void Spawn::refresh(bool here)
 {
+    trims();
     // Often enough for whatever is written there. Who moves on the map does so by himself, with every picture: Card::follow.
     const double clock = Rml::GetSystemInterface()->GetElapsedTime();
     if (here == m_here && clock < m_next && m_next - clock < 1.0)
@@ -698,9 +710,9 @@ void Spawn::refresh(bool here)
     put(m_commander, now.commander.empty() ? Rml::String() : Rml::String(m_text("spawn.commander") + " " + now.commander), "spawnCommander");
     put(m_squad, now.squadless ? Rml::String(m_text("spawn.squads") + (now.mayJoin ? std::string() : " \xC2\xB7 " + m_text("spawn.onceAlive"))) : Rml::String(now.squad), "spawnSquad");
 
-    std::vector<ShownSaid> lines;
-    for (const SpawnLine& line : now.lines)
-        lines.push_back({ line.text, line.from });
+    std::vector<ShownSaid> lines;               // the newest first: they are stacked from below
+    for (std::size_t i = now.lines.size(); i-- > 0;)
+        lines.push_back({ now.lines[i].text, now.lines[i].from });
     put(m_lines, lines, "spawnLines");
     put(m_question, Rml::String(now.question), "spawnQuestion");
     put(m_toText, Rml::String(m_text(m_to == SpawnLine::All ? "spawn.toAll" : m_to == SpawnLine::Side ? "spawn.toSide" : "spawn.toSquad")), "spawnTo");

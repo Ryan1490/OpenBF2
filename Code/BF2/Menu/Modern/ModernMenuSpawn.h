@@ -102,6 +102,7 @@ private:
     void fillItems();
     void open(int slot);                        // in SpawnScreen::slots; -1: none
     void look();
+    void trims();
     void view();                                // the thing in three dimensions
     template <class T> void put(T& where, const T& value, const char* name)
     {

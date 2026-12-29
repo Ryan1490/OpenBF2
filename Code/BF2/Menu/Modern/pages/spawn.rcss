@@ -71,8 +71,10 @@
 
 #spawnQuestion .button { height: 38dp; line-height: 38dp; padding: 0 20dp; border-radius: 12dp; }
 
-/* what is said: the HUD, which writes it otherwise, is not drawn behind the page */
-#spawnChat { position: absolute; left: 56dp; bottom: 200dp; width: 620dp; transition: opacity 0.15s; }
+/* what is said: the HUD, which writes it otherwise, is not drawn behind the page. It is stacked from below, the newest first: what finds no room goes out at the top */
+#spawnChat { position: absolute; left: 56dp; bottom: 200dp; width: 620dp; display: flex; flex-direction: column-reverse; transition: opacity 0.15s; }
+#spawnChat .spawnLine, #spawnChat #spawnSay, #spawnChat .spawnMate { flex: 0 0 auto; }
+#spawnChat .spawnLine.out { visibility: hidden; }
 #spawnChat.behind { opacity: 0; pointer-events: none; }
 /* in a column of a flex box, one that takes two lines would have no height */
 .spawnLine { margin-top: 3dp; }
@@ -80,7 +82,7 @@
 .spawnSaid.side { color: $accent; }
 .spawnSaid.enemy { color: $side1; }
 .spawnSaid.squad { color: $strong; font-weight: bold; }
-#spawnSay { display: flex; align-items: center; margin-top: 6dp; width: 600dp; }
+#spawnSay { display: flex; align-items: center; margin-top: 6dp; width: 100%; max-width: 600dp; }
 #spawnSay input { flex: 1 1 0; }
 .spawnTo { margin-right: 8dp; padding: 9dp 14dp; font-size: 15dp; line-height: 20dp; font-weight: bold; border-radius: 10dp; color: $strong; background-color: $accent/60; white-space: nowrap; cursor: pointer; }
 .spawnTo:hover { background-color: $accent/90; }

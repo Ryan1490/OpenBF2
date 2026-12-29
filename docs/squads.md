@@ -22,6 +22,8 @@ Two views, and a button for each: *My squad* and *All squads*. Whoever has no sq
   that of other squads.
 - **While the player is dead** the game is seen through [the camera](cameras.md) of whoever is chosen, under the rules of `openbf2.kits.squadView`. Where a commander's cameras need a
   dish that does not stand, *His eyes* is grey and the page says why.
+  From one mate to the next the picture of before is kept and fades out over the new one. In that one picture the view stays as it was, with its own tilt and width: the vehicle of
+  the next mate has no say in it yet.
 - **While he lives the map** has the middle of the page, as large as that of a commander: all of his side in blue, his squad in green with its numbers, the enemies that have been seen in red
   ([which ones](commander.md#the-enemies-on-it)), what falls out of the sky, and where the squad has been sent: a chip with the order, green from its leader and orange from the commander, and a line to it.
   In the list of all squads each has the colour of its men on the map.
@@ -57,6 +59,8 @@ of the wheel).
 - **What he can ask for**, one line each, in the order of `squad.asks` of `contents.con` (`jam`, `land` and `ship` are what a mod has added of that kind). A press or the key of the line, then a press on the
   map; a scan needs no place. The letters are those of the page of the commander (`command.key.*`), and the jammer has one of its own here (`command.key.jam`). A letter that also opens the line to write in is for
   the request on this page, and the chat has its others.
+- **The chat** is stacked from below, on this page and on the one to come in: the line he writes in is always there, and of the last `chat.shown` lines the oldest go out at the top, each as a
+  whole, where there is no room for all.
 - **What has been said**: what he has asked for, what the commander has answered, and what his squad and his commander say by radio. *Show all* gives it the whole column.
 
 | The line says | When |
