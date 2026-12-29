@@ -76,7 +76,7 @@ bool seen(const float* last, const float* first, float core, float halo, float s
     }
     for (int k = 0; k < 2; ++k)                         // beyond one edge with both ends
     {
-        const float edge = k ? frame.up : frame.across, wide = 1.5f * halo + std::max(0.02f, spills) * std::fabs(tail[2]);
+        const float edge = k ? frame.up : frame.across, wide = 1.5f * halo + (std::max)(0.02f, spills) * std::fabs(tail[2]);
         if ((tail[k] - wide > edge * tail[2] && head[k] - wide > edge * head[2]) || (-tail[k] - wide > edge * tail[2] && -head[k] - wide > edge * head[2]))
             return false;
     }
@@ -88,17 +88,17 @@ bool seen(const float* last, const float* first, float core, float halo, float s
 // How far its glow is seen about it, metres one metre away: openbf2_tracers.fx, Spills. More for a thick one that is near.
 float spillsOf(const TracerView& view, const scenedepth::Frame& frame)
 {
-    const float full = std::max(view.colour[0], std::max(view.colour[1], view.colour[2]));
+    const float full = (std::max)(view.colour[0], (std::max)(view.colour[1], view.colour[2]));
     float       nearest = 1.0e9f;
     for (int end = 0; end < 2; ++end)
     {
         const float* const at = end ? view.head : view.tail;
         const float x = at[0] - frame.camera[12], y = at[1] - frame.camera[13], z = at[2] - frame.camera[14];
-        nearest = std::min(nearest, std::sqrt(x * x + y * y + z * z));
+        nearest = (std::min)(nearest, std::sqrt(x * x + y * y + z * z));
     }
-    const float high = 2.0f * frame.up, slim = std::pow(std::min(std::max(view.core / (std::max(nearest, 0.01f) * high * 0.0011f), 0.02f), 1.6f), 0.8f);
+    const float high = 2.0f * frame.up, slim = std::pow((std::min)((std::max)(view.core / ((std::max)(nearest, 0.01f) * high * 0.0011f), 0.02f), 1.6f), 0.8f);
     const float shines = 400.0f * view.glow * full * slim, wide = 0.0675f * view.glowSize;
-    return high * std::min(std::max(wide * std::log(std::max(0.128f * shines, 1.0f)), 0.34f * wide * std::log(std::max(0.21f * shines, 1.0f))), 0.4f);
+    return high * (std::min)((std::max)(wide * std::log((std::max)(0.128f * shines, 1.0f)), 0.34f * wide * std::log((std::max)(0.21f * shines, 1.0f))), 0.4f);
 }
 
 } // anonymous namespace
@@ -158,7 +158,7 @@ void draw()
             const float clear = through[at[0] > 0.0f ? 1 : 0];
             const Corner one = { { tail[0], tail[1], tail[2], tail[3] }, { head[0], head[1], head[2], head[3] },
                                  { view.colour[0] * clear, view.colour[1] * clear, view.colour[2] * clear, view.haloBright }, { at[0], at[1], view.left, view.widest },
-                                 { spills > 0.0f ? view.glow : 0.0f, std::max(view.glowSize, 0.1f), spills, 0.0f } };
+                                 { spills > 0.0f ? view.glow : 0.0f, (std::max)(view.glowSize, 0.1f), spills, 0.0f } };
             corners.push_back(one);
         }
     }
