@@ -35,6 +35,7 @@
 #include "../Scene/Object/PlayerScoreData.h"
 #include "../Sound/BfSound.h"
 #include "../Sound/NullSound.h"
+#include "../Game/Command/CommandEngine.h"            // [CHOSEN, not recovered] docs/commander.md
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -185,7 +186,8 @@ void BF2HudManager::handleHudEvent(unsigned int id, EventNode*, void* data)
                 m_field13c->setSuppliesReloading(true);
                 m_field13c->setVehicleDropReloading(true);
                 hudMap->resetSatelliteReload();
-                hudMap->resetUAVReload();
+                // [CHOSEN, not recovered] docs/commander.md. On a server of ours the drone of the one before him flies on, and stays on his map.
+                if (!command::state().speaks) hudMap->resetUAVReload();
             }
         }
         if (m_field138) m_field138->m_field09f = true;

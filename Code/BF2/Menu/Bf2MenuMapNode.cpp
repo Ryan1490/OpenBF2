@@ -161,7 +161,9 @@ void Bf2MenuMapNode::setUAVMarker(hfe::Vec3 position, float duration)
     hfe::world::IPlayer* player = hfe::world::playerManager->getLocalHumanPlayer();
     if (!player) return;
     // Only ordered equality with zero passes the commander's reload check.
-    if (player->getIsCommander() && !(m_uavReloadRemaining == 0.0f)) return;
+    // [CHOSEN, not recovered] docs/commander.md, "What the drone shows". That count begins anew when he takes the post, and a server of ours lets him have at once what is ready: his
+    // first drone was on nobody's map but those of his side.
+    if (player->getIsCommander() && !(m_uavReloadRemaining == 0.0f) && !hfe::command::state().speaks) return;
     m_uavActive = duration > 0.0f;
     if (!m_uavActive) return;
     m_fieldaac = 0;
