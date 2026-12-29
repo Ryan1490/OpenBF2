@@ -117,7 +117,7 @@
 			</div>
 			<div id="squadSheet"><template src="record"></template></div>
 		</div>
-		<div class="squadHint" data-if="squadHint != ''">{{squadHint}}</div>
+		<div class="squadHint" data-if="squadHint != '' &amp;&amp; !chiefThere">{{squadHint}}</div>
 	</div>
 
 	<!-- of a leader: the order of his commander, what he can ask him for, and what has been said. docs/squads.md -->

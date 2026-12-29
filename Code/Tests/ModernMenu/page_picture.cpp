@@ -739,6 +739,7 @@ public:
     }
     bool commandShip(bool on) override { return on && commandShips; }
     bool squadMany = false;                             // his side has what a mod can add for its commander
+    bool squadLonely = false;                           // he leads a squad in which there is nobody else
     bool commandJams = false, commandDark = false;      // there is a drone that jams, and one is up; the enemy jams his map
     modernmenu::CommandScreen commandScreen() override
     {
@@ -1338,6 +1339,8 @@ public:
         now.men[2].talks = true;
         now.men[3].vehicle = "M1A2 ABRAMS";
         now.men[4].bot = true;
+        if (squadLonely)
+            now.men.clear();
         now.fromCommander.kind = 5;
         now.fromCommander.place = "Reactors";
         now.fromCommander.x = 230.0;
@@ -2359,6 +2362,7 @@ int main(int argc, char** argv)
         else if (action == "own") around.commandOwn = true;
         else if (action == "jams") around.commandJams = true;
         else if (action == "many") around.squadMany = true;
+        else if (action == "lonely") around.squadLonely = true;
         else if (action == "lands") around.commandLands = true;
         else if (action == "ships") around.commandShips = true;
         else if (action == "dark") around.commandDark = true;
