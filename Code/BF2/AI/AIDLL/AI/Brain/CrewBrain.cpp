@@ -606,7 +606,7 @@ void missing(Ride& ride, Seat& seat, bool sat, double time)
         const bool told = seat.leaves;
         lefts[his->id] = Left(objectOf(ride.vehicle), time);
         if (ride.boat && told)
-            landed[his->id] = time;
+            landed[his->id] = Landing{time, his->at};
         say(LogBot, "bot %u: out of %s%s, back to his order: %s, %.0f m left", his->id, ride.name.c_str(),
             told ? "" : " by himself", !ride.hasGoal ? "none" : ride.owned ? "to hold" : "to take", flat(his->at, ride.goal));
         if (told && std::find(ride.off.begin(), ride.off.end(), his->id) == ride.off.end())
