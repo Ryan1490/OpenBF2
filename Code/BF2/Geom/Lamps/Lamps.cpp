@@ -164,7 +164,7 @@ bool lampOf(const Flash& flash, Lamp& lamp)
     const float full = brightness(flash.colour);
     if (!(full > 0.01f))
         return false;
-    const float strength = (flash.range > 5.5f ? 9.0f : 2.6f) * left * s_settings.flash;
+    const float strength = (flash.range > 5.5f ? 13.0f : 3.4f) * left * s_settings.flash;
     lamp.colour.x = flash.colour.x / full * strength;
     lamp.colour.y = flash.colour.y / full * strength * (1.0f - 0.35f * old);
     lamp.colour.z = flash.colour.z / full * strength * (1.0f - 0.65f * old);
@@ -172,7 +172,7 @@ bool lampOf(const Flash& flash, Lamp& lamp)
     lamp.reach = std::max(flash.range + 1.4f * std::min(flash.range, 12.0f), 5.0f) * s_settings.reach;
     lamp.place = flash.place;
     if (flash.range > 5.5f)
-        lamp.place.y += 0.05f * size;                       // a fire ball stands above the ground that it bursts on
+        lamp.place.y += 0.12f * size + 0.3f;                // a fire ball stands above the ground that it bursts on, and lights it as far as its middle is high
     lamp.clear = flash.range > 5.5f ? 0.5f : 0.15f;
     lamp.moves = true;
     return true;
@@ -210,7 +210,7 @@ void gather(float seconds, const Vec3& eye, std::vector<Lamp>& lamps)
         lamp.place = place;
         lamp.colour = light->getColor();
         lamp.reach = dynamic ? range * scale : range;
-        lamp.who = (const_cast<world::LightSourceTemplate*>(made)->getSupportsEmitter() ? OnMovers : 0u) | (dynamic && made->getAffectLightmappedObjects() ? OnMapped : 0u);
+        lamp.who = (const_cast<world::LightSourceTemplate*>(made)->getSupportsEmitter() ? OnMovers : 0u) | ((dynamic && made->getAffectLightmappedObjects()) || (s_settings.dynamic && !dynamic) ? OnMapped : 0u);
         lamp.outer = -2.0f;
         if (type == 2 || type == 3)
         {
@@ -435,6 +435,8 @@ unsigned int shadersKnow()
     return s.hash;
 }
 
+bool shown() { return s.data && !s.empty; }
+
 bool draw() { return s.able && s.many && s.there && !s.failed && s_settings.enabled && g_LightManager != 0; }
 
 int brightest(const Vec3& at, float within, Shine* to, int most)
@@ -500,12 +502,12 @@ void frame(float seconds)
     data.clear();
     for (int level = 0; level < kLevels; ++level)
         put(data, corner[level][0], corner[level][1], corner[level][2], 1.0f / kCell[level]);
-    put(data, static_cast<float>(lamps.size()), 0.0f, 0.0f, 0.0f);
+    put(data, static_cast<float>(lamps.size()), 8.0f, static_cast<float>(probes::Grids), 0.0f);
     // The probes read the lamps of the picture before, and the surfaces what the probes have made of them.
     const bool says = round && probes::frame(eye, seconds, s.empty ? 0 : s.data, s.cells, s.walls);
     for (int grid = 0; grid < probes::Grids; ++grid)
         put(data, probes::grids()[grid][0], probes::grids()[grid][1], probes::grids()[grid][2], probes::grids()[grid][3]);
-    put(data, says ? s_settings.ownSky ? 2.0f : 1.0f : 0.0f, s_settings.bounce, s_settings.brighter, s_settings.least);
+    put(data, says ? s_settings.dynamic ? 2.0f : 1.0f : 0.0f, s_settings.bounce, s_settings.brighter, s_settings.least);
     unsigned news = 0;
     for (const Lamp& lamp : lamps)
     {

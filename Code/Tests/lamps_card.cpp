@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] docs/lamps.md: the programs of the lamps, and what the shaders of the surfaces read of them, on Direct3D 12 itself, without the game. Direct3D 11 forgives a shader
 // that reads past the end of a buffer; Direct3D 12 loses the card. So this runs on the software card of Windows (WARP) with its debug layer, and on the real one with the word "card".
 //     lamps_card <folder of the shaders> [card] [rounds] [boxes about the room, 1000]
+// It also says how long the driver takes over each of the two functions, for a map has a thousand pairs of shaders with them.
 // Link it with what renddx9.cmd makes of Platform/Gfx11 and Platform/Gfx, stripifier.cpp and Geom/Lamps/FaceTree.cpp.
 #include "../BF2/Platform/Gfx11/d9/D9Device.h"
 #include "../BF2/Platform/Gfx11/d9/D9.h"
@@ -96,13 +97,13 @@ float ofHalf(unsigned short h)
 }
 
 const char* const kEffect =
-    "#define OPENBF2_LAMPS 1\n%s\n"
+    "#define OPENBF2_LAMPS 1\n#define SALT %u\n%s\n"
     "texture Paint; sampler PaintSampler = sampler_state { Texture = <Paint>; MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };\n"
     "float4 Place : Place; float4 Normal : Normal;\n"
     "struct V { float4 p : POSITION; float2 t : TEXCOORD0; };\n"
     "V vs(float4 p : POSITION, float2 t : TEXCOORD0) { V v; v.p = p; v.t = t; return v; }\n"
-    "float4 lamps(V v) : COLOR { return float4(bf2_lamps(Place.xyz, Normal.xyz, float3(0, 1, 0), 1.0, 0.2, 16.0, LAMPS_OF_MOVERS) + tex2D(PaintSampler, v.t).rgb * 0.0001, 1); }\n"
-    "float4 round(V v) : COLOR { return float4(bf2_lampsRound(Place.xyz, Normal.xyz, float3(0, 1, 0), float3(0.2, 0.2, 0.2), LAMPS_NO_MAP, PaintSampler), 1); }\n"
+    "float4 lamps(V v) : COLOR { return float4(bf2_lamps(Place.xyz, Normal.xyz, float3(0, 1, 0), 1.0, 0.2, 16.0, LAMPS_OF_MOVERS) + tex2D(PaintSampler, v.t).rgb * (0.0001 + SALT * 1.0e-12), 1); }\n"
+    "float4 round(V v) : COLOR { return float4(bf2_lampsRound(Place.xyz, Normal.xyz, float3(0, 1, 0), float3(0.2, 0.2, 0.2), LAMPS_NO_MAP, PaintSampler) + SALT * 1.0e-12, 1); }\n"
     "technique Lamps { pass P { VertexShader = compile vs_3_0 vs(); PixelShader = compile ps_3_0 lamps(); ZEnable = false; CullMode = None; } }\n"
     "technique Round { pass P { VertexShader = compile vs_3_0 vs(); PixelShader = compile ps_3_0 round(); ZEnable = false; CullMode = None; } }\n";
 
@@ -203,7 +204,7 @@ int main(int count, char** words)
     const int size[3] = { 32, 16, 32 };
     auto put = [&data](float x, float y, float z, float w) { data.push_back(x); data.push_back(y); data.push_back(z); data.push_back(w); };
     for (int l = 0; l < 3; ++l) put(-16 * cell[l], -8 * cell[l], -16 * cell[l], 1 / cell[l]);
-    put(1, 0, 0, 0);
+    put(1, 8, 3, 0);
     const float step[3] = { 2, 6, 18 };
     float grids[3][4];
     for (int g = 0; g < 3; ++g)
@@ -236,7 +237,7 @@ int main(int count, char** words)
     // The surfaces first, as in the first pictures of a level: nothing is shared yet, then the lists without probes.
     bf2gfx11::setSharedText("bf2_lamps", textOf("openbf2_lamps.hlsl") + "\n");
     std::vector<char> effect(1 << 16);
-    std::snprintf(&effect[0], effect.size(), kEffect, textOf("openbf2_lamps.fxh").c_str());
+    std::snprintf(&effect[0], effect.size(), kEffect, static_cast<unsigned>(std::chrono::system_clock::now().time_since_epoch().count() / 10000 % 100000), textOf("openbf2_lamps.fxh").c_str());      // no driver has seen it before
     ID3DXBuffer* errors = 0;
     if (FAILED(bf2d9_D3DXCreateEffect(device, &effect[0], static_cast<UINT>(std::strlen(&effect[0])), 0, 0, 0, 0, &card.effect, &errors)))
         return std::printf("FAIL the effect: %s\n", errors ? static_cast<const char*>(errors->GetBufferPointer()) : "?"), 1;
@@ -257,6 +258,12 @@ int main(int count, char** words)
                 if (!(c.w == 1.0f)) { ++g_wrong; std::printf("FAIL nothing was drawn there\n"); }
             }
     };
+    for (const char* technique : { "Lamps", "Round" })
+    {
+        const std::chrono::steady_clock::time_point begins = std::chrono::steady_clock::now();
+        card.at(technique, 0, 0, 0, 0, 1, 0);
+        std::printf("     %s: %.0f ms until the driver has it\n", technique, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begins).count());
+    }
     look("nothing shared");
     IDirect3DTexture9 *light = 0, *far_ = 0;
     {

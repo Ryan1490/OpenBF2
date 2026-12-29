@@ -43,7 +43,7 @@ struct Light
 Light Lights[NUM_LIGHTS];                       // in the mesh's own space
 
 float4x4 WorldViewProjection;
-float4x4 MeshWorld;                              // known while there is a weather (docs/weather.md)
+float4x4 MeshWorld;                              // known while there is a weather (docs/weather.md), and with lamps (docs/lamps.md)
 float4x4 ShadowProjMat : ShadowProjMatrix;      // the mesh's place in the sun's axes
 float4x4 ShadowTrapMat : ShadowTrapMatrix;       // its first number is 1 for a coarse level of detail
 float4 ObjectSpaceCamPos;
@@ -267,7 +267,11 @@ PixelOut SurfacePixel(Surface input)
 		float3 arriving = fromSky + flash;
 		arriving += Lights[0].color.rgb * FacingLight(dot(normal, light)) * sun;
 		#if _LIGHTMAP_
-			arriving += SinglePointColor.rgb * baked.r;
+			#if OPENBF2_LAMPS
+				arriving += SinglePointColor.rgb * (baked.r * bf2_lampsKeepMap());
+			#else
+				arriving += SinglePointColor.rgb * baked.r;
+			#endif
 		#endif
 		float3 shine = StaticSpecularColor.rgb
 			* (Highlight(normal, normalLength, light, view, SpecularPower) * gloss * sun);

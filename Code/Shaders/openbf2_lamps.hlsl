@@ -3,7 +3,7 @@
 // This stands before the text of each shader that calls bf2_lamps (openbf2_lamps.fxh): the lists below are the same for all draws of a picture, and an effect of Direct3D 9
 // has no words for them. Geom/Lamps/Lamps.cpp writes them.
 
-// Of the data: [0..2] a corner of each grid, 1 / metres of a cell; [3] how many lamps; [4..6] the grids of the probes; [7] whether there are probes (2: a light map does not say how much of the
+// Of the data: [0..2] a corner of each grid, 1 / metres of a cell; [3] how many lamps, and for openbf2_probelook.hlsl 8 and 3; [4..6] the grids of the probes; [7] whether there are probes (2: a light map does not say how much of the
 // sky there is, they do), how much of their light comes, and by how much a surface may get brighter by it; from [8] on four for each lamp. Of the cells: 24 bits where its lamps begin, 8 bits how many; after all cells the numbers of the lamps.
 #if defined(BF2_LAMPS_IN_PROGRAM)
 	RWStructuredBuffer<float4> bf2_lampData : register(u5);
@@ -116,7 +116,12 @@ float3 bf2_lamps(float3 place, float3 normal, float3 view, float3 paint, float g
 #define PROBE_LIGHT(UV) bf2_probeLight.SampleLevel(bf2_filter, UV, 0.0)
 #define PROBE_FAR(UV) bf2_probeFar.SampleLevel(bf2_filter, UV, 0.0)
 #define PROBE_GRID(N) BF2_LAMP_DATA(4 + (N))
+#define PROBE_CORNERS (int)BF2_LAMP_DATA(3).y
+#define PROBE_ROUNDS (int)BF2_LAMP_DATA(3).z
 #include "openbf2_probelook.hlsl"
+
+// 1: a light map counts, 0: probes and lamps stand in for it (openbf2.lamps.dynamic).
+float bf2_lampsKeepMap() { return BF2_LAMP_DATA(7).x > 1.5 ? 0.0 : 1.0; }
 
 // The light from all sides: `sky` where nothing is in its way, by how much of it the light map has here (`share`; less than 0: there is none, more than 1.5: it is worked in already), and what walls and
 // ground throw back, in its colour and from its side. No more of that than [7].z and [7].w allow, for a room has to stay as dark as it is with Direct3D 9. `filter`: one that reads between

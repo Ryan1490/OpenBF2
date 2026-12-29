@@ -29,7 +29,7 @@ void setRaysDust(float value)        { sunrays::settings().dust = value; }
 void setRaysRange(float value)       { sunrays::settings().range = value; }
 void setLampsEnabled(bool value)     { geom::lamps::settings().enabled = value; }
 void setLampsWalls(bool value)       { geom::lamps::settings().walls = value; }
-void setLampsOwnSky(bool value)      { geom::lamps::settings().ownSky = value; }
+void setLampsDynamic(bool value)      { geom::lamps::settings().dynamic = value; }
 void setLampsFlash(float value)      { geom::lamps::settings().flash = value < 0.0f ? 0.0f : value > 10.0f ? 10.0f : value; }
 void setLampsReach(float value)      { geom::lamps::settings().reach = value < 0.1f ? 0.1f : value > 4.0f ? 4.0f : value; }
 void setLampsBounce(float value)     { geom::lamps::settings().bounce = value < 0.0f ? 0.0f : value > 4.0f ? 4.0f : value; }
@@ -62,8 +62,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sunRays.range", float, true, sunrays::settings().
 BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.enabled", bool, true, geom::lamps::settings().enabled, setLampsEnabled, kSceneDepthConsoleTag)
 // 1: walls hold their light back.
 BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.walls", bool, true, geom::lamps::settings().walls, setLampsWalls, kSceneDepthConsoleTag)
-// 1: a house takes how much of the sky it sees from the probes, and not from its light map.
-BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.ownSky", bool, true, geom::lamps::settings().ownSky, setLampsOwnSky, kSceneDepthConsoleTag)
+// 1: no light map counts; probes say how much of the sky a place sees, and all lamps are worked out.
+BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.dynamic", bool, true, geom::lamps::settings().dynamic, setLampsDynamic, kSceneDepthConsoleTag)
 // How strong flashes are, 0 to 10, and how far they go, 0.1 to 4 times as far.
 BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.flash", float, true, geom::lamps::settings().flash, setLampsFlash, kSceneDepthConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.reach", float, true, geom::lamps::settings().reach, setLampsReach, kSceneDepthConsoleTag)

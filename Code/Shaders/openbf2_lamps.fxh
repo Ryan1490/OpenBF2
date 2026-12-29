@@ -13,6 +13,7 @@
 #if OPENBF2_LAMPS
 	float3 bf2_lamps(float3 place, float3 normal, float3 view, float3 paint, float gloss, float power, float whom);
 	float3 bf2_lampsRound(float3 place, float3 normal, float3 view, float3 sky, float share, sampler filter);
+	float bf2_lampsKeepMap();
 #endif
 
 // A function that needs a sampler for bf2_lampsRound, and whoever calls it. Any will do that reads between texels.
@@ -27,6 +28,12 @@
 // How much of the sky a light map says there is, when it does not say so.
 #define LAMPS_NO_MAP -1.0
 #define LAMPS_IN_IT_ALREADY 2.0
+#if OPENBF2_LAMPS
+	#define LAMPS_SHARE lerp(LAMPS_NO_MAP, LAMPS_IN_IT_ALREADY, bf2_lampsKeepMap())     // of ground and roads, whose first pass works it in
+	#define LAMPS_KEEP(X) lerp(1.0, (X), bf2_lampsKeepMap())
+#else
+	#define LAMPS_KEEP(X) (X)
+#endif
 
 #define LAMPS_OF_MAPPED 1.0     // a surface whose light map has the lamps of the level already
 #define LAMPS_OF_MOVERS 2.0

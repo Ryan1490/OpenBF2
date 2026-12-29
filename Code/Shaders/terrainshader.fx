@@ -180,7 +180,7 @@ PixelOut LightPassPixel(LightVertex input)
 	float3 baked = tex2D(ColorSampler, input.uv.xy).rgb;    // g: sun, b: sky
 	float3 normal = normalize(input.normal);
 	float cosine = saturate(-dot(normal, SunData[2].xyz));
-	output.color = saturate(float4((GIColor.rgb * SkyFrom(normal) + Lightning(normal)) * baked.b,
+	output.color = saturate(float4((GIColor.rgb * SkyFrom(normal) + Lightning(normal)) * LAMPS_KEEP(baked.b),
 	                               SunOnGround(input.sun, baked.g, cosine) * CloudsOver(input.position)));
 	WRITE_DEPTH(output, input.uv.z);
 	return output;
@@ -247,7 +247,7 @@ GroundLit LitAt(float4 light, float3 position, float3 normal)
 {
 	GroundLit lit = LitBy(light);
 	#if OPENBF2_LAMPS
-		lit.sky = bf2_lampsRound(position, normal, normalize(CameraPos.xyz - position), lit.sky, LAMPS_IN_IT_ALREADY, ColorSampler);
+		lit.sky = bf2_lampsRound(position, normal, normalize(CameraPos.xyz - position), lit.sky, LAMPS_SHARE, ColorSampler);
 		lit.sky += bf2_lamps(position, normal, 0.0, 1.0, 0.0, 1.0, LAMPS_OF_MAPPED);
 	#endif
 	return lit;

@@ -10,6 +10,13 @@
 	#define PROBE_GIVES
 #endif
 
+// How many grids there are, and how many probes about a place. A shader of a surface has them from its data: a driver that knows them writes the two loops out, twenty-four times two maps, and needs a
+// second for each of a thousand shaders.
+#if !defined(PROBE_ROUNDS)
+	#define PROBE_ROUNDS PROBE_GRIDS
+	#define PROBE_CORNERS 8
+#endif
+
 #define PROBE_ACROSS 24
 #define PROBE_HIGH 12
 #define PROBE_GRIDS 3
@@ -51,7 +58,8 @@ float4 ProbesOfGrid(float3 place, float3 shifted, float3 normal, int grid, float
 	float3 part = at - first;
 	float4 sum = 0.0;
 	float all = 0.0;
-	[loop] for (int i = 0; i < 8; ++i)
+	int corners = PROBE_CORNERS;
+	[loop] for (int i = 0; i < corners; ++i)
 	{
 		int3 off = int3(i & 1, (i >> 1) & 1, i >> 2);
 		int3 cell = first + off + (int3)where.xyz, slot = ProbeWrap(cell);
@@ -79,7 +87,8 @@ float4 ProbesSay(float3 place, float3 normal, float3 view PROBE_TAKES)
 {
 	float4 sum = 0.0;
 	float left = 1.0;
-	[loop] for (int grid = 0; grid < PROBE_GRIDS && left > 0.004; ++grid)
+	int rounds = PROBE_ROUNDS;
+	[loop] for (int grid = 0; grid < rounds && left > 0.004; ++grid)
 	{
 		float4 where = PROBE_GRID(grid);
 		float3 shifted = place + (normal * 0.7 + view * 0.3) * (0.22 * where.w);
