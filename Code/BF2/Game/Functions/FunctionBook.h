@@ -43,6 +43,7 @@ namespace functions {
     ONE(KitsBots, "kits.bots", 0, 1, true, "bots choose among the guns that may go into their kits") \
     ONE(KitsUnlocks, "kits.unlocks", 0, 2, true, "who has the weapons that the mod unlocks: 0 who has earned them, 1 everybody, 2 the player by his career") \
     ONE(KitsWaitAfterDown, "kits.waitAfterDown", 0, 1, true, "the wait for the next life begins with the death, not when he fell") \
+    ONE(KitsStaysOn, "kits.staysOn", 0, 1, true, "who has fallen is still seen with his kit on, until somebody takes it or the body is gone") \
     ONE(SquadsNameAgain, "squads.nameAgain", 0, 3600, true, "a leader can name the next one, no sooner than so many seconds after the last time") \
     ONE(SquadsIdleLeader, "squads.idleLeader", 0, 3600, true, "members can replace a leader who has done nothing for so many seconds") \
     ONE(SquadsSpawnAfter, "squads.spawnAfter", 0, 600, true, "so many seconds nobody comes in at a leader who has just been named") \

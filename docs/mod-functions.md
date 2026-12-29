@@ -96,6 +96,7 @@ A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. 
 | `openbf2.kits.bots` | 0, 1 | Bots choose among the guns that may go into their kits |
 | `openbf2.kits.unlocks` | 0, 2 | Who has the weapons that the mod unlocks: 0 who has earned them, 1 everybody, 2 the player by his career |
 | `openbf2.kits.waitAfterDown` | 0, 1 | The wait for the next life begins with the death, not when he fell |
+| `openbf2.kits.staysOn` | 0, 1 | Who has fallen is still seen with his kit on, until somebody takes it or the body is gone |
 | `openbf2.squads.nameAgain` | 0, 3600 | A leader can name the next one, no sooner than so many seconds after the last time |
 | `openbf2.squads.idleLeader` | 0, 3600 | Members can replace a leader who has done nothing for so many seconds |
 | `openbf2.squads.spawnAfter` | 0, 600 | So many seconds nobody comes in at a leader who has just been named |
