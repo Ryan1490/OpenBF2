@@ -10,6 +10,7 @@
 #include "BfListBoxData.h"
 #include "DifFontMetadata.h"
 #include "Font.h"
+#include "ListBoxCharacterBuffer.h"   // [CHOSEN, not recovered]
 #include "../External/BFMeme/Action.h"
 #include "../External/BFMeme/Effect.h"
 #include "../External/BFMeme/Style.h"
@@ -526,7 +527,9 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
             ListBoxCell* cell = cellAt(columnIndex, row);
             if (cell) currentColor = cell->color;
 
-            int characters[256]; // retail's fixed stack buffer; tooltip use is also unbounded
+            // [CHOSEN, not recovered] docs/retail-fixes.md: List box rows are cut at 250 entries. Retail has int[256],
+            // leaves at 250 glyphs (BF2.exe 0x007C5C80) and does not test the colour codes at all.
+            ListBoxCharacterBuffer characters;
             int characterIndex = 0;
             int fontMode = cell ? cell->field090 : 0;
             const int initialFontMode = fontMode;
@@ -561,7 +564,6 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                         minimumVerticalOffset = metrics.verticalOffset;
 
                     ++characterIndex;
-                    if (characterIndex >= 250) break;
                     if (activeColumn->field01c < measuredWidth)
                         activeColumn->field01c = floorFloatToInt(measuredWidth);
 
@@ -838,7 +840,7 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
         const int tooltipColumn = m_field10c[1];
         ListBoxCell* const tooltipCell = cellAt(tooltipColumn, tooltipRow);
         if (!tooltipCell || !tooltipCell->isImage) {
-            int tooltipCharacters[256]; // shipped loop has no 250-character cap
+            ListBoxCharacterBuffer tooltipCharacters; // [CHOSEN, not recovered] retail: int[256] and no test
             int count = 0;
             float tooltipWidth = 0.0f;
             m_data->selectActiveColumnForNode(static_cast<unsigned int>(tooltipColumn));

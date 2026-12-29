@@ -589,6 +589,24 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/ModRestartPolicy.h`, `Code/BF2/Game/Main/BF2Engine.cpp`,
   `Code/Tests/mod_restart_policy.cpp`
 
+### List box rows are cut at 250 entries, and colour codes write past the row buffer
+
+- **Retail:** The painter of a list box (`BF2.exe` `0x007C5C80`) copies each row into a fixed array of
+  256 entries. A letter leaves at 250, so the rest of a longer row is not drawn. A colour code
+  (section sign, `C` and four digits) goes on by six entries without a test, so a row with some forty
+  of them writes past the array. The tooltip of a list has no test at all. `measureText`
+  (`0x007C5280`) stops at 250 for an array that nothing reads, and a code that the end of the text
+  cuts leads it past that end. Rows come from the chat and the kill messages, so other players write
+  them.
+- **OpenBF2:** The row keeps its first 256 entries on the stack and further ones on the heap, and only
+  the width of the column ends a row. `measureText` needs no array, and a cut code leads to the end of
+  the text.
+- **Applies to:** Client; every list box (chat, kill messages, score board, menus). Found by reading
+  the code; no retail game reproduction.
+- **Retail clients:** Drawing only; nothing is sent.
+- **Source:** `Code/BF2/Menu/ListBoxCharacterBuffer.h`, `BfNewListBoxNode.cpp`, `BfListBoxData.cpp`;
+  `Code/Tests/list_box_row.cpp` (`bf2_list_box_row_check`)
+
 ## Server
 
 ### AI radio messages consume one allowance
