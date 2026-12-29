@@ -55,8 +55,8 @@ struct Down
     std::string script() const;
 };
 
-// What is left of the others for who lies there. It comes over him within a second; it leaves him quickly when he is helped up, and slowly when he dies, until the page
-// of the spawn has its own quiet.
+// What is left of the others for who lies there. It comes over him within a second; it leaves him quickly when he is helped up. When he dies it stays for
+// three seconds, until the page of the spawn has its own quiet, and goes away slowly behind that.
 class Faint
 {
 public:
@@ -67,7 +67,7 @@ public:
     void  clear() { m_is = 0.0f; }
 
 private:
-    float m_is = 0.0f, m_shut = 0.0f, m_away = 0.0f;
+    float m_is = 0.0f, m_shut = 0.0f, m_away = 0.0f, m_dead = 0.0f;      // m_dead: seconds since
 };
 
 // ObjectTemplate.hitReaction.*: a soldier who is hit.

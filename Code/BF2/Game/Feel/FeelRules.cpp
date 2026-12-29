@@ -134,13 +134,14 @@ bool Down::says(const std::string& line, const Words& words, std::string& compla
 
 void Faint::step(const Down* down, float gone, bool alive, float seconds)
 {
+    m_dead = alive ? 0.0f : m_dead + seconds;
     if (down && alive)
     {
         m_shut = 0.01f * down->muffle;
         m_away = 0.01f * (down->away[0] + (down->away[1] - down->away[0]) * (std::min)(1.0f, (std::max)(0.0f, gone)));
         m_is = (std::min)(1.0f, m_is + seconds);
     }
-    else
+    else if (alive || m_dead > 3.0f)
         m_is = (std::max)(0.0f, m_is - seconds / (alive ? 0.4f : 2.5f));
 }
 

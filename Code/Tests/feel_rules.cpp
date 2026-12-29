@@ -278,7 +278,9 @@ static void faint()
         helped.step(0, 1.0f, true, 0.01f);
         dead.step(0, 1.0f, false, 0.01f);
     }
-    check(!helped.is() && dead.shut() > 0.8f, "helped up he hears at once, dead only after a while");
+    check(!helped.is() && near(dead.shut(), 1.0f), "helped up he hears at once");
+    dead.step(0, 1.0f, false, 2.4f);
+    check(near(dead.shut(), 1.0f) && near(dead.away(), 0.8f), "the fight does not come back for who dies, until the page of the spawn is there");
     dead.step(0, 1.0f, false, 3.0f);
     check(!dead.is() && dead.away() == 0.0f, "and at last all is as ever");
 }

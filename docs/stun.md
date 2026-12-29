@@ -65,7 +65,7 @@ ObjectTemplate.downState.far 15 100
 | `downState.muffle` | 100 | Per cent: how much of the highs of the other sounds is gone |
 | `downState.far` | 15 100 | Per cent: how weak they are, 100 is 24 dB. When he falls, and when his time is over; one number for both |
 
-It comes over him within a second. Helped up he hears as before after 0.4 seconds. Dead he does not until 2.5 seconds later, when the page of the spawn has its own quiet. The echo of the place
+It comes over him within a second. Helped up he hears as before after 0.4 seconds. Dead he does not for three seconds more, until the page of the spawn has its own quiet, and it goes away behind that. The echo of the place
 gets weak and dull with the rest: more of it would put him into a building. Without EAX there is no filter, and they are only weaker. The heart, the menus and the music stay as they are.
 
 In place of the second file of `sound.tinnitusSetup`, and at the same time as a bomb. The blur of the original stays. It belongs to `openbf2.feel.stun`.
