@@ -183,6 +183,9 @@ As on the map of the original game (`Bf2MenuMapNode::updateUavTarget`, BF2.exe 0
 - The beam goes round against the clock, from the south, four radians a second. It is drawn where the server has it: `beam <zone> <tick> <milliseconds>` of the state (`CommandLink.h`) says since which tick it goes.
 - Whoever it goes over has his mark in that moment: a soldier points to where he looks, a vehicle has the sign of its class. The mark goes along with him for 0.3 seconds and fades in the next 0.5; then it is gone until
   the beam comes round again. It never glides to where he is found next.
+- **Also for him who has just taken the post.** The map of the original game does not show a commander his drone while his own count of its reload runs, and that count begins anew when he takes the post. A server of ours
+  lets him have at once what is ready, so his map takes the word of the server (`setUAVMarker`), and a drone that is up already stays on it. Before, his first drone found people and had neither circle nor beam for him, on
+  the map of the game and on the pages.
 - `Menu/SweepShow.h` does this, without the engine (`Code/Tests/map_contacts.cpp`). The server measures ten times a second, so beam and marks are both shown a little late: 0.12 seconds on the computer that runs the
   match, 0.35 on another one.
 - The block `RAD2` is version 4 for it: a mark has a direction, whether that is where he looks, and whether a radar has him. Whom the beam has just found is sent anew ten times a second. A client of version 2 does not answer the offer and gets the enemies
