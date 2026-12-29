@@ -1,0 +1,79 @@
+// [TEMP] Ryan1490/OpenBF2#30. Geometry fixtures only. No live soldiers or assets.
+#include "../BF2/Game/Objects/Game/WeaponClearance.h"
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+
+namespace wc = dice::hfe::clearance;
+
+struct Edge
+{
+    float top, left, right, depth;
+    int calls = 0;
+    float operator()(float side, float lift)
+    {
+        ++calls;
+        return side >= left && side <= right && lift <= top ? depth : 0.f;
+    }
+};
+
+int main()
+{
+    wc::Marker m;
+    m.consider(0.f, 0.f, .06f); // ejection
+    m.consider(0.f, .01f, .50f);
+    m.consider(0.f, 0.f, .23f);
+    m.consider(0.f, 0.f, NAN);
+    m.consider(.8f, 0.f, 1.f);
+    m.consider(0.f, 0.f, 99.f);
+    assert(m.valid() && m.z == .5f && m.y == .01f);
+    wc::Marker absent;
+    absent.consider(0.f, 0.f, -.5f);
+    assert(!absent.valid());
+
+    wc::Motion a;
+    Edge open{-1.f, -1.f, 1.f, .4f};
+    wc::resolve(a, open, 1.f / 30.f);
+    assert(open.calls == 1 && a.pose.rest());
+    Edge sill{.074f, -1.f, 1.f, .2f};
+    for (int i = 0; i < 10; ++i) {
+        const float was = a.pose.lift;
+        sill.calls = 0;
+        wc::resolve(a, sill, 1.f / 30.f);
+        assert(a.pose.lift >= was && a.pose.lift - was < .055f && sill.calls <= 7);
+    }
+    assert(a.pose.lift > sill.top && a.pose.lift < .13f && a.pose.side == 0.f);
+    const auto held = a.pose;
+    wc::resolve(a, open, .015f);
+    // The arm may still be settling upwards. One clear frame must
+    // neither lower the barrel nor move it beyond the current target.
+    assert(a.pose.lift >= held.lift && a.pose.lift <= a.target.lift);
+    const auto still = a.pose;
+    wc::resolve(a, open, 0.f);
+    assert(a.pose.lift == still.lift);
+    for (int i = 0; i < 45; ++i) wc::resolve(a, open, 1.f / 30.f);
+    assert(a.pose.rest());
+
+    Edge right{.5f, -.3f, .04f, .2f};
+    Edge left{.5f, -.04f, .3f, .2f};
+    Edge post{.5f, -.04f, .04f, .2f};
+    for (int i = 0; i < 16; ++i) wc::resolve(a, left, 1.f / 30.f);
+    assert(a.pose.side < -.04f);
+    for (int i = 0; i < 8; ++i) wc::resolve(a, post, 1.f / 30.f);
+    assert(a.pose.side < -.04f);
+    for (int i = 0; i < 16; ++i) wc::resolve(a, right, 1.f / 30.f);
+    assert(a.pose.side > .04f);
+    Edge wall{.8f, -2.f, 2.f, .46f};
+    for (int i = 0; i < 20; ++i) wc::resolve(a, wall, 1.f / 30.f);
+    assert(a.pose.tuck > .96f && std::fabs(a.pose.side) < .001f);
+    assert(!wc::mayFire(a.pose, false, false));
+    assert(!wc::mayFire({}, true, false));
+    assert(!wc::mayFire({}, false, true));
+    assert(wc::mayFire(held, false, false));
+    wc::Motion slow, fast;
+    for (int i = 0; i < 6; ++i) wc::resolve(slow, sill, 1.f / 30.f);
+    for (int i = 0; i < 24; ++i) wc::resolve(fast, sill, 1.f / 120.f);
+    assert(std::fabs(slow.pose.lift - fast.pose.lift) < .002f);
+    std::printf("8070 marker=%.3f sill=%.4f tuck=%.3f 30/120=%.6f OK\n",
+                m.z, held.lift, a.pose.tuck, std::fabs(slow.pose.lift - fast.pose.lift));
+}
