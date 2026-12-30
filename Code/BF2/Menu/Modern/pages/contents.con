@@ -601,6 +601,7 @@ pageBuilder.addToList match.rules realistic
 pageBuilder.addToList match.rules idleLeader
 pageBuilder.addToList match.rules marks
 pageBuilder.addToList match.rules missiles
+pageBuilder.addToList match.rules radars
 pageBuilder.addToList match.rules shakes
 pageBuilder.addToList match.rules stuns
 pageBuilder.addToList match.rules hitJolts

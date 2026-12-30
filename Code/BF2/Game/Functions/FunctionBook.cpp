@@ -27,6 +27,9 @@ std::string shown(double value)
     return out.str();
 }
 
+// One goes by a word, as the systems of the bots do. A number is understood as well.
+std::string shown(int id, double value) { return id == RadarSystem ? (value != 0.0 ? "Advanced" : "Legacy") : shown(value); }
+
 } // anonymous namespace
 
 std::vector<int> needs(int id)
@@ -105,11 +108,13 @@ bool Book::say(Voice voice, const std::string& name, const std::string& word, co
         return false;
     }
     const Function& one = all()[id];
+    const std::string low = id == RadarSystem ? lowered(word) : std::string();
+    const std::string number = low == "legacy" ? "0" : low == "advanced" ? "1" : word;
     char* end = 0;
-    double value = std::strtod(word.c_str(), &end);
-    if (word.empty() || *end || !std::isfinite(value))
+    double value = std::strtod(number.c_str(), &end);
+    if (number.empty() || *end || !std::isfinite(value))
     {
-        complaint = "\"" + word + "\" should be a number from " + shown(one.least) + " to " + shown(one.most);
+        complaint = "\"" + word + "\" should be " + (id == RadarSystem ? std::string("Legacy or Advanced") : "a number from " + shown(one.least) + " to " + shown(one.most));
         return false;
     }
     const double told = value;
@@ -156,7 +161,7 @@ std::string Book::text() const
     std::string text;
     for (int i = 0; i < kFunctions; ++i)
         if (m_has[i])
-            text += std::string("openbf2.") + all()[i].name + " " + shown(m_value[i]) + " // " + where(static_cast<Id>(i)) + "\n";
+            text += std::string("openbf2.") + all()[i].name + " " + shown(i, m_value[i]) + " // " + where(static_cast<Id>(i)) + "\n";
     return text;
 }
 
@@ -165,7 +170,7 @@ std::vector<std::string> Book::ignored() const
     std::vector<std::string> lines;
     for (int i = 0; i < kFunctions; ++i)
         if (m_said[OfHost][i].is && !m_has[i])
-            lines.push_back(std::string("openbf2.") + all()[i].name + " " + shown(m_said[OfHost][i].value));
+            lines.push_back(std::string("openbf2.") + all()[i].name + " " + shown(i, m_said[OfHost][i].value));
     return lines;
 }
 

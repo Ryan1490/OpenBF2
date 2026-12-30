@@ -48,6 +48,28 @@ int main()
         const unsigned same = book.version();
         CHECK(says(book, OfMod, "combat.killerView", "5") && book.version() == same);         // said again with every level
     }
+    {   // The radars go by a word, as the systems of the bots do, and by 0 and 1 as everything else.
+        Book book;
+        std::string why;
+        CHECK(!book.has(RadarSystem) && named("radar.system") == RadarSystem);
+        CHECK(says(book, OfMod, "radar.system", "Advanced") && book.on(RadarSystem) && says(book, OfLevel, "Radar.System", "legacy") && book.has(RadarSystem) && !book.on(RadarSystem));
+        CHECK(book.text() == "openbf2.radar.system Legacy // openbf2.con:3\n");
+        book.forget(OfLevel);
+        CHECK(book.on(RadarSystem) && book.text() == "openbf2.radar.system Advanced // openbf2.con:3\n");
+        CHECK(says(book, OfHost, "radar.system", "0") && !book.on(RadarSystem));
+        CHECK(!says(book, OfMod, "radar.system", "old", &why) && why == "\"old\" should be Legacy or Advanced");
+        CHECK(!says(book, OfMod, "combat.killerView", "Legacy", &why) && why.find("a number") != std::string::npos);          // nothing else has words
+    }
+    {   // The lines of a radar in a .tweak say it by themselves. A line of the mod or of a level goes before them, and the host can turn them off.
+        Book book;
+        book.declare(RadarSystem, 1.0, "tank.tweak:9");
+        CHECK(book.has(RadarSystem) && book.on(RadarSystem) && book.where(RadarSystem) == "tank.tweak:9");
+        CHECK(says(book, OfHost, "radar.system", "Legacy") && !book.on(RadarSystem));
+        book.forget(OfHost);
+        CHECK(book.on(RadarSystem) && says(book, OfMod, "radar.system", "Legacy") && !book.on(RadarSystem));
+        book.declare(RadarSystem, 1.0, "jeep.tweak:9");
+        CHECK(!book.on(RadarSystem));
+    }
     {   // A level says it for itself, over the mod or where the mod says nothing, and only as long as it lasts.
         Book book;
         CHECK(says(book, OfMod, "command.range", "100") && says(book, OfLevel, "command.range", "250") && says(book, OfLevel, "command.plans", "1"));

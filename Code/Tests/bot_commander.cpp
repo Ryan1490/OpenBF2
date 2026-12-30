@@ -210,6 +210,16 @@ static void leaders()
     CHECK(judge(watch).outcome == OutcomeGoing);
     watch.quiet = watch.there = watch.holds + 1.0;
     CHECK(says(judge(watch), OutcomeDone, "quiet"));
+    MissionFacts roof;
+    roof.kind = MissionTake;
+    roof.rank = RankLeader;
+    roof.men = 3;
+    roof.noWay = true;
+    CHECK(says(judge(roof), OutcomeAbandoned, "place"));
+    roof.there = 5.0;
+    CHECK(judge(roof).outcome == OutcomeGoing);             // on top of a tank that nobody climbs: they are at its foot
+    roof.flag = true;
+    CHECK(says(judge(roof), OutcomeAbandoned, "place"));
     MissionFacts board;
     board.kind = MissionBoard;
     board.rank = RankStance;
@@ -219,7 +229,15 @@ static void leaders()
     CHECK(judge(board).outcome == OutcomeGoing);            // he sits in it, and waits for what is next
     board.there = -1.0;
     board.lost = true;
-    CHECK(says(judge(board), OutcomeAbandoned, "taken"));   // somebody else has it, or it burns
+    CHECK(says(judge(board), OutcomeAbandoned, "taken"));   // somebody else has it
+    board.gone = true;
+    CHECK(says(judge(board), OutcomeAbandoned, "destroyed"));
+    board.gone = board.lost = false;
+    board.men = 0;
+    board.without = 2.0;
+    CHECK(judge(board).outcome == OutcomeGoing);
+    board.without = 4.0;
+    CHECK(says(judge(board), OutcomeAbandoned, "fell"));    // he does not run back to it from his base
     MissionFacts hunt;
     hunt.kind = MissionHunt;
     hunt.rank = RankLeader;
@@ -268,6 +286,8 @@ static void posts()
     const Vec3 tank = {100.0f, 5.0f, 0.0f}, from = {0.0f, 0.0f, 0.0f}, close = {90.0f, 0.0f, 0.0f};
     CHECK(std::fabs(standOff(from, tank, 40.0f).x - 60.0f) < 0.01f);
     CHECK(std::fabs(standOff(close, tank, 40.0f).x - 90.0f) < 0.01f);
+    CHECK(std::fabs(standOff(close, tank, 40.0f, 20.0f).x - 60.0f) < 0.01f);        // out of the very place, on his side of it
+    CHECK(std::fabs(flat(standOff(tank, tank, 40.0f, 20.0f), tank) - 40.0f) < 0.01f);
 }
 
 // A squad that a player leads: the order lies with him until he has said yes or no.

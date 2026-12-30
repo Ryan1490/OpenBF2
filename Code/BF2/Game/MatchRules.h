@@ -58,6 +58,7 @@ enum Rule
     HitJolts,                   // whether a hit throws the view and the weapon (docs/stun.md)
     Suppression,                // whether rounds that pass close press (docs/suppression.md)
     WeatherFor2, Weather3, WeatherFor3, Weather4, WeatherFor4, Weather5, WeatherFor5, Weather6,
+    Radars,                     // whether the radars are as the mod has set them, or all as in the original game (docs/ability-radar.md)
     // A new one goes here, at the end: a match that was saved before has numbers alone, in this order.
     RuleCount
 };

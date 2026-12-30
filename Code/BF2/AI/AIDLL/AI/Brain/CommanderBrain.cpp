@@ -679,7 +679,8 @@ void noteRide(Slot& slot, Bot* bot, Information* info, double time)
     }
     else if (stands && bot && seatIn(static_cast<BotMain*>(bot), slot.vehicle, seat, at))
         slot.freeAt = time;
-    slot.lost = !stands || time - slot.freeAt > 4.0;
+    slot.gone = !stands;
+    slot.lost = time - slot.freeAt > 4.0;
 }
 
 // The one that they are after: where it was last seen. That it is destroyed they know when they had it in sight, or stand near it.
@@ -3141,17 +3142,22 @@ bool keepsOff(Bot* bot, Information* vehicle)
     return !getsInto(slot->second.told.rank == RankStance, slot->second.told.mission.kind, along, withHim);
 }
 
+static const float kPostServes = 40.0f;       // metres from what stays where it is
+
 bool leavesPost(Bot* bot)
 {
     if (!served || !bot || slots.empty())
         return false;
-    const std::map<int, Slot>::const_iterator slot = slots.find(keyOfBot(bot));
-    if (slot == slots.end() || slot->second.over() || slot->second.told.rank != RankStance || slot->second.leader < 0
-        || stanceOf(bot->getPlayerId()) == command::StanceMount)
-        return false;
     Information* const own = selfOf(bot);
     Information* const whole = !own || own->isOfType(ITSoldier) || own->isPrimary() ? own : informationManager->getInformation(own->getPrimaryObject(bot->getSide()));
-    return whole && !whole->isOfType(ITSoldier) && !whole->getMobile();
+    if (!whole || whole->isOfType(ITSoldier) || whole->getMobile())
+        return false;
+    const std::map<int, Slot>::const_iterator slot = slots.find(keyOfBot(bot));
+    if (slot != slots.end() && !slot->second.over() && slot->second.told.rank == RankStance && slot->second.leader >= 0)
+        return stanceOf(bot->getPlayerId()) != command::StanceMount || slot->second.told.mission.kind == MissionBoard;
+    // Sent somewhere else by the player who leads them: from there he serves nobody.
+    const Told* const told = toldOf(bot);
+    return told && told->rank >= RankLeader && told->mission.kind != MissionHold && flat(told->mission.place, whole->getPosition()) > kPostServes;
 }
 
 bool mountTask(BotMain* bot, Task& task)

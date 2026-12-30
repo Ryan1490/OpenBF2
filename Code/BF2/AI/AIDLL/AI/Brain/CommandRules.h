@@ -191,15 +191,20 @@ inline Ending judge(const MissionFacts& in)
         return Ending{OutcomeDone, "taken"};
     if ((in.kind == MissionDestroy || in.kind == MissionHunt) && in.gone)
         return Ending{OutcomeDone, "destroyed"};
+    if (in.kind == MissionBoard && in.gone)
+        return Ending{OutcomeAbandoned, "destroyed"};
     if ((in.kind == MissionHunt || in.kind == MissionBoard) && in.lost)
         return Ending{OutcomeAbandoned, in.kind == MissionHunt ? "lost" : "taken"};
+    if (in.kind == MissionBoard && in.men < 1 && in.without > 3.0)
+        return Ending{OutcomeAbandoned, "fell"};           // and comes back far from it
     if (in.kind == MissionRepair && in.whole)
         return Ending{OutcomeDone, "repaired"};
     if (in.kind == MissionHold && in.flag && !in.ours && (in.changed || !ordered))
         return Ending{OutcomeAbandoned, "lost"};
     if (in.men < 1 && in.without > (ordered ? 60.0 : 25.0))
         return Ending{OutcomeAbandoned, "nobody"};
-    if (in.noWay && !in.along)
+    const bool spot = !in.flag && (in.kind == MissionTake || in.kind == MissionHold || in.kind == MissionWatch || in.kind == MissionRush);
+    if (in.noWay && !in.along && !(spot && in.there >= 0.0))        // they stand beside it: near enough
         return Ending{OutcomeAbandoned, "place"};
     if (in.noTool)
         return Ending{OutcomeAbandoned, "tool"};
@@ -242,11 +247,14 @@ inline float watchWorth(const WatchFacts& in)
 }
 
 // So many metres before it, on the side of whoever comes; he who is closer already stays where he is.
-inline Vec3 standOff(const Vec3& from, const Vec3& to, float metres)
+// Unless that is nearer than `least`: then he goes out of it again, the way that he stands.
+inline Vec3 standOff(const Vec3& from, const Vec3& to, float metres, float least = 0.0f)
 {
     const float away = flat(from, to);
-    if (away <= metres)
+    if (away <= metres && away >= least)
         return from;
+    if (away < 0.5f)
+        return Vec3{to.x + metres, from.y, to.z};
     Vec3 at = to;
     at.x += (from.x - to.x) / away * metres;
     at.z += (from.z - to.z) / away * metres;

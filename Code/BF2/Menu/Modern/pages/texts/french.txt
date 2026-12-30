@@ -998,6 +998,7 @@ radio.why.cooldown | En recharge.
 radio.why.allies | Des alliés sont trop près.
 radio.why.destroyed | L'installation est détruite.
 radio.why.object | Rien à détruire ni à réparer à cet endroit.
+radio.why.fell | Tombé en route.
 radio.why.lost | Le véhicule est perdu de vue.
 radio.why.taken | Le véhicule est pris ou détruit.
 radio.why.none | Il n'y en a pas sur cette carte.
@@ -1992,6 +1993,8 @@ rule.marks.about | Une touche montre un endroit à son escouade, bots compris, p
 rule.marks0 | Aucun
 rule.missiles | Alerte missile
 rule.missiles.about | L'équipage qu'un missile poursuit sait d'où il vient et à quelle distance il est.
+rule.radars | Radars réglés par le mod
+rule.radars.about | Éteint : tous les radars des véhicules et des capteurs redeviennent ceux du jeu d'origine. Le drone du commandant n'est pas touché.
 rule.never | Jamais
 rule.realistic | Mode réaliste
 rule.realistic.about | Aucune marque quand un tir touche, pas de vue extérieure des véhicules, pas de caméra libre.

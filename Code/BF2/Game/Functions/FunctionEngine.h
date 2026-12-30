@@ -17,6 +17,7 @@ inline double number(Id id) { return book().value(id); }
 // Once its archives are there: runs openbf2.con of the mod, and looks for the folders that say it all by themselves.
 void readMod(bool last = true);         // last: false when the renderer has yet to bring its own lines, and the file will be read again
 bool readsMod();                                                // it is being read now: for the lines that stand nowhere else
+void means(Id id, double value);                                // the script that is being read has a line that can mean nothing else. One for the function itself goes before it
 void complain(const std::string& line, const std::string& what);    // about a line "openbf2.<line>" of the file that is being read, once
 void modScripts(bool run);                  // GameLogicInit.con
 void levelBegins();                         // what is said until levelScriptsRan() holds as long as the level

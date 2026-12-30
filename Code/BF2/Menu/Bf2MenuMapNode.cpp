@@ -197,7 +197,7 @@ void Bf2MenuMapNode::addUavObject(hfe::world::IObject* object)
 static bool radarServed(unsigned int id, hfe::world::IObject* known)
 {
     hfe::world::IObject* const object = hfe::world::objectManager ? hfe::world::objectManager->getObjectFromGrid(id) : nullptr;
-    if (!object || (known && object != known)) return false;
+    if (!object || (known && object != known) || hfe::world::radar::configured(object)) return false;   // measured by the server since: docs/ability-radar.md
     hfe::world::IObject* const root = hfe::world::getRootParent(object);
     hfe::world::IPlayerControlObject* const control = root ? static_cast<hfe::world::IPlayerControlObject*>(root->queryInterface(hfe::world::IID_IPlayerControlObject)) : nullptr;
     if (!control || !control->getPcos()) return true;

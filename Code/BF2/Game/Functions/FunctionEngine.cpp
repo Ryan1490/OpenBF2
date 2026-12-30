@@ -182,6 +182,12 @@ bool listens() { return s.files || isDedicated() || tries(); }
 
 bool readsMod() { return (s.files && s.voice == OfMod) || tries(); }
 
+void means(Id id, double value)
+{
+    if (!s.book.has(id))
+        s.book.declare(id, value, io::mainConsole ? modlog::where() : std::string("a script"));
+}
+
 void complain(const std::string& line, const std::string& what)
 {
     if (!s.quiet)

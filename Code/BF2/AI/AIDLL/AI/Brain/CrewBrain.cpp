@@ -167,6 +167,7 @@ struct Ride
     double adrift = -1.0;                   // since when it knows no way, < 0: it does
     // and where on it it stops
     bool hasStop = false, letsOff = false;  // at this one the passengers get off, and armour goes on
+    MissionKind told = MissionNone;         // what a player has told them
     bool early = false;                     // for an enemy on the way
     bool views = false;                     // its gun has the flag in sight from there
     Vec3 stop = {0.0f, 0.0f, 0.0f};
@@ -699,6 +700,7 @@ void setGoal(Ride& ride, const Man& lead, double time)
     const bool has = goes && goalOf(whose->bot, goes, plan, goal);
     const Told* const word = toldOf(whose->bot);
     const bool keeps = word && word->rank > RankBrain;          // a player has put it there: it makes no round
+    ride.told = has && keeps ? plan.told : MissionNone;
     if (has && plan.told == MissionBoard)   // it stays where it is until his leader says where it goes
     {
         ride.hasGoal = false;
@@ -1146,8 +1148,8 @@ void lookAhead(Ride& ride, const Man& driver, double time)
         const float off = std::max(t.Crew_dismount, ride.radius + 20.0f);
         if (ride.makesWay)
             setStop(ride, 0.0f, "out of the way there", true, time);
-        else if (ride.armour && (ride.owned || !passengers || ride.length < off + 15.0f))
-            setStop(ride, coverOf(ride), "covers the place", false, time);
+        else if (ride.armour && (ride.owned || !passengers || ride.length < off + 15.0f))       // their leader wants men there, and not a full carrier
+            setStop(ride, coverOf(ride), "covers the place", passengers && (ride.told == MissionWatch || ride.told == MissionRush), time);
         else
             setStop(ride, ride.owned ? 14.0f : off, ride.owned ? "they hold it on foot" : "on foot from there", true, time);
         if (ride.blocks && flat(ride.stop, ride.at) < 12.0f)
@@ -1579,7 +1581,10 @@ bool goesTo(const Man& man, float& left, Vec3& goal)
         return false;
     left = std::max(plan->length - routeProgress(plan->route, man.at), flat(man.at, plan->objective));
     goal = plan->objective;
-    return true;
+    if (plan->told != MissionWatch)
+        return true;
+    left -= tuning().Orders_coverFar;       // from there he has it in sight: nobody drives up to it
+    return left > 25.0f;
 }
 
 // Nobody drives off in a car while the others of his squad fight, or are about to.
@@ -1588,6 +1593,8 @@ bool isInFight(const Man& man)
     const SquadPlan* const plan = knownPlan(man.bot);
     return plan && plan->members > 1 && (plan->mode == SquadBounds || plan->mode == SquadCapture);
 }
+
+const float kRushWaits = 6.0f;              // seconds, on an order to be there at once
 
 // How far off somebody still gets a seat in it.
 float reachOf(const Man& man, int key) { return tuning().Crew_reach * (man.key == key ? 1.0f : 0.7f); }
@@ -2163,6 +2170,13 @@ void update(Ride& ride, double time)
     rules.wait = ride.boat ? t.Cross_wait : t.Crew_wait;
     rules.lonely = comeBack(ride, time) ? std::max(t.Crew_lonely, t.Crew_wait) : t.Crew_lonely;
     rules.reach = ride.reach;
+    Bot* const drives = ride.seats[0].bot != kNobody ? IBotManager::instance->getBotFromId(ride.seats[0].bot) : 0;
+    const SquadPlan* const his = drives ? knownPlan(static_cast<BotMain*>(drives)) : 0;
+    if (his && his->told == MissionRush)    // there at once: only for those who are a few steps from it
+    {
+        rules.wait = std::min(rules.wait, kRushWaits);
+        rules.lonely = std::min(rules.lonely, 0.5f * kRushWaits);
+    }
     const RidePhase before = ride.mind.phase;
     if (!advance(facts, rules, ride.mind))
         return;

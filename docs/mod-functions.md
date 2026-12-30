@@ -106,6 +106,7 @@ A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. 
 | `openbf2.feel.shake` | 0, 1 | The view shakes by the components of a weapon, a round or a vehicle, and by who feels it ([shaking of the view](camera-shake.md)) |
 | `openbf2.feel.stun` | 0, 1 | A bomb stuns who is close, bots as well, and who lies there has a sound of his own ([stunned and hit](stun.md)) |
 | `openbf2.feel.hits` | 0, 1 | A hit throws the view and the weapon of a soldier ([stunned and hit](stun.md)) |
+| `openbf2.radar.system` | Legacy, Advanced | Legacy: every radar is that of the original game, by its `radarRadius` alone. Advanced: the lines `ObjectTemplate.Ability.radar...` of the mod count. Without this line they count as soon as there is one ([ability-radar](ability-radar.md)) |
 | `openbf2.feel.suppression` | 0, 1 | Rounds that pass close narrow the view of an enemy, and bots keep their heads down by the same numbers ([suppression](suppression.md)) |
 | `openbf2.feel.death` | 0, 1 | Who falls sees it through his own eyes, looks about while he lies there, and leaves his body when he dies ([camera of the dead](death-camera.md)) |
 | `openbf2.effects.lines` | 0, 1 | The lines `ObjectTemplate.fx...` of its effects count: bursts, shapes, curves, eddies, an effect where another one lands; with Direct3D 12 clods and sparks by the thousand, and smoke with light and shade ([effects](effects.md)) |

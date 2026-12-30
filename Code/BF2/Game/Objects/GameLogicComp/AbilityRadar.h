@@ -20,6 +20,8 @@ void configure(AbilityGLCompTemplate*, const char*, const std::string&);
 std::string script(AbilityGLCompTemplate*);
 void forget(AbilityGLCompTemplate*);
 void vehicleType(IObjectTemplate*, int);
+// openbf2.radar.system, once the scripts of a level have run: Legacy, and until its end no carrier has any setting but its radarRadius.
+void levelScriptsRan(bool server);
 void attach(AbilityGLComp*, AbilityGLCompTemplate*, IObject*);
 void detach(AbilityGLComp*);
 bool configured(IObject*);

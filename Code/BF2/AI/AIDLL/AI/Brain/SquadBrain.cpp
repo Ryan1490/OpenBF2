@@ -5,6 +5,7 @@
 #include "SniperBrain.h"
 
 #include <algorithm>
+#include <chrono>
 #include <map>
 #include <set>
 
@@ -94,6 +95,7 @@ struct Squad
     Vec3 overlooked = {0.0f, 0.0f, 0.0f};
     float overlookFrom = 0.0f;              // the side from which they come, as an angle
     int overlookStep = -1;                  // how many of them have been looked at; -1: none yet
+    double overlookCost = 0.0;              // microseconds that has taken
     std::vector<Overlook> overlooks;
 };
 
@@ -323,23 +325,27 @@ int missionOf(BotMain* bot, Choice& mine, int goal, double time)
     return mine.mission.kept;
 }
 
-// Where those stand who are to keep off a place: fixed as long as the place does not move, for they ask while they are on their way.
+// Where those stand who are to keep off a place: fixed as long as the place does not move, for they ask while they are on their way. Each vehicle on the side
+// that it comes from, or it would drive through what it is to keep off.
 struct Stand { Vec3 of = {0.0f, 0.0f, 0.0f}, at = {0.0f, 0.0f, 0.0f}; double asked = -1000.0; };
-std::map<int, Stand> stands;                // by mission
+typedef std::map<std::pair<int, unsigned int>, Stand> Stands;
+Stands stands;                              // by mission and vehicle
 
-Vec3 keepsAway(int mission, const Vec3& from, const Vec3& of, float metres, double time)
+Vec3 keepsAway(int mission, Information* own, int side, const Vec3& of, float metres, float least, double time)
 {
-    const bool fresh = !stands.count(mission);
-    for (std::map<int, Stand>::iterator it = stands.begin(); fresh && it != stands.end();)
+    const Vec3 from = standsAt(own);
+    const std::pair<int, unsigned int> who(mission, own->isOfType(ITSoldier) ? kNobody : own->isPrimary() ? own->getHandle() : own->getPrimaryObject(side));
+    const bool fresh = !stands.count(who);
+    for (Stands::iterator it = stands.begin(); fresh && it != stands.end();)
         if (time - it->second.asked > 60.0)
             stands.erase(it++);
         else
             ++it;
-    Stand& mine = stands[mission];
+    Stand& mine = stands[who];
     if (fresh || flat(mine.of, of) > 12.0f)
     {
         mine.of = of;
-        mine.at = standOff(from, of, metres);
+        mine.at = standOff(from, of, metres, least);
     }
     mine.asked = time;
     return mine.at;
@@ -407,7 +413,8 @@ bool objectiveOf(BotMain* bot, Information* own, SquadPlan& plan, int& goal)
         plan.radius = told->mission.radius;
         // Nobody walks up to a tank: from there on the launchers and the charges go by themselves. And what is to be covered from afar no vehicle drives to.
         if (own && (kind == MissionHunt || (kind == MissionWatch && !own->isOfType(ITSoldier))))
-            plan.objective = keepsAway(told->mission.id, standsAt(own), told->mission.place, kind == MissionHunt ? tuning().Orders_huntOff : 0.75f * tuning().Orders_coverFar, time);
+            plan.objective = kind == MissionHunt ? keepsAway(told->mission.id, own, bot->getSide(), told->mission.place, tuning().Orders_huntOff, 0.0f, time)
+                                                 : keepsAway(told->mission.id, own, bot->getSide(), told->mission.place, 0.75f * tuning().Orders_coverFar, tuning().Orders_coverNear, time);
         return true;
     }
     plan.objective = squad->getSquadGotoPos();      // a place: to be there
@@ -750,10 +757,12 @@ void seekOverlooks(Squad& squad, int key, const Vec3& from, Information* own)
         squad.overlooked = of;
         squad.overlookFrom = std::atan2(from.z - of.z, from.x - of.x);
         squad.overlookStep = 0;
+        squad.overlookCost = 0.0;
         squad.overlooks.clear();
     }
     if (squad.overlookStep >= kOverlooks)
         return;
+    const std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
     FootNavigator feet(own);
     for (int i = 0; i < 8 && squad.overlookStep < kOverlooks; ++i, ++squad.overlookStep)
     {
@@ -771,6 +780,7 @@ void seekOverlooks(Squad& squad, int key, const Vec3& from, Information* own)
         one.facts.sees = clearLine(above(one.at, kEyes), above(of, 1.2f));
         squad.overlooks.push_back(one);
     }
+    squad.overlookCost += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began).count();
     if (squad.overlookStep < kOverlooks)
         return;
     int seeing = 0;
@@ -778,7 +788,8 @@ void seekOverlooks(Squad& squad, int key, const Vec3& from, Information* own)
         seeing += squad.overlooks[i].facts.sees ? 1 : 0;
     for (std::size_t i = 0; !seeing && i < squad.overlooks.size(); ++i)
         squad.overlooks[i].facts.sees = true;           // it lies in a hollow or between walls: then at least all round it
-    say(LogSquad, "squad %d: %d places from which to cover %.0f/%.0f, %d of them see it", key, static_cast<int>(squad.overlooks.size()), of.x, of.z, seeing);
+    say(LogSquad, "squad %d: %d places from which to cover %.0f/%.0f, %d of them see it (%.2f ms in %d goes)", key, static_cast<int>(squad.overlooks.size()), of.x, of.z, seeing,
+        0.001 * squad.overlookCost, kOverlooks / 8);
 }
 
 // How near the straight way from one place to another comes to a third one.

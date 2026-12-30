@@ -464,7 +464,7 @@ std::string assetCalled(const std::string& what)
 
 std::string whyNot(const std::string& why)
 {
-    static const std::set<std::string> kSaid = { "allies", "base", "busy", "cooldown", "destroyed", "empty", "enemies", "few", "flag", "nobody", "none", "off", "place", "range",
+    static const std::set<std::string> kSaid = { "allies", "base", "busy", "cooldown", "destroyed", "empty", "enemies", "few", "flag", "nobody", "none", "object", "off", "place", "range",
                                                  "rank", "rate", "sky", "soon", "there" };
     return says("radio.why." + (kSaid.count(why) ? why : std::string("other")));
 }
@@ -499,12 +499,14 @@ void reports(world::IPlayer& player, const modernmenu::MapCard* card)
     if (player.getIsCommander() && !first)
         for (const command::SquadState& one : told.squads)
             taken(player, one, card);
+    // By a word of their leader, or because a player leads them now: that is nothing that they have given up.
+    const auto over = [](const std::string& why) { return why == "leader" || why == "free"; };
     for (const command::SquadState& one : told.squads)
-        if (turned(one.squad, one.progress) && player.getIsCommander() && one.job != command::JobNone && one.progress >= command::ProgressDone)
+        if (turned(one.squad, one.progress) && !over(one.why) && player.getIsCommander() && one.job != command::JobNone && one.progress >= command::ProgressDone)
             tell("squad " + std::to_string(one.squad), one.progress == command::ProgressDone ? "hold" : "destroy", one.progress == command::ProgressDone ? "good" : "danger",
                  nameOf(player.getTeam(), one.squad), says(std::string("radio.told.") + command::progressName(one.progress), { ordering::placeCalled(one.target, card) }));
     for (const command::BotState& one : told.bots)
-        if (turned(1000 + one.player, one.progress) && one.job != command::JobNone && one.progress >= command::ProgressAbandoned)
+        if (turned(1000 + one.player, one.progress) && !over(one.why) && one.job != command::JobNone && one.progress >= command::ProgressAbandoned)
             if (world::IPlayer* const man = world::playerManager->getPlayerFromId(one.player))
                 tell("bot " + std::to_string(one.player), "destroy", "danger", man->getName(), says(std::string("radio.told.") + command::progressName(one.progress), { std::string() }));
 }
