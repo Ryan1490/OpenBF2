@@ -286,6 +286,8 @@ static void posts()
     const Vec3 tank = {100.0f, 5.0f, 0.0f}, from = {0.0f, 0.0f, 0.0f}, close = {90.0f, 0.0f, 0.0f};
     CHECK(std::fabs(standOff(from, tank, 40.0f).x - 60.0f) < 0.01f);
     CHECK(std::fabs(standOff(close, tank, 40.0f).x - 90.0f) < 0.01f);
+    CHECK(std::fabs(standOff(close, tank, 40.0f, 20.0f).x - 60.0f) < 0.01f);        // out of the very place, on his side of it
+    CHECK(std::fabs(flat(standOff(tank, tank, 40.0f, 20.0f), tank) - 40.0f) < 0.01f);
 }
 
 // A squad that a player leads: the order lies with him until he has said yes or no.

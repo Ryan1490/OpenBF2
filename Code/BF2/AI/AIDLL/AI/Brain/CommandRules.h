@@ -247,11 +247,14 @@ inline float watchWorth(const WatchFacts& in)
 }
 
 // So many metres before it, on the side of whoever comes; he who is closer already stays where he is.
-inline Vec3 standOff(const Vec3& from, const Vec3& to, float metres)
+// Unless that is nearer than `least`: then he goes out of it again, the way that he stands.
+inline Vec3 standOff(const Vec3& from, const Vec3& to, float metres, float least = 0.0f)
 {
     const float away = flat(from, to);
-    if (away <= metres)
+    if (away <= metres && away >= least)
         return from;
+    if (away < 0.5f)
+        return Vec3{to.x + metres, from.y, to.z};
     Vec3 at = to;
     at.x += (from.x - to.x) / away * metres;
     at.z += (from.z - to.z) / away * metres;
