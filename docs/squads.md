@@ -59,13 +59,16 @@ does his leader; it ends when he is there, after five minutes, when he changes h
 | Order | On a flag | Anywhere else |
 |---|---|---|
 | Attack | They take it | They clear the place, 25 m around it, and hold it until nobody has shown himself there for 45 s |
-| Cover | One of ours: they guard it | They do not go there: each takes another place 20 to 60 m away from which he sees it, behind something if he can, and shoots at whoever shows himself (`watchOver` in `SquadBrain.cpp`) |
-| Go | | As fast as they can, without a stop to fight, whoever shoots; 30 s later they are free again |
+| Cover | One of ours: they guard it | They do not go there: each takes another place 20 to 60 m away from which he sees it, behind something if he can, and shoots at whoever shows himself (`watchOver` in `SquadBrain.cpp`). A vehicle of theirs keeps 45 m off, on the side that it comes from (`keepsAway`), and lets them out there |
+| Go | | As fast as they can, without a stop to fight, whoever shoots, in anything that gets them there; a driver waits 6 s for the others, and lets them out there. 30 s later they are free again |
 | Into a vehicle | | Into the empty one that he points at, the wheel first, the nearest men first. One seat is kept for him when he stands beside it, and who has no seat goes with him. There they wait for the next order, and drive off with it. With nothing to take there: into the one he sits in |
 | Destroy | An installation within 40 m: they destroy it | An enemy vehicle that his side has seen in the last minute, or that he has before his eyes: they go after it wherever it drives and stop 40 m from it, from where the launchers and the charges go on by themselves. A minute without a sight of it ends it. With nothing of the kind there it is an attack |
 | Hold, regroup, follow | | As before |
 
 - One man alone does the same, and his own order goes before that of the squad. The last word counts.
+- A sniper of theirs lies in wait only for what they attack or hold, there and at no other flag; for anything else he is with them ([bot-snipers.md](bot-snipers.md)). Who sits at a gun that stays where it is gets up
+  when the place is more than 40 m from it.
+- A place that nobody climbs, the top of a tank for one, is reached when they stand at its foot. Who falls on the way to a vehicle has done with that order: he comes back far from it.
 - The server alone judges. A computer sends a place and nothing else, and hears of no enemy vehicle that its player could not see for himself: what he points at has to be in a clear line from him, within 400 m.
 - A commander's orders mean what they did, also when a leader takes one over by saying yes to it.
 - With the game's own order for the players of the squad goes the line for the bots. Whichever of the two comes first, *follow me* and its like stay what they are.

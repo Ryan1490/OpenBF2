@@ -32,7 +32,8 @@ He ducks under fire and comes up again. He leaves the nest when he has been unde
 as many in any case; and when nobody has shown himself for `Sniper.stays` seconds, sooner when his squad is somewhere else by now. On his way there he shoots only at who is close and stands in it. He takes no seat in a vehicle and
 tends to nobody. From a roof under fire he slides down a line, when he has one (`Zipline`).
 
-A leader who is a player: "move there" makes him take the best place within 45 m of it; "follow me" brings him down.
+A leader who is a player: told alone to hold a place, he takes the best one within 45 m of it. On an attack or a guard of the whole squad he takes a nest for that place and for no other flag. For anything else, "go there",
+"cover", "follow me", he comes down and is with the others.
 
 
 **The way there.** One nest in three that he took he reached; most of the others he was killed on the way to. Now it is one in two:
