@@ -56,6 +56,7 @@ namespace functions {
     ONE(CommandRange, "command.range", 0, 5000, false, "so many metres he can be away from his posts and still command; 0: everywhere") \
     ONE(CommandLinkRange, "command.linkRange", 0, 5000, false, "and so many until his radio is gone for good; 0: two and a half times as far") \
     ONE(CommandPostsNeedFlag, "command.postsNeedFlag", 0, 1, true, "a post beside a flag serves nobody as long as the other side holds that flag") \
+    ONE(RadarSystem, "radar.system", 0, 1, true, "Advanced: the lines ObjectTemplate.Ability.radar... of the mod count, as they do without this line; Legacy: none of them, and every radar is that of the original game, by its radarRadius") \
     ONE(FeelShake, "feel.shake", 0, 1, true, "the view shakes by the components of a weapon, a round or a vehicle, and by who feels it: CameraShakeComp, VehicleShakeComp, CameraResponseComp") \
     ONE(FeelStun, "feel.stun", 0, 1, true, "a bomb stuns who is close, bots as well, and who lies there has a sound of his own: ExplosionStunComp, DownStateComp") \
     ONE(FeelHits, "feel.hits", 0, 1, true, "a hit throws the view and the weapon of a soldier, by where it came from and by what it took: HitReactionComp") \

@@ -174,6 +174,23 @@ The optional projectile setting gates the default projectile loop on deployment,
 startup and lifetime. It does not create another sound. Remote audio uses replicated
 projectile events and may be late or absent under loss or on late join.
 
+## The radars of the original game
+
+One line turns all of the settings off and on again, in `openbf2.con`, in `GameLogicInit.con` or in the `Init.con` of a level (for that level alone):
+
+    openbf2.radar.system Legacy
+
+- **Legacy**: no line `ObjectTemplate.Ability.radar...` counts but `radarRadius`. Every vehicle and every projectile has the radar of the original game: a beam that turns once in 1.57 s, for who is aboard,
+  drawn and measured by each client itself.
+- **Advanced**: the lines count.
+- **No line**: they count as soon as there is one in a `.tweak`. That line says it by itself.
+
+Who makes a match can choose as well (`Radars` in [match-rules.md](match-rules.md)). It is fixed when the scripts of a level have run, and holds until its end. The drone of a commander is an asset and has its
+own lines: it is measured either way.
+
+A client goes by its server. The offer has it in its third byte: 0, the radars are measured; 1, they are those of the original game. A server that offers nothing, one of EA, leaves
+every radar to the client, or one with settings would find nobody there. (`radar::levelScriptsRan`, `serverMeasures`)
+
 ## Missions
 
 A mission tells where a man looks unless its settings say otherwise (radarDirection). Whom an antenna has found as well keeps that direction, whoever has measured him last.

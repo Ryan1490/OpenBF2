@@ -68,7 +68,8 @@ const Offer& offer(Rule rule)
         { "weatherFor2", 0, -99, 1440, "openbf2.weather.mode", kMod }, { "weatherNext3", 0, 0, FirstWeather + weather::KindCount - 1, "openbf2.weather.mode", kMod },
         { "weatherFor3", 0, -99, 1440, "openbf2.weather.mode", kMod }, { "weatherNext4", 0, 0, FirstWeather + weather::KindCount - 1, "openbf2.weather.mode", kMod },
         { "weatherFor4", 0, -99, 1440, "openbf2.weather.mode", kMod }, { "weatherNext5", 0, 0, FirstWeather + weather::KindCount - 1, "openbf2.weather.mode", kMod },
-        { "weatherFor5", 0, -99, 1440, "openbf2.weather.mode", kMod }, { "weatherNext6", 0, 0, FirstWeather + weather::KindCount - 1, "openbf2.weather.mode", kMod } };
+        { "weatherFor5", 0, -99, 1440, "openbf2.weather.mode", kMod }, { "weatherNext6", 0, 0, FirstWeather + weather::KindCount - 1, "openbf2.weather.mode", kMod },
+        { "radars", 1, 0, 1, "openbf2.radar.system", kMod } };
     return offers[rule];
 }
 
@@ -165,6 +166,7 @@ int ofMod(Rule rule, const Defaults& mod)
     case MateCameras: return said(one.line, 0.0) == 0.0 ? NeverWatching : said(one.line, 0.0) == 2.0 ? AlwaysWatching : OverTheDish;
     case BotGuns: case BotDrones: case BotScans: case BotMen:
         return static_cast<int>(said((std::string("aiSettings.setBrain ") + brainOf(rule)).c_str(), one.standard));
+    case Radars: return mod.has(one.line) && (mod.said.find(lowered(one.line))->second == "advanced" || said(one.line, 0.0) != 0.0) ? 1 : 0;
     case Kits: case IdleLeader: case WaitFrom: case Unlocks: case KillerPanel: case DamageNumbers: case Waves: case Plans: case CommandRange:
     case SquadMarks: case MissileWarning: case ViewShakes: case Stuns: case HitJolts: case Suppression:
         return static_cast<int>(said(one.line, 0.0));
@@ -281,6 +283,7 @@ std::vector<Wanted> functionsOf(const Rules& rules)
     add(Stuns, FeelStun, rules[Stuns]);
     add(HitJolts, FeelHits, rules[HitJolts]);
     add(Suppression, FeelSuppression, rules[Suppression]);
+    add(Radars, RadarSystem, rules[Radars]);
     if (rules.chosen[MateCameras] && rules[MateCameras] == NeverWatching)
         all.push_back({ SquadsCameras, 0.0 });
     if (rules[Realistic])                       // no mark on a hit, no look at anybody

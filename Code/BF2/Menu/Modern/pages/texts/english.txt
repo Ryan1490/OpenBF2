@@ -1983,6 +1983,8 @@ rule.marks.about | A key shows a place to one's squad, bots as well, for so many
 rule.marks0 | None
 rule.missiles | Missile warning
 rule.missiles.about | A crew that a missile follows knows where it comes from and how far away it is.
+rule.radars | Radars as the mod sets them
+rule.radars.about | Off: every radar of a vehicle or a sensor is that of the original game. The drone of the commander is not touched.
 rule.never | Never
 rule.realistic | Realistic mode
 rule.realistic.about | No mark when a shot hits, no view of vehicles from outside, no free camera.

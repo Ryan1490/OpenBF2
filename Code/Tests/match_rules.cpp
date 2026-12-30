@@ -39,7 +39,7 @@ static const Defaults& everything()
     static const Defaults mod = defaultsOf("aiSettings.navigationSystem Legacy\naiSettings.squadSystem Legacy\naiSettings.botSystem Legacy\naiSettings.commanderSystem Legacy\n"
         "aiSettings.spawnWaves 0\ngameLogic.regenEnabled 1\nopenbf2.weather.mode original\nopenbf2.kits.mixing 0\nopenbf2.squads.idleLeader 0\nopenbf2.kits.waitAfterDown 0\n"
         "openbf2.kits.unlocks 0\nopenbf2.combat.killerPanel 0\nopenbf2.combat.killerView 0\nopenbf2.combat.damageNumbers 0\nopenbf2.command.plans 0\nopenbf2.command.postsNeedFlag 0\nopenbf2.command.range 0\n"
-        "openbf2.command.cameras 0\nopenbf2.squads.marks 0\nopenbf2.combat.missiles 0\nopenbf2.feel.shake 0\nopenbf2.feel.stun 0\nopenbf2.feel.hits 0\nopenbf2.feel.suppression 0\n");
+        "openbf2.command.cameras 0\nopenbf2.squads.marks 0\nopenbf2.combat.missiles 0\nopenbf2.feel.shake 0\nopenbf2.feel.stun 0\nopenbf2.feel.hits 0\nopenbf2.feel.suppression 0\nopenbf2.radar.system Legacy\n");
     return mod;
 }
 static std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool open = false) { return linesOf(rules, bots, count, open, everything()); }
@@ -270,6 +270,12 @@ int main()
     check(wanted(pointing, functions::SquadsMarks) == 0.0 && wanted(pointing, functions::CombatMissiles) == 0.0 && rulesOf(textOf(pointing)) == pointing, "or off, and that is kept with the match");
     pointing.choose(SquadMarks, 500);
     check(wanted(pointing, functions::SquadsMarks) == 60.0, "a minute at the most");
+    Rules looked;                               // the radars: as the mod has set them, or all as in the original game
+    check(functionsOf(looked).empty() && !ofBots(Radars) && ofMod(Radars, everything()) == 0 && ofMod(Radars, defaultsOf("openbf2.radar.system Advanced\n")) == 1
+          && ofMod(Radars, defaultsOf("openbf2.radar.system 1\n")) == 1, "the page shows what the mod says of its radars, by a word or by a number");
+    check(!isThere(Radars, defaultsOf("openbf2.feel.shake 1\n")) && isThere(Radars, defaultsOf("openbf2.radar.system Legacy\n")), "and it is grey where the mod says nothing");
+    looked.choose(Radars, 0);
+    check(wanted(looked, functions::RadarSystem) == 0.0 && rulesOf(textOf(looked)) == looked && linesOf(looked, false, 0).empty(), "off for a match, and that is kept with it");
     Rules post;                                 // of the commander
     check(!post[LostFlag] && !post[CommandRange] && !post[MateCameras] && linesOf(post, false, 0).empty(), "a commander has what the mod gives him, and nothing is said");
     post.choose(LostFlag, 1);

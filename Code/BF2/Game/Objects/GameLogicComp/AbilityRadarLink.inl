@@ -31,6 +31,7 @@ struct View
     unsigned session = 0, sequence = 0, vehicle = 0, pendingTone = 0, pendingKey = 0;
     int team = 0, seat = 0, squad = 0;
     bool commander = false, initialized = false;
+    bool original = false; // the server has openbf2.radar.system Legacy: only the drones of its commanders are measured
     double deadline = 0, lastTone = -1, lastTickAt = -1;
     unsigned serverTick = 0;
     std::vector<Channel> sources;
@@ -156,6 +157,7 @@ void queue(Peer& peer, IPlayer* player, const Feed* feed, double now)
     {
         peer.session = nextSession();
         prefix(b, offer, peer.session, 0);
+        b.bytes[2] = registry().original ? 1 : 0;
         return;
     }
     const bool clear = !player || !feed || !vehicleId(player);
@@ -324,10 +326,11 @@ bool receive(const unsigned char* b, unsigned size, Block& reply)
     if (!b || size < 12 || b[0] != version || !read32(b+4)) return false;
     View& v = view();
     const unsigned session = read32(b+4), sequence = read32(b+8);
-    if (b[1] == offer && size == 12 && !sequence && !b[2] && !b[3])
+    if (b[1] == offer && size == 12 && !sequence && b[2] <= 1 && !b[3])
     {
         if (v.session && session < v.session) return false;
         if (session != v.session) { v.clear(); v.sequence = 0; v.session = session; }
+        v.original = b[2] == 1;
         prefix(reply, ack, session, 0);
         return true;
     }

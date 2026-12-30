@@ -5,7 +5,7 @@ import html, os, re, sys, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOOK = os.path.join(HERE, '..', 'Code', 'BF2', 'Game', 'Functions', 'FunctionBook.h')
 GROUPS = {'pages': ('Pages', 'Pages'), 'hud': ('Pendant la partie', 'During the match'), 'spawn': ('Apparition', 'The spawn'), 'combat': ('Combat', 'Combat'), 'kits': ('Kits', 'Kits'),
-          'squads': ('Escouades', 'Squads'), 'command': ('Commandant', 'The commander'), 'feel': ('Sensations', 'What is felt'), 'vision': ('Visions', 'Visions'), 'image': ('Image', 'The picture'), 'effects': ('Effets', 'Effects'),
+          'squads': ('Escouades', 'Squads'), 'command': ('Commandant', 'The commander'), 'radar': ('Radars', 'Radars'), 'feel': ('Sensations', 'What is felt'), 'vision': ('Visions', 'Visions'), 'image': ('Image', 'The picture'), 'effects': ('Effets', 'Effects'),
           'audio': ('Son', 'Sound'), 'animation': ('Animations', 'Animations'), 'lamps': ('Lumière', 'Light'), 'smoke': ('Fumée', 'Smoke')}
 FRENCH = {
     'pages.menu': 'Notre menu principal, options, chargement, pause et fin de manche, à la place de ceux du mod',
@@ -34,6 +34,7 @@ FRENCH = {
     'combat.killerPanel': "Un mort lit qui l'a tué, avec quoi, de quelle distance et la vie qui lui reste : c'est une information sur l'ennemi",
     'combat.killerView': "Secondes pendant lesquelles un mort peut regarder qui l'a tué ; -1 : jusqu'à son retour",
     'combat.hurts': 'Un joueur touché sait comment : balle, souffle, tête. Pour `hudBuilder.setHitEffect`',
+    'radar.system': "`Advanced` : les lignes `ObjectTemplate.Ability.radar...` du mod comptent, comme sans cette ligne ; `Legacy` : aucune, et tous les radars sont ceux du jeu d'origine, avec leur `radarRadius`",
     'combat.missiles': "Dans un véhicule qu'un missile suit, on sait où est le missile : pour les variables `Missile...` d'un HUD",
     'kits.mixing': "Ce qui s'échange dans un kit sans fichier dans `Menu/KitBuilder` : 1 même classe des deux armées, 2 même armée, 3 les deux armées",
     'kits.accessories': "Viseurs, silencieux et camouflages de `Menu/Accessories` ; un fichier là-bas suffit",

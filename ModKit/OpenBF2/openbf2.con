@@ -64,6 +64,11 @@ openbf2.combat.hurts 1
 rem who sits in a vehicle that a missile follows is told where the missile is: for the Missile variables of a HUD
 openbf2.combat.missiles 1
 
+rem ---- Radars
+rem Advanced: the lines ObjectTemplate.Ability.radar... of the mod count, as they do without this line. Legacy: none of them, and every radar is that of the original
+rem game, by its radarRadius. In the Init.con of a level it is for that level, and who makes a match can choose
+openbf2.radar.system Advanced
+
 rem ---- What is felt
 rem the view shakes by the components of a weapon, a round or a vehicle, and by who feels it: CameraShakeComp, VehicleShakeComp, CameraResponseComp. Without a component nothing changes
 openbf2.feel.shake 1

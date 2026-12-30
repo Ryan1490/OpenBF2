@@ -12,6 +12,8 @@
 #include "../../../Core/Ids.h"
 #include "../../../Core/System.h"
 #include "../../../IO/Network/INetworkable.h"
+#include "../../Functions/FunctionEngine.h"
+#include "../../Functions/ModLog.h"
 #include "../../../Physics/IPhysicsNode.h"
 #include "../../../Physics/HeightmapCluster.h"
 #include "../Game/EngineBase.h"
@@ -145,6 +147,7 @@ struct Registry
     std::map<unsigned, Sample> ghostShown;
     Jams jams;
     std::map<std::string, double> missionSounds; // name, seconds between two
+    bool original = false; // openbf2.radar.system Legacy, for this level: a server alone knows it, and tells it with its offer
 };
 Registry& registry() { static Registry state; return state; }
 
@@ -356,6 +359,7 @@ void addTo(Tracks& result, const Tracks& contacts)
 void configure(AbilityGLCompTemplate* model, const char* key, const std::string& value)
 {
     if (!model) return;
+    functions::means(functions::RadarSystem, 1.0);
     Settings& cfg = registry().settings[model];
     cfg.matches.clear();
     cfg.resolved = false;
@@ -368,10 +372,10 @@ void configure(AbilityGLCompTemplate* model, const char* key, const std::string&
             option == "radarPowerSound" || option == "radarPulseSound" ||
             option == "radarLostSound" || option == "radarFailureSound")
         {
-            std::fprintf(stderr, "Ability.%s invalid, ignoring presentation option\n", key);
+            modlog::wrong("%s: ObjectTemplate.Ability.%s %s: not understood, this line is left out", modlog::where().c_str(), key, value.c_str());
             return;
         }
-        std::fprintf(stderr, "Ability.%s invalid, radar disabled\n", key);
+        modlog::wrong("%s: ObjectTemplate.Ability.%s %s: not understood, and so this radar is off", modlog::where().c_str(), key, value.c_str());
         cfg.valid = false;
         // Never save invalid input as executable console text or silently restore legacy scanning.
         cfg.text = "ObjectTemplate.Ability.radarShare None\n";
@@ -488,19 +492,33 @@ void attach(AbilityGLComp* component, AbilityGLCompTemplate* model, IObject* obj
 {
     Registry& r = registry();
     detach(component);
-    if (!object || !r.settings.count(model)) return;
+    if (!object || r.original || !r.settings.count(model)) return;
     r.components[component] = object;
     Source& s = r.sources[object];
     s = Source();
     s.model = model;
 }
 
-bool configured(IObject* o) { return o && registry().sources.count(o); }
+void levelScriptsRan(bool server)
+{
+    Registry& r = registry();
+    r.original = server && functions::has(functions::RadarSystem) && !functions::on(functions::RadarSystem);
+    if (!r.original) return;
+    r.sources.clear();                          // what the scripts of the level have made already
+    r.components.clear();
+}
+
+// Whether the settings count here. A client goes by its server: one that offers nothing (of EA, or of another version) or says Legacy leaves
+// every radar to the client, as the original game does.
+static bool serverMeasures();
+
+bool configured(IObject* o) { return o && registry().sources.count(o) && serverMeasures(); }
 
 bool tells(IObject* vehicle, IPlayer* viewer)
 {
     if (!vehicle || !viewer) return false;
     const bool aboard = viewer->getVehicle() && getRootParent(viewer->getVehicle()) == vehicle;
+    if (!serverMeasures()) return aboard;
     bool own = false;
     for (const auto& item : registry().sources)
     {
@@ -590,7 +608,7 @@ void signal(IObject* o, Signal event, IPlayer* owner)
 bool holdLoop(IObject* o, IProjectileSoundComp* sound, bool predicted)
 {
     auto it = registry().sources.find(o);
-    if (it == registry().sources.end()) return false;
+    if (it == registry().sources.end() || !serverMeasures()) return false;
     auto cfg = registry().settings.find(it->second.model);
     const auto* model = Layout::objectTemplate(o);
     if (cfg == registry().settings.end() || !model || cfg->second.policy.loop.empty() ||
@@ -637,6 +655,11 @@ void updateLoops()
 
 #include "AbilityRadarLink.inl"
 
+static bool serverMeasures()
+{
+    return (gameLogic && gameLogic->isServer()) || (view().session && !view().original);
+}
+
 bool delivered(int player)
 {
     auto* const local = playerManager ? playerManager->getLocalHumanPlayer() : nullptr;
@@ -674,6 +697,7 @@ void shutdown()
     r.last = -1;
     r.rayStart = 0;
     r.warnedBudget = false;
+    r.original = false;
     peers().clear();
     resetView();
 }

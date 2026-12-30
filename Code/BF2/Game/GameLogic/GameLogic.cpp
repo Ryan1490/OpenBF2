@@ -127,6 +127,7 @@
 #include "../MatchRulesEngine.h"              // [CHOSEN, not recovered] docs/match-rules.md
 #include "../Functions/FunctionEngine.h"      // [CHOSEN, not recovered] docs/mod-functions.md
 #include "../Functions/ModFolder.h"
+#include "../Objects/GameLogicComp/AbilityRadar.h"  // [CHOSEN, not recovered] docs/ability-radar.md
 #include "../Music/AmbienceEngine.h"
 #include "../Kits/KitEngine.h"                // [CHOSEN, not recovered] docs/kits.md
 #include "../Command/AssetEngine.h"           // [CHOSEN, not recovered] docs/command-assets.md
@@ -742,6 +743,7 @@ bool GameLogic::load(const std::string& levelPath)
     weather::levelScriptsRan();                                // [CHOSEN, not recovered] docs/weather.md
     matchrules::levelScriptsRan();                             // [CHOSEN, not recovered] docs/match-rules.md
     functions::levelScriptsRan();                              // [CHOSEN, not recovered] docs/mod-functions.md
+    world::radar::levelScriptsRan(isServer());                 // [CHOSEN, not recovered] docs/ability-radar.md
     ambience::levelScriptsRan();                               // [CHOSEN, not recovered] docs/music.md
     kits::openUnlocks();
     command::drops::levelRan(matchrules::dropsOfMatch());      // [CHOSEN, not recovered] docs/command-assets.md
