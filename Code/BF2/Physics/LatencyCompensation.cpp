@@ -34,6 +34,12 @@ float* const g_pingFactor = Vars::getFloat("phy-latencyComp-pingFactor", 0.5f); 
 float* const g_defaultLatency = Vars::getFloat("phy-latencyComp-default", 0.05f);    // +0x464, used
 float* const g_maxLatency = Vars::getFloat("phy-latencyComp-max", 0.3f);             // +0x468, used
 float* const g_debugLatency = Vars::getFloat("phy-latencyComp-debug", -1.0f);        // +0x46C, used
+
+// [CHOSEN, not recovered] docs/retail-fixes.md, "The ping of a player is counted once". What the client says already holds it.
+float pingShare()
+{
+    return *g_useClientWindow && !target_motion::asRetail() ? 0.0f : *g_pingFactor;
+}
 }
 
 // one load of the cvar handle registered at static init, then its float.
@@ -102,7 +108,7 @@ bf2x87::Real LatencyCompensation::getLatencyLive(IPlayer* player)
     if (greaterEqual(wide(0),latency)) {
         if (!m_isEnabled || !player) return wide(0);
         if (player->getIsRemote()) {
-            latency=mul(mul(wide(static_cast<uint32_t>(player->getPing())),wide(*g_pingFactor)),wide(0.001f));
+            latency=mul(mul(wide(static_cast<uint32_t>(player->getPing())),wide(pingShare())),wide(0.001f));
             if (*g_useClientWindow) {
                 const float saved=store(latency);
                 const uint32_t interpolation=player->getInterpolationTime();
@@ -127,7 +133,7 @@ float LatencyCompensation::getLatency(IPlayer* player)
 
         if (player->getIsRemote())
         {
-            latency = static_cast<float>(player->getPing()) * *g_pingFactor * 0.001f;
+            latency = static_cast<float>(player->getPing()) * pingShare() * 0.001f;
             if (*g_useClientWindow)
                 latency += static_cast<float>(player->getInterpolationTime()) * 0.001f;
             else

@@ -712,6 +712,17 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Retail clients:** Nothing that is sent changes. Their own picture of a round that goes on is up to a step late, as it was.
 - **Source:** `ResponsePhysicsManager::solvePoint`, `GenericProjectile::takePassed`
 
+### The ping of a player is counted once
+
+- **Retail:** A server moves a target back by half the ping of whoever fires plus the interpolation time that his client tells it (`LatencyCompensation::getLatency`, ELF `0x835C5B0`).
+  The client works that time out from the packets that it gets and from its list of actions that the server has not confirmed (`ClientConnection`, ELF `0x08084F8A..0x0808506D`,
+  `BF2.exe` `0x005B2298..0x005B2348`), and the list is one round trip long: the ping is in it already. The target is moved back too far, by half the ping. Measured with
+  100 ms: 51 ms too far in each of 38 shots, so that a round with a perfect lead passes 0.27 m in front of a head at 20 km/h, and 0.54 m at 40 km/h.
+- **OpenBF2:** What the client says is all. `phy-latencyComp-pingFactor` counts only without it (`phy-latencyComp-useClientWindow 0`).
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Send the same time, and gain the same. The longest latency stays 0.3 s.
+- **Source:** `Code/BF2/Physics/LatencyCompensation.cpp`. AndreasLauvhjell/OpenBF2CE has 0 for the factor in one of its server profiles, too.
+
 ### The moment of a click is measured, and dropped
 
 - **Retail:** The game knows how long a click has waited for its step (`buttonPressedSampleLatency`), and gives it to the latency compensation for the player of this computer
