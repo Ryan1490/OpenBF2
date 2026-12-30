@@ -22,6 +22,9 @@
 #include "../Scene/Object/ObjectUtil.h"
 #include "HeightmapCluster.h"                         // intersectRayInWorldCoords / getWaterLevelInWorldCoords
 #include "IPhysicsNode.h"
+#include "SweptTarget.h"                              // [CHOSEN, not recovered] docs/retail-fixes.md
+#include "TargetMotion.h"
+#include "../Game/Objects/Projectiles/GenericProjectile.h"
 
 namespace dice {
 namespace hfe {
@@ -36,6 +39,13 @@ namespace {
 float s_wakeSpeedThreshold = 0.0099999998f;
 float s_nudgeMagnitude     = 10.0f;
 float s_debugLineDistance  = 0.0f;                    // 0x8ABA808; name [INFERRED]
+
+// [CHOSEN, not recovered] GenericProjectile is the interface's only implementor.
+GenericProjectile* roundOf(IObject* object)
+{
+    void* const face = object ? object->queryInterface(IID_IProjectileObject) : 0;
+    return face ? static_cast<GenericProjectile*>(static_cast<IProjectileObject*>(face)) : 0;
+}
 } // namespace
 
 // StaticResponsePhysics ctor, then the defaults.
@@ -57,6 +67,8 @@ PointResponsePhysics::PointResponsePhysics()
     m_hasFaceInfo = false;
     m_faceInfo = 0;
     m_underWaterDepth = 0.0f;
+    m_metMoving = false;
+    m_metOff.x = m_metOff.y = m_metOff.z = 0.0f;
 }
 
 PointResponsePhysics::~PointResponsePhysics() {}
@@ -89,6 +101,7 @@ void PointResponsePhysics::checkObjectVsObject(IObject* object, IObject* other, 
     typedef object_detail::LayoutAccess L;
     if (!m_enabled)
         return;
+    GenericProjectile* const round = roundOf(object);           // [CHOSEN, not recovered]
     if (object)
     {
         void* const projectile = object->queryInterface(IID_IProjectileObject);
@@ -126,7 +139,22 @@ void PointResponsePhysics::checkObjectVsObject(IObject* object, IObject* other, 
 
     bool hit;
     IPhysicsNode* const otherNode = static_cast<IPhysicsNode*>(L::physicsNode(other));
-    if (LatencyCompensation::m_isEnabled && otherNode && otherNode->hasLatencyCompensation())
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A round is tested against a target on its way".
+    const bool onItsWay = round && !target_motion::asRetail() && target_motion::canMove(*other);
+    Mat4 at;
+    Vec3 seenFrom = start;
+    if (onItsWay)
+    {
+        const float back = round->getStepsBack();
+        at = target_motion::poseBefore(*other, back);
+        seenFrom = swept::carried(start, target_motion::poseBefore(*other, back + dt / swept::kStep), at);
+        const Vec3 way = {end.x - seenFrom.x, end.y - seenFrom.y, end.z - seenFrom.z};
+        Mat4 inverse = Mat4::getIdentity();
+        inverse.setInverse(at);
+        hit = mesh->getDistance(0, false, at, inverse, seenFrom, way, normal, position,
+                                planeDistance, along, &material, faceInfo, true, false);
+    }
+    else if (LatencyCompensation::m_isEnabled && otherNode && otherNode->hasLatencyCompensation())
     {
         float latency = 0.0f;
         void* const projectile = object->queryInterface(IID_IProjectileObject);
@@ -175,6 +203,8 @@ void PointResponsePhysics::checkObjectVsObject(IObject* object, IObject* other, 
                                    ownSpeed.z - surfaceSpeed.z};
         doResponse(object, other, position, planeDistance, normal, material, faceInfo,
                    relativeSpeed, otherRootNode);
+        if (onItsWay)
+            metOnItsWay(position, start, seenFrom, at);
     }
 }
 
@@ -203,6 +233,7 @@ void PointResponsePhysics::doResponse(IObject* object, IObject* other, const Vec
 
     m_contactDepthSq = depthSq;
 #endif
+    m_metMoving = false;                                        // [CHOSEN, not recovered]
     m_contactObject = other;
     m_contactPoint = point;
 
@@ -221,6 +252,21 @@ void PointResponsePhysics::doResponse(IObject* object, IObject* other, const Vec
         m_hasFaceInfo = true;
         memcpy(&m_faceInfo, faceInfo, sizeof(m_faceInfo));
     }
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A round is tested against a target on its way".
+void PointResponsePhysics::metOnItsWay(const Vec3& point, const Vec3& from, const Vec3& carriedFrom, const Mat4& at)
+{
+    if (m_contactDepthSq < 0.0f || m_contactPoint.x != point.x || m_contactPoint.y != point.y || m_contactPoint.z != point.z)
+        return;                                                 // another one was nearer
+    m_metMoving = true;
+    m_metAt = at;
+    m_metOff = swept::offTarget(from, carriedFrom, swept::share(carriedFrom, m_contactPosition, point));
+}
+
+float PointResponsePhysics::contactDepth() const
+{
+    return m_contactDepthSq < 0.0f ? -1.0f : sqrtf(m_contactDepthSq);
 }
 
 // Sweeps the point's previous-to-current position against terrain, retaining the deepest contact.
@@ -359,8 +405,14 @@ void PointResponsePhysics::solveImpulse(IPhysicsNode* node)
     IObject* const object = getObject();                                  // +0x40
     CollisionFaceInfo* const faceInfo =
         m_hasFaceInfo == true ? reinterpret_cast<CollisionFaceInfo*>(&m_faceInfo) : 0;
+    GenericProjectile* const round = m_metMoving ? roundOf(object) : 0;                 // [CHOSEN, not recovered]
+    if (round)
+        round->meets(&m_metAt, m_metOff);
     object->handleCollision(m_contactObject, m_contactSpeed, m_contactNormal, penetration,
                             m_contactOwnMaterial, m_contactMaterial, 0, faceInfo);   // slot 45
+    if (round)
+        round->meets(0, Vec3{0.0f, 0.0f, 0.0f});
+    m_metMoving = false;
     node->setUnderWater(m_underWaterDepth);                               // +0x108
     m_contactDepthSq = -1.0f;
 

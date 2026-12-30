@@ -3,6 +3,8 @@
 #include "LatencyCompensation.h"
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Utility/Vars.h"
+#include "../Game/IGameLogic.h"                // [CHOSEN, not recovered] isServer
+#include "TargetMotion.h"                      // [TEMP] asRetail
 
 namespace dice {
 namespace hfe {
@@ -47,9 +49,14 @@ float LatencyCompensation::getLocalLatency(IPlayer* player)
 {
     if (!player || player->getIsRemote())               // ELF +0x5C / PE +0x58
         return 0.0f;
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The moment of a click is measured, and dropped". A bot of a match on this computer has no mouse: retail
+    // gives it that of the player, without effect there. A trigger that is held has no click; a server elsewhere is told what retail tells it.
+    const bool precise = !target_motion::asRetail();
+    if (precise && player->getIsAIPlayer())
+        return 0.0f;
 
     float latency = 0.0f;
-    if (*g_useInput)
+    if (*g_useInput && !(precise && !io::inputFirePressedNow && gameLogic && gameLogic->isServer()))
         latency += io::inputSampleLatency;              // ds:0x8ABA440 / 0xA07E4C
 
     if (!*g_useRenderAhead)

@@ -32,6 +32,9 @@
 #include "../Math/Mat4.h"
 #include "../Scene/Object/ObjectManager.h"             // the grid queries, postMessage, getCameraInfo
 #include "../Scene/Object/ObjectPredicator.h"          // ObjectFlagPredicator(0x1000100)
+#include "../Game/Objects/Projectiles/GenericProjectile.h"   // [CHOSEN, not recovered] solvePoint
+#include "PointResponsePhysics.h"
+#include "TargetMotion.h"                              // [TEMP] asRetail
 
 namespace dice {
 namespace hfe {
@@ -485,6 +488,8 @@ void ResponsePhysicsManager::getCollisionObjects(IObject* obj, float radius, flo
     from.z = pos.z - sweep.z;
     objectManager->getObjectsFromGrid(from, sweep, s_collisionObjects, &predicator,
                                       false, 0, false);                    // +0x5C
+    if (LatencyCompensation::m_isEnabled && !target_motion::asRetail() && obj && obj->queryInterface(IID_IProjectileObject))    // [CHOSEN, not recovered]
+        static_cast<ObjectManager*>(objectManager)->addWhatMoves(from, sweep, s_collisionObjects, &predicator);
 }
 
 // Tests a point object against nearby mesh, static and soldier responses; missing response aborts.
@@ -1098,6 +1103,43 @@ void auditStationary(IResponsePhysics* rp)
 }
 } // namespace
 
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A round that goes on does so in the same step". Retail solves one contact a step: a round that has gone through a
+// pane or bounced off stands at it until the next one, while the vehicle around it drives on. Here it flies what is left of its way.
+void ResponsePhysicsManager::solvePoint(IResponsePhysics& response, float dt)
+{
+    typedef object_detail::LayoutAccess L;
+    IObject* const object = response.getObject();
+    IPhysicsNode* const node = static_cast<IPhysicsNode*>(L::physicsNode(object));
+    void* const face = target_motion::asRetail() || response.getClassID() != CID_PointResponsePhysics
+        ? 0 : object->queryInterface(IID_IProjectileObject);
+    if (!face)
+    {
+        response.solveImpulse(node);
+        return;
+    }
+    GenericProjectile& round = *static_cast<GenericProjectile*>(static_cast<IProjectileObject*>(face));
+    PointResponsePhysics& point = static_cast<PointResponsePhysics&>(response);
+    const int kMostSurfaces = 8;
+    float left = 1.0f;                                                    // of the step
+    for (int surface = 1; ; ++surface)
+    {
+        const Vec3 flown = node->getLinearIntegrationVelocity();
+        const float way = sqrtf(flown.x * flown.x + flown.y * flown.y + flown.z * flown.z) * dt * left;
+        const float depth = point.contactDepth();
+        left *= way > 0.0f && depth > 0.0f ? (depth < way ? depth / way : 1.0f) : 0.0f;
+        point.solveImpulse(node);
+        if (!round.takePassed() || surface == kMostSurfaces || !(left > 0.001f) || (L::flags(object) & 1) != 0 || !point.getEnabled())
+            return;
+        const Vec3 speed = node->getPositionalSpeed(), at = object->getAbsolutePosition();
+        const float seconds = dt * left;
+        node->setLinearIntegrationVelocity(speed);
+        object->setAbsolutePosition(Vec3{ at.x + speed.x * seconds, at.y + speed.y * seconds, at.z + speed.z * seconds });
+        round.tracerFollows();
+        checkPointObjectVsObjects(seconds, object);
+        point.checkVsTerrain(seconds);
+    }
+}
+
 void ResponsePhysicsManager::updateAllObjects(float dt)
 {
     {
@@ -1259,7 +1301,7 @@ void ResponsePhysicsManager::updateAllObjects(float dt)
         {
             IObject* const o = rp->getObject();
             if ((L::flags(o) & 1) == 0 && (L::flags(o) & 0x100) != 0 && rp->getEnabled())
-                rp->solveImpulse(static_cast<IPhysicsNode*>(L::physicsNode(rp->getObject())));
+                solvePoint(*rp, dt);                                      // [CHOSEN, not recovered] else rp->solveImpulse alone
         }
         rp = next;
     }

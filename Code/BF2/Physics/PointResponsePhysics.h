@@ -5,6 +5,7 @@
 #define PHYSICS_POINTRESPONSEPHYSICS_H
 
 #include "StaticResponsePhysics.h"
+#include "../Math/Mat4.h"
 
 namespace dice {
 namespace hfe {
@@ -34,6 +35,12 @@ public:
     void doResponse(IObject*, IObject*, const Vec3&, float, const Vec3&, int, CollisionFaceInfo*,
                     const Vec3&, IPhysicsNode*);
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A round is tested against a target on its way". Right after doResponse: the contact at `point` was
+    // found with the way from `from` carried along to `carriedFrom`, while the other object stands at `at`. Nothing if a nearer contact is kept.
+    void metOnItsWay(const Vec3& point, const Vec3& from, const Vec3& carriedFrom, const Mat4& at);
+    // How far before the end of the way the kept contact lies, in metres; negative without one.
+    float contactDepth() const;
+
 protected:
     // [CHOSEN] Names describe the deepest contact retained each frame. Terrain/object checks
     // replace it when penetration wins; solveImpulse passes it to handleCollision and resets
@@ -54,6 +61,9 @@ protected:
     /* +0x84 */ bool    m_hasFaceInfo;               // 0 - set by the object path only
     /* +0x88 */ int     m_faceInfo;                  // exact 4-B POD copy; internal two-short layout [UNRESOLVED]
     /* +0x8C */ float   m_underWaterDepth;           // 0 - what setUnderWater receives
+    bool    m_metMoving;                             // [CHOSEN] the three below belong to the kept contact
+    Mat4    m_metAt;                                 // [CHOSEN] where the other object stood for it
+    Vec3    m_metOff;                                // [CHOSEN] from there to where the round was in the world
 };
 
 } // namespace world

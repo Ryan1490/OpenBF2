@@ -28,6 +28,8 @@
 #include "../../../../Core/System.h"
 #include "../../../../Physics/HeightmapCluster.h"
 #include "../../../../Physics/IPhysicsNode.h"
+#include "../../../../Physics/LatencyCompensation.h"
+#include "../../../../Physics/TargetMotion.h"
 #include "../../../../Scene/Object/ObjectManager.h"
 #include "../../../../Scene/Object/PlayerManager.h"
 #include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
@@ -1230,6 +1232,8 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
         projectile->activate();
         setProjectileParameters(
             projectileFace, findPlayerControlObject(firearm()));
+        if (gameLogic->isServer() && !target_motion::asRetail())             // [CHOSEN, not recovered] docs/retail-fixes.md
+            projectile->setStepsBack(LatencyCompensation::getLatency(player) * 30.0f);
 
         IPhysicsNode* const projectileNode = static_cast<IPhysicsNode*>(
             object_detail::LayoutAccess::physicsNode(object));

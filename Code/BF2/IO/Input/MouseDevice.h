@@ -54,6 +54,7 @@ public:
 private:
     bool initDirectInput();                             // 0x6D7BA0; name [INFERRED]
     void updateSamples(float deltaTime);                // 0x6D8300; name [INFERRED]
+    void noteClick(const DIDEVICEOBJECTDATA& event);    // [CHOSEN, not recovered] docs/retail-fixes.md
 
     // Retail offsets below are evidence, not native STL layout assertions.
     int m_refCount;                                     // +04
@@ -75,6 +76,9 @@ private:
     DWORD m_field0f0, m_field0f4, m_field0f8;             // [UNRESOLVED] initialized zero
     bool m_field0fc;                                    // [UNRESOLVED] initialized false
     DWORD m_lastSequence;                               // +100
+    float m_seenShare[8] = {-1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f};    // [CHOSEN] of each button, at its last press
+    int   m_seenSample[8] = {};                         // [CHOSEN]
+    int   m_samplesTaken = 0;                           // [CHOSEN]
 };
 
 } } }

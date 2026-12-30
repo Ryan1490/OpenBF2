@@ -2,6 +2,7 @@
 
 #include "MouseDevice.h"
 #if !DEDICATED
+#include "ClickMoment.h"               // [CHOSEN, not recovered]
 #include "../../Core/Debug.h"
 #include "../../Core/Ids.h"
 #include "../../Game/Main/BF2ClientSeams.h"
@@ -9,6 +10,7 @@
 #include "../../Platform/Windows/WinInputScript.h"   // [TEMP] BF2_INPUT_SCRIPT feed
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 
 namespace dice { namespace hfe { namespace io {
 extern IBase* inputDeviceManager;
@@ -235,6 +237,26 @@ void MouseDevice::peakXYAxis(float& x, float& y)
         y = -y;
 }
 
+// [CHOSEN, not recovered] docs/retail-fixes.md, "The moment of a click is measured, and dropped".
+extern float drawnShare;                                // InputManager.cpp
+
+namespace {
+bool clicksAsRetail()                                   // [TEMP] BF2_RETAIL_SHOTS, Physics/TargetMotion.h
+{
+    static const bool s_asked = std::getenv("BF2_RETAIL_SHOTS") != 0;
+    return s_asked;
+}
+}
+
+void MouseDevice::noteClick(const DIDEVICEOBJECTDATA& event)
+{
+    const unsigned long first = DIMOFS_BUTTON0, last = DIMOFS_BUTTON7;
+    if (event.dwOfs < first || event.dwOfs > last || !(event.dwData & 0x80))
+        return;
+    m_seenShare[event.dwOfs - first] = drawnShare;
+    m_seenSample[event.dwOfs - first] = m_samplesTaken;
+}
+
 // BF2.exe 0x006D8300
 void MouseDevice::updateSamples(float deltaTime)
 {
@@ -244,6 +266,7 @@ void MouseDevice::updateSamples(float deltaTime)
     // PE retains the x87 product until fistp truncation. A float temporary
     // would round 0.01f * 1000 up to 10; the shipped result truncates to 9.
     m_sampleTime += static_cast<int>(static_cast<double>(deltaTime) * 1000.0);
+    bool clicked = false;                               // [CHOSEN, not recovered]
     while (!m_samples.empty()) {
         const DIDEVICEOBJECTDATA& event = m_samples.front();
         if (event.dwTimeStamp >= m_sampleTime)
@@ -263,6 +286,13 @@ void MouseDevice::updateSamples(float deltaTime)
             if (event.dwData & 0x80) {
                 m_buttons |= mask;
                 m_buttonLatency[index] = latency;
+                // [CHOSEN, not recovered] docs/retail-fixes.md, "The moment of a click is measured, and dropped": told by the picture that was on the
+                // screen, not by a clock of 16 ms. "What follows a click belongs to the next step": the sample ends here.
+                if (!clicksAsRetail()) {
+                    if (m_seenShare[index] >= 0.0f)
+                        m_buttonLatency[index] = clickAge(m_seenShare[index], m_samplesTaken - m_seenSample[index]);
+                    clicked = true;
+                }
             } else {
                 m_buttons &= ~mask;
             }
@@ -272,7 +302,12 @@ void MouseDevice::updateSamples(float deltaTime)
         }
         m_lastSequence = event.dwSequence;              // including ignored offsets
         m_samples.pop_front();
+        if (clicked)
+            break;
     }
+    ++m_samplesTaken;
+    if (clicked && !m_samples.empty())
+        m_peakSamples = m_samples;                      // the view has them already: peakXYAxis tells it again until they are taken
     for (int i = 0; i < 4; ++i)
         m_axes[i] = map->getAxisScale(static_cast<InputDeviceAxes>(i)) * m_axes[i];
 }
@@ -321,6 +356,7 @@ void MouseDevice::update(float deltaTime)
         m_sampleTime = m_pollTime;
         m_pollTime = GetTickCount();
         for (DWORD i = 0; i < count; ++i) {
+            noteClick(mouseEvents[i]);                  // [CHOSEN, not recovered]
             m_samples.push_back(mouseEvents[i]);
             m_peakSamples.push_back(mouseEvents[i]);
         }

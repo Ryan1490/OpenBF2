@@ -383,6 +383,11 @@ private:
     ICuller*     m_gridCuller;                                 // +0x10 collision/static
     ICuller*     m_noCollisionGridCuller;                      // +0x14 no-collision/static
     ICuller*     m_noCollisionQuadTreeCuller;                  // +0x18 no-collision/dynamic
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A round is tested against a target on its way": adds what is replicated and may have been on this way within
+    // the step, if it is not in `out` yet. Nothing on a client.
+public:
+    void addWhatMoves(const Vec3& from, const Vec3& direction, std::vector<IObject*>& out, ObjectPredicator* predicator);
+private:
     ICuller*     m_latencyCompensationCuller;                  // +0x1C latency-expanded
     // Case-insensitive name index, initialized with 3011 buckets.
     Hash<std::string, IObject*, StringHashNoCaseHashFunc> m_nameHashes;   // +0x24..+0x2F

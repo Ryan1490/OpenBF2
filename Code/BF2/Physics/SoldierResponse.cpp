@@ -41,6 +41,8 @@
 #include "SoldierContactArithmetic.h"
 #include "SoldierResolutionArithmetic.h"
 #include "SoldierRayArithmetic.h"
+#include "SweptTarget.h"                               // [CHOSEN, not recovered] docs/retail-fixes.md
+#include "TargetMotion.h"
 
 namespace dice {
 namespace hfe {
@@ -1450,8 +1452,21 @@ void SoldierResponsePhysics::checkSoldierVsPoint(IObject* soldierObject,
         latency = LatencyCompensation::getLatency(owner);
 
     int stateIndex = 0;
-    const Mat4& collisionTransformation =
+    const Mat4& retailTransformation =
         soldierNode->getLatencyCompensatedTransformation(latency, &stateIndex);
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A round is tested against a target on its way".
+    Mat4 collisionTransformation = retailTransformation;
+    const Vec3 worldStart = start;
+    void* const roundFace = projectileObject ? projectileObject->queryInterface(IID_IProjectileObject) : 0;
+    GenericProjectile* const round = roundFace && !target_motion::asRetail()
+        ? static_cast<GenericProjectile*>(static_cast<IProjectileObject*>(roundFace)) : 0;
+    if (round)
+    {
+        const float back = round->getStepsBack();
+        soldierNode->getLatencyCompensatedTransformation(back * swept::kStep, &stateIndex);     // for the posture that he had
+        collisionTransformation = target_motion::poseBefore(*soldierObject, back);
+        start = swept::carried(start, target_motion::poseBefore(*soldierObject, back + dt / swept::kStep), collisionTransformation);
+    }
     anim::Skeleton* const skeleton = static_cast<anim::Skeleton*>(
         static_cast<Soldier*>(soldierObject)->getCollisionSkeleton(stateIndex));
     if (!skeleton)
@@ -1465,9 +1480,9 @@ void SoldierResponsePhysics::checkSoldierVsPoint(IObject* soldierObject,
 
     armor->setLastHitBoneIndex(hitBone, true);
     Vec3 hitDirection;
-    hitDirection.x = end.x - start.x;
-    hitDirection.y = end.y - start.y;
-    hitDirection.z = end.z - start.z;
+    hitDirection.x = end.x - worldStart.x;
+    hitDirection.y = end.y - worldStart.y;
+    hitDirection.z = end.z - worldStart.z;
     armor->setLastHitDirection(hitDirection, true);
 
     Vec3 relativeSpeed;
@@ -1488,6 +1503,8 @@ void SoldierResponsePhysics::checkSoldierVsPoint(IObject* soldierObject,
     projectileResponse->doResponse(
         projectileObject, soldierObject, hitPosition, 0.0f, hitNormal,
         hitPart, 0, relativeSpeed, soldierNode);
+    if (round)
+        projectileResponse->metOnItsWay(hitPosition, worldStart, start, collisionTransformation);
 }
 
 // The impulse the two "nothing left to resolve" exits share. GCC emits it twice (0x837719E for the

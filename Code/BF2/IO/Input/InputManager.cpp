@@ -63,6 +63,10 @@ inline void setAnalogueBit(InputType& input, unsigned int index, bool analogue)
 
 // [INFERRED] Shared latency measurement written by player-input sampling and read by latency compensation.
 float inputSampleLatency = 0.0f;
+// [CHOSEN, not recovered] docs/retail-fixes.md, "The moment of a click is measured, and dropped". The second is written by the main loop: how far the
+// picture on the screen is between the last two steps, 0 to 1; negative before there is one.
+bool  inputFirePressedNow = false;
+float drawnShare = -1.0f;
 
 #if defined(_M_IX86)
 static_assert(sizeof(GameInput) == 320, "BF2.exe GameInput stride must be 320 bytes");
@@ -222,6 +226,12 @@ bool getPlayerInput(PlayerInput& input, IControlMap* controlMap)
 
             if (pressed && i == PIFire)
                 inputSampleLatency = controlMap->getTriggerSampleLatency(PIFire);
+            if (i == PIFire)                                // [CHOSEN, not recovered]
+            {
+                static bool s_before = false;
+                inputFirePressedNow = pressed && !s_before;
+                s_before = pressed;
+            }
         }
         else
         {

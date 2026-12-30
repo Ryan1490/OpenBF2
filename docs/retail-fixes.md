@@ -54,6 +54,36 @@ Each entry is a heading that names the fix, followed by these fields:
 
 ## Client
 
+### The next thing that a round meets shows, too
+
+- **Retail:** An impact shows nothing within ten steps, a third of a second, of the last one of the same projectile (`playedImpactEffectAtTick`; `BF2.exe` `0x4E2140`,
+  and the same test on a server). It keeps a grenade that rolls quiet. A round that goes through a fence or bounces off a stone is at the wall behind it long before:
+  no dust, no hole, no sound.
+- **OpenBF2:** A round that has gone through something, or off it, shows the next thing that it meets. What bounces by itself, as a grenade does, waits as before.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** See it as before.
+- **Source:** `GenericProjectile::passes`; the idea is that of AndreasLauvhjell/OpenBF2CE b2cbd3298 (GPL-3.0), which shows every impact.
+
+### Tracers follow their round
+
+- **Retail:** A tracer is a second projectile that has the speed of its round. `GenericProjectile::handleCollision` ends it at the first thing that the round meets, before
+  it is known whether the round goes on (ELF `0x08283600`, `bf2_w32ded.exe` `0x5B32AE`): what flies on is not seen. It also ends by itself at whatever it meets.
+- **OpenBF2:** The tracer of a round that the server does not replicate ends with its round. After a wall or a bounce it is where the round is, with its speed. It meets nothing by itself. Replicated rounds stay as they were: a client
+  does not stop those.
+- **Applies to:** Client; all platforms. What is drawn only.
+- **Retail clients:** See it as before.
+- **Source:** `GenericProjectile::handleCollision`, `endTracer`, `tracerFollows`; after AndreasLauvhjell/OpenBF2CE 33ca6b756 (GPL-3.0)
+
+### What follows a click belongs to the next step
+
+- **Retail:** 30 times a second the movements of the mouse are added up, and the buttons are looked at (`MouseDevice::updateSamples`, `BF2.exe` `0x6D8300`). A shot goes where the
+  view is at the end of that, with what the hand has done after the click: half a metre at 100 m for whoever follows a car of 60 km/h. A button that is pressed and let go
+  within one step was never pressed.
+- **OpenBF2:** The sample of a step ends with a click. The rest waits for the next step, 33 ms at most; the view shows it at once, as before.
+- **Applies to:** Client; Windows.
+- **Retail clients:** Not affected: nothing of it is seen by the network but the same inputs, some of them a step later.
+- **Source:** `Code/BF2/IO/Input/MouseDevice.cpp`
+
 ### Shared zipline ride sound detaches from a destroyed container
 
 - **Retail:** `BfSound::getSound(name)` resolves the name to an ID and returns the stored sound
@@ -658,6 +688,41 @@ Each entry is a heading that names the fix, followed by these fields:
   `Code/Tests/command_line_join_runtime.cpp`
 
 ## Client and server
+
+### A round is tested against a target on its way
+
+- **Retail:** In a step of 33 ms a round is swept along its way, and tested against where the target is at the end of the step (`PointResponsePhysics::checkObjectVsObject`,
+  `SoldierResponsePhysics::checkSoldierVsPoint`). It has met it earlier: by up to a step, by chance. A car of 60 km/h is up to 0.55 m further by then, more than twice the
+  width of a head. A server moves the target back by the latency of whoever fires, but only its root: a turret, a door or a rotor is left where it is now, and so is the
+  far side that a round is to come out of.
+- **OpenBF2:** The way of the round is told as the target sees it while it goes from its last pose to this one, and is tested against that. With a latency both poses are that much
+  older. A part keeps its place on its vehicle. The shot keeps the latency that it was fired with. What stands still is tested as before.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing that is sent changes. The server decides about hits, as before; it moves back by the same latency, and is half a step nearer to the truth.
+  AndreasLauvhjell/OpenBF2CE has measured that half step (16 ms at 30 steps a second) and adds it to the latency.
+- **Source:** `Code/BF2/Physics/SweptTarget.h`, `TargetMotion.*`, `PointResponsePhysics.cpp`, `SoldierResponse.cpp`, `ObjectManager::addWhatMoves`, `DefaultPenetrateComp.cpp`;
+  `Code/Tests/swept_target.cpp`
+
+### A round that goes on does so in the same step
+
+- **Retail:** One contact is solved in a step (`PointResponsePhysics::solveImpulse`). A round that has gone through a pane, or bounced, stays there until the next step: a car of
+  60 km/h drives on by 0.55 m, and the round goes by behind the head that it was to hit. Three panes are a tenth of a second.
+- **OpenBF2:** It flies what is left of its way in that step, and meets up to eight things.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing that is sent changes. Their own picture of a round that goes on is up to a step late, as it was.
+- **Source:** `ResponsePhysicsManager::solvePoint`, `GenericProjectile::takePassed`
+
+### The moment of a click is measured, and dropped
+
+- **Retail:** The game knows how long a click has waited for its step (`buttonPressedSampleLatency`), and gives it to the latency compensation for the player of this computer
+  (`LatencyCompensation::getLocalLatency`, ELF `0x835C5B0`, dedicated PE `0x69E610`). The history of an object answers with the present for anything up to one step (ELF `0x83610E0`),
+  and a click never waits longer: in a match on one's own computer the target is up to a step further than in the picture. A clock of 16 ms measures it. While the trigger is
+  held the value of the click stays.
+- **OpenBF2:** The history answers for parts of a step. The picture on the screen says how long ago the click was: how far it is between the last two steps. A round of a
+  held trigger has no click; a client still says so to a server elsewhere, as retail does. The server keeps the latency with the shot. Bots have no mouse.
+- **Applies to:** Client and server; the picture as a clock on Windows.
+- **Retail clients:** Send what they sent, and are answered as before.
+- **Source:** `Code/BF2/IO/Input/ClickMoment.h`, `MouseDevice.cpp`, `InputManager.cpp`, `LatencyCompensation.cpp`, `FireComp::setupProjectile`; `Code/Tests/click_moment.cpp`
 
 ### Unset rope awake time is zero
 

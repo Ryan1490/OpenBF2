@@ -288,6 +288,9 @@ extern IGameLogic*           gameLogic;      // written only by setGameLogic()
 extern EventManager*         frameEventManager;
 
 namespace io { extern OldConsole* mainConsole; }
+#if !DEDICATED
+namespace io { extern float drawnShare; }                 // [CHOSEN, not recovered] IO/Input/InputManager.cpp
+#endif
 
 //  = _ZN4dice3hfe5world13objectManagerE (attested).
 // objectTemplateManager is used by shutdown() through vtable +0x38, loaded at 0x8131D94.
@@ -2520,6 +2523,7 @@ bool BF2Engine::mainLoop()
             // way. 0x45C190 itself is `retn 8` and reads both with `fld`/`fsub dword ptr`.
             frameInterpolator->interpolate(static_cast<float>(g_system->getExactTime()),
                                            static_cast<float>(tickCalculator->prevTickTime));
+            io::drawnShare = frameInterpolator->getInterpolationFraction();                 // [CHOSEN, not recovered] docs/retail-fixes.md
             demo->visualUpdate(frameTime, static_cast<float>(lockFPS),
                                frameInterpolator->getInterpolationFraction(),
                                game->getSimulationRate());          // Demo::visualUpdate. The third

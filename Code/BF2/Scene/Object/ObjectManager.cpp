@@ -1394,6 +1394,20 @@ void ObjectManager::getObjectsFromGridWithLatency(const Vec3& from, const Vec3& 
     }
     m_lineCandidates.resize(0);
 }
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A round is tested against a target on its way".
+void ObjectManager::addWhatMoves(const Vec3& from, const Vec3& direction, std::vector<IObject*>& out, ObjectPredicator* predicator)
+{
+    if (!LatencyCompensation::m_isEnabled)
+        return;
+    m_lineCandidates.resize(0);
+    m_latencyCompensationCuller->getObjects(from, direction, m_lineCandidates);
+    const std::size_t found = out.size();
+    for (std::vector<std::pair<float, IObject*> >::const_iterator it = m_lineCandidates.begin(); it != m_lineCandidates.end(); ++it)
+        if ((!predicator || predicator->predicate(it->second))
+            && std::find(out.begin(), out.begin() + found, it->second) == out.begin() + found)
+            out.push_back(it->second);
+    m_lineCandidates.resize(0);
+}
 // PE 0x00724CF0; ELF 0x08315170.
 void ObjectManager::getObjectsFromGridWithLatency(const Vec3& centre, float radius,
                                                   std::vector<IObject*>& out,

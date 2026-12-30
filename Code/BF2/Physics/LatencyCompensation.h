@@ -35,6 +35,7 @@ extern int   rendererFrameCount;         // ds:0xA07E54 / ELF 0x8ABA448 - render
 namespace io {
 // ds:0xA07E4C / ELF 0x8ABA440, published by io::getPlayerInput from the fire trigger's sample
 // latency. Lives in IO/Input/InputManager.cpp, which both images build.
+extern bool  inputFirePressedNow;                // [CHOSEN, not recovered] fire was not pressed in the sample before
 extern float inputSampleLatency;
 } // namespace io
 

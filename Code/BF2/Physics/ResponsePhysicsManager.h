@@ -78,6 +78,7 @@ public:
 private:
     // Nonvirtual helpers for response-list traversal and the four object-collision paths.
     void setPrevTransformationForResponseList(ResponsePhysicsList& list);
+    void solvePoint(IResponsePhysics& response, float dt);        // [CHOSEN, not recovered]
     void updateSingleObject(float deltaTime, IObject* obj);
     void updateAllObjects(float deltaTime);
 

@@ -334,6 +334,18 @@ public:
     virtual float getUnderWater();                   // +0x264 [P]
     virtual bool getPlayMaterialEffectAtSurface() const;        // +0x268 [P]
     virtual float getWaterVelocityDecreaseMod() const;          // +0x26C [P]
+
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A round is tested against a target on its way".
+    // While a contact is handled: where the thing that it met stands for it, and from there to where the round was in the world. None: 0.
+    void        meets(const Mat4* targetAt, const Vec3& off) { m_metAt = targetAt; m_metOff = off; }
+    const Mat4* metAt() const { return m_metAt; }
+    // How many steps ago whoever fired it saw the world as he did. The shot keeps it: a ping may change while the round flies.
+    void        setStepsBack(float steps) { m_stepsBack = steps; }
+    float       getStepsBack();
+    // "A round that goes on does so in the same step": whether the last thing that it met let it through or bounced it off. Asked once.
+    bool        takePassed();
+    // "Tracers follow their round": puts the tracer on this round, with its speed.
+    void        tracerFollows();
     virtual void setLastCountedHitAtTick(unsigned int);         // +0x270 [P]
     virtual unsigned int getLastCountedHitAtTick();  // +0x274 [P]
     virtual void setCountHit(bool);                  // +0x278 [P]
@@ -463,6 +475,13 @@ private:
                                                      // activate clears it, while the constructor leaves it unwritten.
     /* +0x208 */ unsigned int m_playedImpactEffectAtTick;
     /* +0x20C */ bool  m_byte20C;                    // ctor 0 [UNRESOLVED]
+    const Mat4* m_metAt = 0;                         // [CHOSEN] while a contact is handled: meets
+    Vec3  m_metOff = {0.0f, 0.0f, 0.0f};             // [CHOSEN]
+    float m_stepsBack = -1.0f;                       // [CHOSEN] negative: nobody has said; activate clears it
+    bool  m_passed = false;                          // [CHOSEN] takePassed
+    bool  m_followsRound = false;                    // [CHOSEN] a tracer that its round leads: it meets nothing by itself
+    void  passes();                                  // [CHOSEN] it goes on from the last thing that it met
+    void  endTracer();                               // [CHOSEN] retail has these lines three times
     /* +0x210 */ Vec3  m_vec210;                     // ctor 0 [UNRESOLVED]
     /* +0x21C */ IObject* m_trailEffectObject;        // ctor 0; effect-template createObject result
     /* +0x220 */ int   m_explosionType;              // NOT ctor-written - init's

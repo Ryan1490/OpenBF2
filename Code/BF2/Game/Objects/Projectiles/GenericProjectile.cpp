@@ -49,6 +49,8 @@
 #include "../../../Physics/Material.h"               // handleCollision reads getHasWaterPhysics
 #include "../Fx/EffectBundleTemplate.h"              // activate samples the trail template
 #include "../../../Physics/PhysicsUtil.h"            // reset/disabled/reenable launch sequence
+#include "../../../Physics/LatencyCompensation.h"    // getStepsBack
+#include "../../../Physics/TargetMotion.h"           // [TEMP] asRetail
 #include "../../../Scene/Object/ObjectManager.h"     // objectManager - resetProjectile's weak targets
 #include "../../../Core/RandomSample.h"
 #include "../../../Scene/Object/ObjectUtil.h"        // world::setNetworkableComp
@@ -589,24 +591,7 @@ void GenericProjectile::resetProjectile(bool a2)
 
     disableProjectileCamera();
 
-    IProjectileObject* const tracerFace = m_associatedTracerWeak
-        ? static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target
-        : 0;
-    if (tracerFace)
-    {
-        // GenericProjectile is the sole IProjectileObject implementor in both shipped images.
-        // The ELF calls resetProjectile through the +0x13C subobject and then adjusts that same
-        // pointer back to the primary IObject before GameServer::destroyObject.
-        GenericProjectile* const tracer = static_cast<GenericProjectile*>(tracerFace);
-        tracer->resetProjectile(false);
-        // ..0x8283419 / PE 0x5B31C1..0x5B31E4 re-resolve after reset.
-        IProjectileObject* const currentTracer = m_associatedTracerWeak
-            ? static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target
-            : 0;
-        game->destroyObject(static_cast<IObject*>(static_cast<GenericProjectile*>(currentTracer)));
-        dropWeakBlock(m_associatedTracerWeak);
-        m_associatedTracerWeak = 0;
-    }
+    endTracer();
 
     if (m_template->m_byte1FA && SingletonServer::m_iNametagManager)
         SingletonServer::m_iNametagManager->removeItem(2, this);
@@ -1003,27 +988,20 @@ bool GenericProjectile::handleCollision(IObject* other,
     if (m_byte181)
         return true;
 
+    if (m_followsRound)                                         // [CHOSEN, not recovered] its round decides
+        return false;
     if (m_byte1FC)
     {
         objectManager->postMessage(this, static_cast<TemplateMessage>(32), 0.0f);
         return false;
     }
 
-    IProjectileObject* const tracerFace = m_associatedTracerWeak
-        ? static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target
-        : 0;
-    if (tracerFace)
-    {
-        GenericProjectile* const tracer = static_cast<GenericProjectile*>(tracerFace);
-        tracer->resetProjectile(false);
-        // ..0x828369D / PE 0x5B32AE..0x5B32CD re-resolve after reset.
-        IProjectileObject* const currentTracer = m_associatedTracerWeak
-            ? static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target
-            : 0;
-        game->destroyObject(static_cast<IObject*>(static_cast<GenericProjectile*>(currentTracer)));
-        dropWeakBlock(m_associatedTracerWeak);
-        m_associatedTracerWeak = 0;
-    }
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "Tracers follow their round". Retail ends the tracer here, before it is known whether the round goes on.
+    // A round that the server replicates is not stopped by a client: there it stays as it was.
+    m_passed = false;
+    const bool tracerWaits = !target_motion::asRetail() && m_template->getNetworkableInfo().empty();
+    if (!tracerWaits)
+        endTracer();
 
     // Updates the collision material only while dry or when hitting water, preserving the water
     // impact material for an already-submerged projectile.
@@ -1085,16 +1063,82 @@ bool GenericProjectile::handleCollision(IObject* other,
         }
     }
 
-    if (!m_collisionComp)
-        return false;
-
-    if (!getLocalPredict() || (!m_followComp && !m_seekComp))
+    bool handled = false;
+    if (m_collisionComp && (!getLocalPredict() || (!m_followComp && !m_seekComp)))
     {
-        return m_collisionComp->handleCollision(
+        handled = m_collisionComp->handleCollision(
             other, vecA, vecB, vecC, intA, materialId, m_template->m_material,
             faceA, faceB);
     }
-    return false;
+    if (tracerWaits)                                                // [CHOSEN, not recovered]
+    {
+        if (m_passed)
+            tracerFollows();
+        else
+            endTracer();
+    }
+    return handled;
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md. The lines that retail has in resetProjectile (PE 0x5B31C1..0x5B31E4), hideProjectile (0x5B2FE0..0x5B3003) and
+// handleCollision (0x5B32AE..0x5B32CD). GenericProjectile is the sole IProjectileObject implementor in both shipped images; the target is asked for again after the reset.
+void GenericProjectile::endTracer()
+{
+    IProjectileObject* const tracerFace = m_associatedTracerWeak
+        ? static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target
+        : 0;
+    if (!tracerFace)
+        return;
+    GenericProjectile* const tracer = static_cast<GenericProjectile*>(tracerFace);
+    tracer->resetProjectile(false);
+    IProjectileObject* const currentTracer = m_associatedTracerWeak
+        ? static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target
+        : 0;
+    game->destroyObject(static_cast<IObject*>(static_cast<GenericProjectile*>(currentTracer)));
+    dropWeakBlock(m_associatedTracerWeak);
+    m_associatedTracerWeak = 0;
+}
+
+void GenericProjectile::tracerFollows()
+{
+    IProjectileObject* const tracerFace = m_associatedTracerWeak
+        ? static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target
+        : 0;
+    if (!tracerFace)
+        return;
+    IObject* const tracerObject = static_cast<GenericProjectile*>(tracerFace);
+    tracerObject->setAbsolutePosition(getAbsolutePosition());
+    IPhysicsNode* const tracerNode = objectPhysicsNode(tracerObject);
+    IPhysicsNode* const ourNode = objectPhysicsNode(this);
+    if (tracerNode && ourNode)
+        tracerNode->setPositionalSpeed(ourNode->getPositionalSpeed());
+}
+
+// It has gone through something, or off it: what it meets next is something else, and shows as such ("The next thing that a round meets shows, too").
+void GenericProjectile::passes()
+{
+    if (target_motion::asRetail() || (!gameLogic->isServer() && getNetworkable()))
+        return;
+    m_passed = true;
+    m_playedImpactEffectAtTick = WorldPref::getTickCount() - 1000u;
+    if (m_metAt)
+    {
+        const Vec3 at = getAbsolutePosition();
+        setAbsolutePosition(Vec3{ at.x + m_metOff.x, at.y + m_metOff.y, at.z + m_metOff.z });
+        m_startPos = Vec3{ m_startPos.x + m_metOff.x, m_startPos.y + m_metOff.y, m_startPos.z + m_metOff.z };
+    }
+}
+
+bool GenericProjectile::takePassed()
+{
+    const bool passed = m_passed;
+    m_passed = false;
+    return passed;
+}
+
+float GenericProjectile::getStepsBack()
+{
+    return m_stepsBack >= 0.0f ? m_stepsBack : LatencyCompensation::getLatency(getPlayer()) * 30.0f;
 }
 
 // Detonates the projectile and reports impact through GameLogic.
@@ -1207,21 +1251,7 @@ void GenericProjectile::hideProjectile()
         node->setPositionalAcceleration(Vec3::getZero());
     }
 
-    IProjectileObject* const tracerFace = m_associatedTracerWeak
-        ? static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target
-        : 0;
-    if (tracerFace)
-    {
-        GenericProjectile* const tracer = static_cast<GenericProjectile*>(tracerFace);
-        tracer->resetProjectile(false);
-        // ..0x82831DC / PE 0x5B2FE0..0x5B3003 re-resolve after reset.
-        IProjectileObject* const currentTracer = m_associatedTracerWeak
-            ? static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target
-            : 0;
-        game->destroyObject(static_cast<IObject*>(static_cast<GenericProjectile*>(currentTracer)));
-        dropWeakBlock(m_associatedTracerWeak);
-        m_associatedTracerWeak = 0;
-    }
+    endTracer();
 
     stopEffects();
 }
@@ -1239,6 +1269,8 @@ void GenericProjectile::activate()
         return;
 
     m_isActive = true;
+    m_stepsBack = -1.0f;                         // [CHOSEN, not recovered]
+    m_passed = m_followsRound = false;
     setObjectInDestroyList(false);
     m_playedImpactEffectAtTick = 0;              // the impact-effect throttle, cleared on launch
 
@@ -2092,6 +2124,8 @@ void GenericProjectile::setAssociatedTracer(IProjectileObject* tracer)
 {
     WeakPtr<IProjectileObject> weak = tracer->getWeakPtr();
     assignProjectileWeakBlock(m_associatedTracerWeak, weak);
+    if (!target_motion::asRetail() && m_template->getNetworkableInfo().empty())         // [CHOSEN, not recovered]
+        static_cast<GenericProjectile*>(tracer)->m_followsRound = true;
     updateFlags(0x800u, 0);
     updateFlagsRecursive(0x800u, 0);
 }
@@ -2230,6 +2264,8 @@ unsigned int GenericProjectile::getPlayedImpactEffectAtTick() const
 
 void GenericProjectile::setPlayedImpactEffectAtTick(unsigned int tick)
 {
+    if (m_passed)                                                     // [CHOSEN, not recovered] a client says it after the contact, a server before: passes()
+        return;
     m_playedImpactEffectAtTick = tick;
 }
 
@@ -2384,7 +2420,12 @@ bool GenericProjectile::ricochet(const Vec3& impactOffset, const Vec3& incomingV
             m_template->m_projectileDamage, sampledLifetime,
             m_exactLaunchTime, m_startPos, m_damage);
         if (bounced)
+        {
+            // [CHOSEN, not recovered] Not what bounces by itself, as a grenade does.
+            if (!(m_collisionComp && m_collisionComp->getIsBouncing()))
+                passes();
             return true;
+        }
     }
 
     if (m_collisionComp && m_collisionComp->getIsBouncing())     // ELF +0x48
@@ -2462,7 +2503,10 @@ bool GenericProjectile::penetrate(IObject* target, const Vec3& offset,
     // the second lookup, and this one is an exact == 1 test.
     if (static_cast<MaterialManager*>(materialManager)
             ->getMaterialPtr(static_cast<unsigned int>(materialB))->getHasWaterPhysics() != 1)
+    {
+        passes();                                                     // [CHOSEN, not recovered]
         return true;
+    }
 
     destroyTrailEffect();
 

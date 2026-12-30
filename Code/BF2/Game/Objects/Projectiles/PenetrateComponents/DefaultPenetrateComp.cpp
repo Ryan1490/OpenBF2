@@ -284,6 +284,15 @@ bool DefaultPenetrateComp::penetrate(IObject* target, const Vec3& direction,
         extent.y = halfExtent * forward.y;
         extent.z = halfExtent * forward.z;
 
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A round is tested against a target on its way": the far side is looked for where the near one was found.
+        const Mat4* const metAt = static_cast<GenericProjectile*>(projectile)->metAt();
+        Mat4 targetAt, targetInverse;
+        targetAt = metAt ? *metAt : target->getAbsoluteTransformation();
+        if (metAt)
+            targetInverse.setInverse(targetAt);
+        else
+            targetInverse = target->getInvAbsoluteTransformation();
+
         float cost;
         if (material->getIsOneSided())
         {
@@ -294,8 +303,7 @@ bool DefaultPenetrateComp::penetrate(IObject* target, const Vec3& direction,
             exit.z = forward.z * 0.050000001f + entry.z;
         }
         else if (geometry->getDistance(lod, false,
-                                      target->getAbsoluteTransformation(),
-                                      target->getInvAbsoluteTransformation(),
+                                      targetAt, targetInverse,
                                       entry, extent,
                                       hitNormal, hitPosition,
                                       planeDistance, hitDistance, &hitMaterial,

@@ -2953,6 +2953,24 @@ if(BUILD_TESTING)
     add_test(NAME bf2_glyph_pixel_snap_check COMMAND bf2_glyph_pixel_snap_check)
 endif()
 
+# [TEMP] [CHOSEN, not recovered] A round against a target on its way (docs/retail-fixes.md). Content-free.
+add_executable(bf2_swept_target_check EXCLUDE_FROM_ALL Code/Tests/swept_target.cpp)
+bf2_configure_cpp_target(bf2_swept_target_check)
+bf2_set_platform_compat(bf2_swept_target_check)
+bf2_set_image(bf2_swept_target_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_swept_target_check COMMAND bf2_swept_target_check)
+endif()
+
+# [TEMP] [CHOSEN, not recovered] How long ago a click was (docs/retail-fixes.md). Content-free.
+add_executable(bf2_click_moment_check EXCLUDE_FROM_ALL Code/Tests/click_moment.cpp)
+bf2_configure_cpp_target(bf2_click_moment_check)
+bf2_set_platform_compat(bf2_click_moment_check)
+bf2_set_image(bf2_click_moment_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_click_moment_check COMMAND bf2_click_moment_check)
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Metadata-only selection of the Windows x64 D3DX workaround.
 add_executable(bf2_swiff_texture_load_policy_check EXCLUDE_FROM_ALL Code/Tests/swiff_texture_load_policy.cpp)
 bf2_configure_cpp_target(bf2_swiff_texture_load_policy_check)
@@ -4865,6 +4883,7 @@ if(BUILD_TESTING AND MSVC)
         "${BF2_ROOT}/Physics/PhysicsUtil.cpp"
         "${BF2_ROOT}/Physics/PointPhysicsNode.cpp"
         "${BF2_ROOT}/Physics/PointResponsePhysics.cpp"
+        "${BF2_ROOT}/Physics/TargetMotion.cpp"
         "${BF2_ROOT}/Physics/ResponsePhysics.cpp"
         "${BF2_ROOT}/Physics/ResponsePhysicsManager.cpp"
         "${BF2_ROOT}/Physics/RotationalPointPhysicsNode.cpp"
