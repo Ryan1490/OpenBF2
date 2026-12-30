@@ -5,6 +5,8 @@
 
 #include "FeelWords.h"
 
+#include <utility>
+
 namespace dice {
 namespace hfe {
 namespace feel {
@@ -71,8 +73,7 @@ public:
     bool again(const void* wreck, double now);  // true: this one has burst within the last second
 
 private:
-    const void* m_wreck = 0;
-    double      m_at = 0.0;
+    std::vector<std::pair<const void*, double> > m_all;     // of the last second
 };
 
 class Shaker

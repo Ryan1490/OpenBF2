@@ -77,7 +77,8 @@ static void wrecks()
     OneBurst  one;
     const int a = 0, b = 0;
     check(!one.again(&a, 10.0) && one.again(&a, 10.025) && one.again(&a, 10.8), "a wreck that bursts step after step is felt once");
-    check(!one.again(&b, 10.9) && !one.again(&a, 12.5) && !one.again(&a, 14.0), "another one, and the same later on, are felt");
+    check(!one.again(&b, 10.81) && one.again(&a, 10.82) && one.again(&b, 10.83), "several at a time");
+    check(!one.again(&b, 11.9) && !one.again(&a, 12.5) && !one.again(&a, 14.0), "another one, and the same later on, are felt");
     check(!one.again(&a, 1.0), "a clock that begins anew");
 }
 

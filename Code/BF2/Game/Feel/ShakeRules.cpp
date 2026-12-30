@@ -65,10 +65,11 @@ std::string Blow::script() const
 
 bool OneBurst::again(const void* wreck, double now)
 {
-    if (wreck == m_wreck && now >= m_at && now - m_at < 1.0)
-        return true;
-    m_wreck = wreck;
-    m_at = now;
+    m_all.erase(std::remove_if(m_all.begin(), m_all.end(), [now](const std::pair<const void*, double>& one) { return now < one.second || now - one.second >= 1.0; }), m_all.end());
+    for (const std::pair<const void*, double>& one : m_all)
+        if (one.first == wreck)
+            return true;
+    m_all.push_back(std::make_pair(wreck, now));
     return false;
 }
 
